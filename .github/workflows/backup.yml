@@ -28,7 +28,13 @@ jobs:
           TAMANO=$(stat -c%s "$ARCHIVO")
           echo "Tamaño del respaldo: $TAMANO bytes"
           if [ "$TAMANO" -lt 20000 ]; then echo "::error::El respaldo salió demasiado pequeño"; exit 1; fi
-          zcat "$ARCHIVO" | grep -q "CREATE TABLE public.pedidos" || { echo "::error::Al respaldo le falta la tabla pedidos"; exit 1; }
+          # (sin pipefail aquí: grep -q corta la lectura apenas encuentra la tabla y eso no es un error)
+          set +o pipefail
+          if zcat "$ARCHIVO" | grep -q "CREATE TABLE public.pedidos"; then
+            echo "Respaldo completo: incluye la tabla pedidos"
+          else
+            echo "::error::Al respaldo le falta la tabla pedidos"; exit 1
+          fi
 
       - name: Clonar repo de backups
         run: |
