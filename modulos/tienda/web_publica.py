@@ -6,6 +6,8 @@ Blueprint registrado en app.py como: from modulos.tienda.web_publica import web_
 """
 import os
 import math
+import time
+import threading
 from flask import Blueprint, render_template, jsonify, request, abort
 from db.conexion import obtener_conexion
 from modulos.push import notificar_admins, vincular_suscripciones_huerfanas
@@ -34,6 +36,49 @@ def _es_viernes():
 MSJ_VIERNES = "¡Ya estamos preparando tu pedido! 🌱 Para hacerle cambios, escribinos por WhatsApp y con gusto te ayudamos."
 
 web_bp = Blueprint("web_bp", __name__)
+
+
+# ─────────────────────────────────────────────
+#  LÍMITE DE INTENTOS POR CONEXIÓN (anti-bots)
+#  Un cliente normal busca su celular 1-2 veces y manda 1 pedido; un bot que
+#  prueba cientos de celulares o manda pedidos falsos (y con ellos correos desde
+#  nuestro dominio) queda frenado. Se guarda en memoria: al reiniciar se limpia.
+# ─────────────────────────────────────────────
+_LIMITES = {
+    "cliente":  (10, 600),   # búsquedas por celular: 10 cada 10 min
+    "pedido":   (6, 600),    # pedidos nuevos: 6 cada 10 min
+    "editar":   (20, 600),   # editar / cancelar un pedido: 20 cada 10 min
+    "visita":   (5, 600),    # reservas de visita: 5 cada 10 min
+}
+_usos = {}                    # (tipo, ip) -> [horas de cada intento]
+_usos_candado = threading.Lock()
+
+
+def _ip_cliente():
+    """IP real: Railway la agrega AL FINAL de X-Forwarded-For (lo anterior lo puede inventar cualquiera)."""
+    cadena = [x.strip() for x in request.headers.get("X-Forwarded-For", "").split(",") if x.strip()]
+    return cadena[-1] if cadena else (request.remote_addr or "")
+
+
+def _demasiados(tipo):
+    """True si esta conexión ya pasó el límite de `tipo`; si no, cuenta este intento."""
+    maximo, ventana = _LIMITES[tipo]
+    ahora = time.time()
+    clave = (tipo, _ip_cliente())
+    with _usos_candado:
+        if len(_usos) > 5000:                     # limpieza de vez en cuando
+            for k in [k for k, v in _usos.items() if not v or ahora - v[-1] > 3600]:
+                _usos.pop(k, None)
+        horas = [t for t in _usos.get(clave, []) if ahora - t < ventana]
+        if len(horas) >= maximo:
+            _usos[clave] = horas
+            return True
+        horas.append(ahora)
+        _usos[clave] = horas
+    return False
+
+
+MSJ_LIMITE = "Recibimos muchos intentos desde esta conexión. Esperá unos minutos o escribinos por WhatsApp al 8993-5973."
 
 # El orden de las categorías de la tienda sale de la tabla `categorias` (se administra desde el Admin)
 asegurar_categorias()
@@ -237,6 +282,8 @@ def api_cliente_por_celular(celular):
     celular = normalizar_celular(celular)
     if len(celular) < 8:
         return jsonify({"existe": False})
+    if _demasiados("cliente"):
+        return jsonify({"existe": False})        # sin aviso: para el cliente normal no cambia nada
 
     with obtener_conexion() as conn:
         cur = conn.cursor()
@@ -311,7 +358,7 @@ def api_cliente_por_celular(celular):
     return jsonify({
         "existe": True,
         "nombre": nombre,
-        "direccion": direccion,
+        # La dirección escrita ya no se devuelve: la tienda usa el mapa y es el dato más delicado
         "ultima_compra": ultima_compra,
         "productos_frecuentes": productos_frecuentes
     })
@@ -337,6 +384,8 @@ def api_pedidos():
     2. Inserta en pedidos + pedidos_detalle.
     3. Retorna {"ok": true, "pedido_id": N}.
     """
+    if _demasiados("pedido"):
+        return jsonify({"ok": False, "error": MSJ_LIMITE}), 429
     data = request.get_json(force=True)
 
     nombre    = (data.get("nombre")    or "").strip()
@@ -723,6 +772,8 @@ def api_pedido_activo():
 @web_bp.route("/api/pedido/<token>/editar", methods=["POST"])
 def api_pedido_editar(token):
     """Reemplaza las líneas del pedido por las que manda el cliente (mientras siga Preparando)."""
+    if _demasiados("editar"):
+        return jsonify({"ok": False, "error": MSJ_LIMITE}), 429
     data = request.get_json(force=True)
     try:
         nuevos = _agrupar_items(data.get("items", []))
@@ -783,6 +834,8 @@ def api_pedido_editar(token):
 
 @web_bp.route("/api/pedido/<token>/cancelar", methods=["POST"])
 def api_pedido_cancelar(token):
+    if _demasiados("editar"):
+        return jsonify({"ok": False, "error": MSJ_LIMITE}), 429
     with obtener_conexion() as conn:
         cur = conn.cursor()
         cur.execute("SELECT id, estado, nombre_contacto FROM pedidos WHERE token = %s FOR UPDATE", (token,))
@@ -863,6 +916,8 @@ def api_visitas_reservar():
         "personas": 4
     }
     """
+    if _demasiados("visita"):
+        return jsonify({"ok": False, "error": MSJ_LIMITE}), 429
     data = request.get_json(force=True)
 
     fecha_id = data.get("fecha_id")
