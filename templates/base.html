@@ -439,41 +439,75 @@
       return Uint8Array.from([...rawData].map(c => c.charCodeAt(0)));
     }
 
+    // La suscripción del aparato se manda a la base. Si ya existía, el servidor la
+    // vuelve a marcar activa (ON CONFLICT). Devuelve true si el servidor la guardó.
+    async function guardarSuscripcionAdmin(sub) {
+      try {
+        const r = await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subscription: sub, tipo: 'admin' })
+        });
+        return r.ok;
+      } catch (e) { return false; }
+    }
+    // ¿La suscripción usa la llave actual del servidor? (si la llave cambió, hay que rehacerla)
+    function mismaLlave(sub, publicKey) {
+      try {
+        const k = sub.options && sub.options.applicationServerKey;
+        if (!k) return true;
+        const a = new Uint8Array(k), b = urlBase64ToUint8Array(publicKey);
+        return a.length === b.length && a.every((v, i) => v === b[i]);
+      } catch (e) { return true; }
+    }
+    async function suscripcionAdmin(forzarNueva) {
+      const reg = await navigator.serviceWorker.ready;
+      const { publicKey } = await (await fetch('/api/push/public-key')).json();
+      let sub = await reg.pushManager.getSubscription();
+      if (sub && (forzarNueva || !mismaLlave(sub, publicKey))) { await sub.unsubscribe(); sub = null; }
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+      return sub;
+    }
+
     document.getElementById('btn-activar-push')?.addEventListener('click', async () => {
       if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        alert('Este navegador no soporta notificaciones push.');
+        alert(/iPhone|iPad/.test(navigator.userAgent)
+          ? 'En iPhone las notificaciones solo funcionan con la app instalada: en Safari tocá Compartir → "Agregar a inicio" y abrí ECOLTURA desde ese ícono.'
+          : 'Este navegador no soporta notificaciones.');
         return;
       }
-
       const permiso = await Notification.requestPermission();
       if (permiso !== 'granted') {
-        alert('No se activaron las notificaciones. Podés habilitarlas luego desde los ajustes del navegador.');
+        alert('No se activaron las notificaciones. Revisá que estén permitidas en los ajustes del celular para ECOLTURA.');
         return;
       }
-
-      const reg = await navigator.serviceWorker.ready;
-
-      const existente = await reg.pushManager.getSubscription();
-      if (existente) {
-        await existente.unsubscribe();
+      try {
+        // Ya no se anula la suscripción en cada toque: se reutiliza y se vuelve a registrar
+        let sub = await suscripcionAdmin(false);
+        let ok = await guardarSuscripcionAdmin(sub);
+        if (!ok) { sub = await suscripcionAdmin(true); ok = await guardarSuscripcionAdmin(sub); }
+        alert(ok ? '¡Notificaciones activadas! Ya podés recibir avisos en este aparato.'
+                 : 'No se pudo registrar este aparato. Revisá la conexión e intentá de nuevo.');
+      } catch (e) {
+        alert('No se pudieron activar las notificaciones en este aparato. Intentá de nuevo.');
       }
-
-      const keyRes = await fetch('/api/push/public-key');
-      const { publicKey } = await keyRes.json();
-
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey)
-      });
-
-      await fetch('/api/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subscription: sub, tipo: 'admin' })
-      });
-
-      alert('¡Notificaciones activadas! Ya podés recibir avisos aquí.');
     });
+
+    // Auto-reparación: cada vez que se abre el Admin (una vez por sesión), si este aparato
+    // tiene permiso y suscripción, se vuelve a registrar en la base. Así, si la base la
+    // había marcado inactiva o el navegador la renovó, vuelve a quedar activa sola.
+    (async function () {
+      try {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+        if (Notification.permission !== 'granted') return;
+        if (sessionStorage.getItem('ecoltura_push_ok')) return;
+        const reg = await navigator.serviceWorker.ready;
+        const existente = await reg.pushManager.getSubscription();
+        if (!existente) return;
+        const sub = await suscripcionAdmin(false);
+        if (await guardarSuscripcionAdmin(sub)) sessionStorage.setItem('ecoltura_push_ok', '1');
+      } catch (e) {}
+    })();
 
     // ── Reloj en vivo (header, siempre visible) ──
     function tickRelojAdmin() {
