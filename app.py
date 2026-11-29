@@ -137,6 +137,11 @@ def _ip():
     Railway agrega la IP verdadera AL FINAL de X-Forwarded-For; lo que viene antes lo
     puede escribir cualquiera. Por eso se toma el último valor (antes se tomaba el
     primero y un atacante podía cambiarlo en cada intento para no quedar bloqueado)."""
+    # Detrás de Cloudflare, Railway solo ve la IP del servidor de Cloudflare (compartida
+    # por muchos clientes); Cloudflare manda la IP real del cliente en CF-Connecting-IP.
+    cf = request.headers.get("CF-Connecting-IP", "").strip()
+    if cf:
+        return cf
     cadena = [x.strip() for x in request.headers.get("X-Forwarded-For", "").split(",") if x.strip()]
     return cadena[-1] if cadena else (request.remote_addr or "")
 
