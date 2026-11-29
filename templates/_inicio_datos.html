@@ -1,0 +1,63 @@
+{# Bloque de datos del Inicio: lo pide /menu apenas abre (ver inicio.html) #}
+{% macro colones(x) %}₡{{ "{:,.0f}".format(x).replace(",", ".") }}{% endmacro %}
+<div id="inDatos" class="in-datos-ok">
+  {% if cifras %}
+  <section class="in-cifras">
+    <div class="in-cifra destacada"><div class="l">Ventas · {{ periodo_txt|lower }}</div><div class="v">{{ colones(cifras.ventas) }}</div>
+      <div class="d">{{ comparado }}: {{ colones(cifras.antes) }}{% if cifras.n_antes %} · {{ cifras.n_antes }} venta{{ '' if cifras.n_antes == 1 else 's' }}{% endif %}</div></div>
+    <div class="in-cifra"><div class="l">Pedidos web</div><div class="v">{{ cifras.pedidos }}</div><div class="d">{{ cifras.n_ventas }} venta{{ '' if cifras.n_ventas == 1 else 's' }} en total</div></div>
+    <div class="in-cifra"><div class="l">Ticket promedio</div><div class="v">{{ colones(cifras.ticket) }}</div><div class="d">por venta</div></div>
+    <div class="in-cifra"><div class="l">Por cobrar</div><div class="v">{{ colones(cifras.por_cobrar) }}</div>
+      <div class="d">{% if cifras.n_sinpe %}{{ cifras.n_sinpe }} SINPE sin confirmar{% else %}todo lo pendiente{% endif %}</div></div>
+  </section>
+  {% endif %}
+
+  <div class="in-grid">
+    <div>
+      <div class="in-h"><h2 class="in-serif">Por hacer</h2></div>
+      {% for t in tareas %}
+      <a class="in-tarea" href="{{ t.href }}">
+        <span class="n {{ 'urg' if t.urgente }}">{{ t.n }}</span>
+        <span><b>{{ t.titulo }}</b><small>{{ t.detalle }}</small></span>
+        <span class="acc {{ 'urg' if t.urgente }}">{{ t.boton }}</span>
+        <i class="bi bi-chevron-right fl"></i>
+      </a>
+      {% else %}
+      <div class="in-vacio">Todo al día. No hay nada pendiente 🌱</div>
+      {% endfor %}
+
+      <div class="in-pedidos">
+        <div class="in-h"><h2 class="in-serif">Pedidos recientes</h2><a href="/admin/pedidos">Ver todos</a></div>
+        {% for p in recientes %}
+        <a class="in-ped" href="/admin/pedidos/{{ p.id }}">
+          <span class="t">{{ p.hora.strftime('%d/%m %H:%M') if p.hora }}</span>
+          <span><b>{{ p.nombre }}</b><small>{{ p.n }} producto{{ '' if p.n == 1 else 's' }}{% if p.zona %} · {{ p.zona }}{% endif %}</small></span>
+          <span class="in-est {{ p.clase }}">{{ p.etiqueta }}</span>
+          <span class="m">{{ colones(p.total) }}</span>
+        </a>
+        {% else %}
+        <div class="in-vacio">Todavía no hay pedidos.</div>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% if reparto %}
+    <aside class="in-panel">
+      <div class="tt">Reparto de hoy</div>
+      {% if reparto.total %}
+      <div class="in-pasos">{% for i in range(reparto.total if reparto.total < 12 else 12) %}<i class="{{ 'ok' if i < reparto.hechas }}"></i>{% endfor %}</div>
+      <div class="in-leg">{{ reparto.hechas }} de {{ reparto.total }} entregas{% if reparto.km %} · ~{{ "%.0f"|format(reparto.km) }} km por recorrer{% endif %}</div>
+      {% for e in reparto.ruta %}
+      <div class="in-par {{ 'sig' if loop.first }}"><i class="p">{{ loop.index }}</i>
+        <span>{% if loop.first %}<b style="color:var(--negro)">{{ e.nombre }}</b>{% else %}{{ e.nombre }}{% endif %}
+        <small>{{ 'Siguiente · ' if loop.first }}{{ e.direccion[:40] if e.direccion else 'Sin dirección' }}</small></span></div>
+      {% endfor %}
+      {% if reparto.pendientes > reparto.ruta|length %}<div class="in-leg" style="margin-top:8px">y {{ reparto.pendientes - reparto.ruta|length }} más</div>{% endif %}
+      {% else %}
+      <div class="in-leg" style="margin-top:12px">No hay pedidos alistados todavía. Cuando marques uno como <b>Alistado</b>, aparece aquí.</div>
+      {% endif %}
+      <a class="in-btn" href="/reparto">Abrir reparto</a>
+    </aside>
+    {% endif %}
+  </div>
+</div>

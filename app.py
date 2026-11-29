@@ -296,8 +296,15 @@ MENU_GRUPOS = {
 @app.route("/menu")
 def menu():
     """Inicio del Admin: cifras, pendientes, pedidos recientes y reparto del día."""
+    # Se manda al instante (con la intro y el esqueleto); las cifras llegan en /inicio/datos
+    from modulos.inicio import encabezado
+    return render_template("inicio.html", **encabezado(request.args.get("periodo", "semana")))
+
+@app.route("/inicio/datos")
+def inicio_datos():
+    """Cifras, pendientes, pedidos recientes y reparto del Inicio (se piden después de abrir)."""
     from modulos.inicio import datos_inicio
-    return render_template("inicio.html", **datos_inicio(request.args.get("periodo", "semana")))
+    return render_template("_inicio_datos.html", **datos_inicio(request.args.get("periodo", "semana")))
 
 @app.route("/menu/modulos")
 def menu_modulos():

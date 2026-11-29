@@ -202,6 +202,19 @@ def _reparto(cur):
             "total": hechas + len(ruta), "km": km}
 
 
+def encabezado(periodo):
+    """Lo de arriba del Inicio (saludo, fecha, periodo) sin tocar la base:
+    así la pantalla se manda al instante y las cifras se cargan después."""
+    from datetime import datetime, timedelta
+    if periodo not in PERIODOS:
+        periodo = "semana"
+    ahora = datetime.utcnow() - timedelta(hours=6)          # hora de Costa Rica
+    h = ahora.hour
+    return {"periodo": periodo,
+            "fecha": f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month - 1]}",
+            "saludo": "Buenos días" if h < 12 else ("Buenas tardes" if h < 19 else "Buenas noches")}
+
+
 def datos_inicio(periodo):
     if periodo not in PERIODOS:
         periodo = "semana"
