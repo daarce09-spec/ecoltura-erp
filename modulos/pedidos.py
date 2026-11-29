@@ -982,6 +982,35 @@ def _leer_coordenadas(texto):
     return round(lat, 6), round(lng, 6)
 
 
+@pedidos_bp.route("/admin/pedidos/<int:id>/entrega", methods=["POST"])
+def pedido_entrega(id):
+    """Cambiar Domicilio <-> Feria desde el Admin (cuando el cliente eligió mal).
+    Hace lo mismo que la tienda: quita o pone el Express, cambia el inicio de las
+    notas ("🧺 Recoger en la Feria…" / "📍 …") y recalcula el total."""
+    from modulos.tienda.web_publica import (_asegurar_express, _cambiar_prefijo,
+                                            PREFIJO_FERIA, PUNTO_MAPA, SIN_PUNTO)
+    valor = request.form.get("entrega")
+    if valor not in ("domicilio", "feria"):
+        flash("Opción de entrega no válida.", "danger")
+        return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        if not _pedido_editable(cur, id):
+            flash("Este pedido ya no se puede cambiar.", "warning")
+            return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
+        cur.execute("SELECT notas, lat FROM pedidos WHERE id = %s", (id,))
+        notas, lat = cur.fetchone()
+        prefijo = PREFIJO_FERIA if valor == "feria" else "📍 " + (PUNTO_MAPA if lat is not None else SIN_PUNTO)
+        cur.execute("UPDATE pedidos SET entrega = %s, notas = %s WHERE id = %s",
+                    (valor, _cambiar_prefijo(notas, prefijo), id))
+        _asegurar_express(cur, id)
+        _recalcular_total(cur, id)
+        conn.commit()
+    flash(f"Pedido #{id}: ahora es " + ("para recoger en la Feria (sin envío)." if valor == "feria"
+                                         else "a domicilio (con envío)."), "success")
+    return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
+
+
 @pedidos_bp.route("/admin/pedidos/<int:id>/notas", methods=["POST"])
 def pedido_notas(id):
     """Editar las notas del pedido desde el Admin (dirección, referencias, feria…)."""
