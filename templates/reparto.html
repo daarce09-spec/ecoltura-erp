@@ -15,6 +15,12 @@
   .rp-num { flex:0 0 34px; height:34px; border-radius:50%; background:#F4F4F2; color:#6E6E69; font-weight:800;
             display:flex; align-items:center; justify-content:center; }
   .siguiente .rp-num { background:#3E6B22; color:#fff; }
+  .rp-izq { flex:0 0 34px; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .rp-mover { display:flex; flex-direction:column; gap:2px; }
+  .rp-mover button { width:34px; height:26px; border:1px solid #E6E6E2; background:#fff; color:#3E6B22; border-radius:8px;
+                     font-size:.85rem; line-height:1; padding:0; }
+  .rp-mover button:disabled { opacity:.25; }
+  .rp-mover button:active { background:#EFF5EA; }
   .rp-info { flex:1; min-width:0; }
   .rp-nombre { font-weight:800; color:#1A1C18; font-size:1.05rem; line-height:1.25; }
   .rp-dir { color:#444; font-size:.9rem; margin-top:2px; word-break:break-word; }
@@ -83,11 +89,19 @@
     <h2 class="fw-bold mb-0" style="color:#3E6B22"><i class="bi bi-truck me-2"></i>Reparto</h2>
     <div class="rp-resumen">
       <span class="rp-chip">{{ ruta|length }} entrega{{ '' if ruta|length == 1 else 's' }}</span>
-      {% if km %}<span class="rp-chip">~{{ "%.0f"|format(km) }} km en línea recta</span>{% endif %}
+      {% if km %}<span class="rp-chip">~{{ "%.0f"|format(km) }} km{% if minutos %} · ~{{ "%.0f"|format(minutos) }} min manejando{% else %} en línea recta{% endif %}</span>{% endif %}
+      {% if manual %}<span class="rp-chip" style="background:#FFF1C9;color:#7A5300">Orden manual</span>{% endif %}
       {% if ruta %}<span class="rp-chip">{{ colones(total) }}</span>{% endif %}
     </div>
   </div>
-  <a href="{{ url_for('reparto_bp.cierre') }}" class="btn btn-outline-success btn-sm text-nowrap"><i class="bi bi-calculator me-1"></i>Cierre</a>
+  <div class="d-flex flex-column gap-2 align-items-end">
+    <a href="{{ url_for('reparto_bp.cierre') }}" class="btn btn-outline-success btn-sm text-nowrap"><i class="bi bi-calculator me-1"></i>Cierre</a>
+    {% if manual %}
+    <form method="post" action="{{ url_for('reparto_bp.recalcular') }}">
+      <button class="btn btn-outline-secondary btn-sm text-nowrap"><i class="bi bi-arrow-repeat me-1"></i>Recalcular ruta</button>
+    </form>
+    {% endif %}
+  </div>
 </div>
 
 {% with messages = get_flashed_messages(with_categories=true) %}
@@ -110,7 +124,15 @@
 {% set es_sig = loop.first %}
 <div class="rp-card {{ 'siguiente' if es_sig }} {{ 'fallida' if e.fallida }}">
   <div class="rp-top">
-    <div class="rp-num">{{ loop.index }}</div>
+    <div class="rp-izq">
+      <div class="rp-num">{{ loop.index }}</div>
+      {% if not e.fallida and ruta|length > 1 %}
+      <form method="post" action="{{ url_for('reparto_bp.mover', id=e.id) }}" class="rp-mover">
+        <button name="dir" value="arriba" title="Subir" {% if loop.first %}disabled{% endif %}><i class="bi bi-chevron-up"></i></button>
+        <button name="dir" value="abajo" title="Bajar" {% if loop.last or (ruta[loop.index] is defined and ruta[loop.index].fallida) %}disabled{% endif %}><i class="bi bi-chevron-down"></i></button>
+      </form>
+      {% endif %}
+    </div>
     <div class="rp-info">
       <div class="rp-nombre">{{ e.nombre }}</div>
       {% if e.direccion %}<div class="rp-dir"><i class="bi bi-geo-alt me-1"></i>{{ e.direccion }}</div>{% endif %}

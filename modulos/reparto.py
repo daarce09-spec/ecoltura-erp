@@ -10,14 +10,22 @@ Flujo del pedido:  Preparando  →  Alistado  →  Entregado
   · SINPE marcado por el repartidor queda "por confirmar" hasta que la oficina vea el dinero.
   · Cierre: resumen del dinero por rango de fecha y hora.
 
-Orden de la ruta: sale de la finca y visita primero lo más cercano, usando las
-coordenadas que el cliente marcó en el mapa (distancia en línea recta).
+Orden de la ruta: sale de la finca y busca el recorrido más corto usando las
+coordenadas que el cliente marcó en el mapa.
+  · Con la variable ORS_API_KEY (OpenRouteService, gratis) se usa el TIEMPO REAL
+    manejando por carretera entre cada par de puntos. Sin la llave, o si el servicio
+    no responde, se usa la distancia en línea recta como antes.
+  · El repartidor puede reordenar a mano (⬆ ⬇); ese orden se respeta hasta que toque
+    "Recalcular ruta".
   · Hasta 11 paradas: ruta óptima exacta (programación dinámica, Held-Karp).
   · Más paradas: vecino más cercano + mejora 2-opt (casi óptima).
 Los pedidos sin ubicación van después, y los que ya fallaron hoy van al final.
 """
+import json
 import math
 import os
+import time
+import urllib.request
 from datetime import datetime, timedelta
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from db.conexion import obtener_conexion
@@ -43,6 +51,8 @@ def _asegurar_columnas():
             # Cómo pagó en la entrega (efectivo / sinpe / no): es lo que el repartidor rinde en el cierre,
             # aunque después la oficina cambie el estado de la venta.
             cur.execute("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pago_reparto VARCHAR(12)")
+            # Orden puesto a mano por el repartidor (NULL = el que calcula el sistema)
+            cur.execute("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS orden_reparto INTEGER")
             conn.commit()
     except Exception as ex:
         print("No se pudieron asegurar las columnas de reparto:", ex)
@@ -58,6 +68,68 @@ def _km(a, b):
     lat1, lng1, lat2, lng2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
     return 6371 * 2 * math.asin(math.sqrt(h))
+
+
+# ── Tiempos por carretera (OpenRouteService) ──
+ORS_KEY = os.environ.get("ORS_API_KEY", "").strip()
+# Dirección nueva del servicio (la vieja api.openrouteservice.org fue retirada en 2026).
+# Se puede cambiar con la variable ORS_URL si el proveedor la mueve otra vez.
+ORS_URLS = [u for u in [os.environ.get("ORS_URL", "").strip(),
+            "https://api.heigit.org/openrouteservice/v2/matrix/driving-car",
+            "https://api.openrouteservice.org/v2/matrix/driving-car"] if u]
+_matrices = {}                 # puntos -> (hora, minutos[][], km[][])  (se guarda 6 h)
+
+
+def _clave(todos):
+    return tuple((round(a, 5), round(b, 5)) for a, b in todos)
+
+
+def _matriz_carretera(todos, permitir_api=True):
+    """(minutos[][], km[][]) manejando entre cada par de puntos, o None si no se puede.
+    Se guarda en memoria: mientras no cambien las paradas no se vuelve a pedir."""
+    if not ORS_KEY or len(todos) < 2:
+        return None
+    clave = _clave(todos)
+    guardada = _matrices.get(clave)
+    if guardada and time.time() - guardada[0] < 6 * 3600:
+        return guardada[1], guardada[2]
+    if not permitir_api:
+        return None
+    cuerpo = json.dumps({"locations": [[lng, lat] for lat, lng in todos],
+                         "metrics": ["duration", "distance"], "units": "km"}).encode()
+    datos, ultimo_error = None, None
+    for url in ORS_URLS:                      # la nueva primero; la vieja solo de respaldo
+        try:
+            req = urllib.request.Request(url, data=cuerpo, headers={
+                "Authorization": ORS_KEY, "Content-Type": "application/json", "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=8) as r:
+                datos = json.load(r)
+            break
+        except Exception as ex:
+            ultimo_error = ex
+    if not datos:
+        print("Ruta por carretera no disponible, se usa línea recta:", ultimo_error)
+        return None
+    try:
+        seg, km = datos["durations"], datos["distances"]
+        n = len(todos)
+        minutos = [[0.0] * n for _ in range(n)]
+        kms = [[0.0] * n for _ in range(n)]
+        for i in range(n):
+            for j in range(n):
+                if seg[i][j] is None or km[i][j] is None:
+                    # Punto lejos de una calle: se estima con la línea recta (x1,5, a 35 km/h)
+                    recta = _km(todos[i], todos[j]) * 1.5
+                    kms[i][j], minutos[i][j] = recta, recta / 35 * 60
+                else:
+                    kms[i][j], minutos[i][j] = float(km[i][j]), float(seg[i][j]) / 60
+        if len(_matrices) > 30:
+            _matrices.clear()
+        _matrices[clave] = (time.time(), minutos, kms)
+        return minutos, kms
+    except Exception as ex:
+        print("Ruta por carretera no disponible, se usa línea recta:", ex)
+        return None
 
 
 def _orden_exacto(dist):
@@ -114,15 +186,32 @@ def _orden_aproximado(dist):
     return orden
 
 
-def ordenar_ruta(puntos, salida=FINCA):
-    """Recibe [(lat, lng), ...] y devuelve (orden de índices, km totales)."""
-    if not puntos:
-        return [], 0.0
+def _medidas(puntos, salida=FINCA, permitir_api=True):
+    """Matrices para ordenar: (costo[][], km[][], minutos[][] o None, por_carretera)."""
     todos = [salida] + list(puntos)
-    dist = [[_km(a, b) for b in todos] for a in todos]
-    orden = _orden_exacto(dist) if len(puntos) <= 11 else _orden_aproximado(dist)
-    km = dist[0][orden[0] + 1] + sum(dist[orden[i] + 1][orden[i + 1] + 1] for i in range(len(orden) - 1))
-    return orden, km
+    m = _matriz_carretera(todos, permitir_api)
+    if m:
+        minutos, kms = m
+        return minutos, kms, minutos, True
+    kms = [[_km(a, b) for b in todos] for a in todos]
+    return kms, kms, None, False
+
+
+def _recorrido(orden, matriz):
+    """Suma de la matriz siguiendo el orden (sale del punto 0 = la finca)."""
+    if not orden:
+        return 0.0
+    return matriz[0][orden[0] + 1] + sum(matriz[orden[i] + 1][orden[i + 1] + 1] for i in range(len(orden) - 1))
+
+
+def ordenar_ruta(puntos, salida=FINCA, permitir_api=True):
+    """Recibe [(lat, lng), ...] y devuelve (orden de índices, km, minutos o None, por_carretera).
+    Por carretera se minimiza el TIEMPO manejando; sin la llave, la distancia en línea recta."""
+    if not puntos:
+        return [], 0.0, None, False
+    costo, kms, minutos, carretera = _medidas(puntos, salida, permitir_api)
+    orden = _orden_exacto(costo) if len(puntos) <= 11 else _orden_aproximado(costo)
+    return orden, _recorrido(orden, kms), (_recorrido(orden, minutos) if minutos else None), carretera
 
 
 # ─────────────────────────────────────────────
@@ -152,12 +241,13 @@ def _direccion(notas, dir_cliente):
     return direccion, lista
 
 
-def armar_ruta(cur):
+def armar_ruta(cur, permitir_api=True, info=None):
     """Pedidos alistados en el orden de la ruta. Devuelve (ruta, km). La usan la
-    pantalla de Reparto y el Inicio del Admin."""
+    pantalla de Reparto y el Inicio del Admin. Si se pasa `info` (dict), se llena con
+    minutos, si es por carretera y si el orden es manual."""
     cur.execute("""
         SELECT p.id, COALESCE(c.nombre, p.nombre_contacto), p.celular, p.total_estimado,
-               p.notas, c.direccion, p.lat, p.lng, p.entrega_fallida, p.creado
+               p.notas, c.direccion, p.lat, p.lng, p.entrega_fallida, p.creado, p.orden_reparto
         FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id
         WHERE p.estado = 'Pendiente' AND p.seguimiento IN ('Alistado', 'Listo')
           AND COALESCE(p.entrega, 'domicilio') <> 'feria'
@@ -181,7 +271,7 @@ def armar_ruta(cur):
                 huevos.setdefault(pid, []).append(linea)
 
     entregas = []
-    for pid, nombre, cel, total, notas, dir_cli, lat, lng, fallida, creado in filas:
+    for pid, nombre, cel, total, notas, dir_cli, lat, lng, fallida, creado, orden_manual in filas:
         direccion, nota = _direccion(notas, dir_cli)
         entregas.append({
             "id": pid, "nombre": nombre or "", "cel8": _ultimos_8(cel), "total": float(total or 0),
@@ -189,23 +279,73 @@ def armar_ruta(cur):
             "lat": float(lat) if lat is not None else None, "lng": float(lng) if lng is not None else None,
             "productos": productos.get(pid, []),
             "huevos": huevos.get(pid, []),
+            "orden_manual": orden_manual,
         })
 
     # Orden: con ubicación (ruta optimizada) → sin ubicación → los que ya fallaron, al final
     con_ubic = [e for e in entregas if e["lat"] is not None and not e["fallida"]]
     sin_ubic = [e for e in entregas if e["lat"] is None and not e["fallida"]]
     fallidas = [e for e in entregas if e["fallida"]]
-    orden, km = ordenar_ruta([(e["lat"], e["lng"]) for e in con_ubic])
-    ruta = [con_ubic[i] for i in orden] + sin_ubic + fallidas
+    puntos = [(e["lat"], e["lng"]) for e in con_ubic]
+    orden, km, minutos, carretera = ordenar_ruta(puntos, permitir_api=permitir_api)
+    automatica = [con_ubic[i] for i in orden] + sin_ubic
+    # Orden manual del repartidor: primero los que acomodó (en su orden), después los
+    # nuevos que llegaron, en el orden calculado. Los fallidos siempre al final.
+    manual = any(e["orden_manual"] is not None for e in automatica)
+    if manual:
+        pos = {id(e): i for i, e in enumerate(automatica)}
+        automatica.sort(key=lambda e: (e["orden_manual"] is None, e["orden_manual"] or 0, pos[id(e)]))
+        # km y minutos del recorrido tal como quedó
+        idx = {id(e): i for i, e in enumerate(con_ubic)}
+        seguido = [idx[id(e)] for e in automatica if id(e) in idx]
+        _, kms, mins, _ = _medidas(puntos, permitir_api=False) if puntos else (None, None, None, False)
+        if puntos:
+            km = _recorrido(seguido, kms)
+            minutos = _recorrido(seguido, mins) if mins else None
+    ruta = automatica + fallidas
+    if info is not None:
+        info.update({"minutos": minutos, "carretera": carretera, "manual": manual})
     return ruta, km
 
 
 @reparto_bp.route("/reparto")
 def reparto():
+    info = {}
     with obtener_conexion() as conn:
-        ruta, km = armar_ruta(conn.cursor())
+        ruta, km = armar_ruta(conn.cursor(), info=info)
     return render_template("reparto.html", ruta=ruta, km=km, motivos=MOTIVOS,
-                           total=sum(e["total"] for e in ruta))
+                           minutos=info.get("minutos"), carretera=info.get("carretera"),
+                           manual=info.get("manual"), total=sum(e["total"] for e in ruta))
+
+
+@reparto_bp.route("/reparto/<int:id>/mover", methods=["POST"])
+def mover(id):
+    """Sube o baja una parada. Guarda el orden completo que ve el repartidor."""
+    direccion = request.form.get("dir")
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        ruta, _ = armar_ruta(cur)
+        ids = [e["id"] for e in ruta if not e["fallida"]]
+        if id in ids:
+            i = ids.index(id)
+            j = i - 1 if direccion == "arriba" else i + 1
+            if 0 <= j < len(ids):
+                ids[i], ids[j] = ids[j], ids[i]
+                for pos, pid in enumerate(ids, start=1):
+                    cur.execute("UPDATE pedidos SET orden_reparto = %s WHERE id = %s", (pos, pid))
+                conn.commit()
+    return redirect(url_for("reparto_bp.reparto"))
+
+
+@reparto_bp.route("/reparto/recalcular", methods=["POST"])
+def recalcular():
+    """Vuelve al orden que calcula el sistema (borra el orden manual)."""
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("UPDATE pedidos SET orden_reparto = NULL WHERE orden_reparto IS NOT NULL")
+        conn.commit()
+    flash("Ruta recalculada.", "success")
+    return redirect(url_for("reparto_bp.reparto"))
 
 
 def _cantidad(cant, unidad):

@@ -277,7 +277,7 @@ def pedido_seguimiento(id):
         return redirect(url_for("pedidos_bp.bandeja_pedidos"))
     with obtener_conexion() as conn:
         cur = conn.cursor()
-        cur.execute("UPDATE pedidos SET seguimiento = %s WHERE id = %s AND estado = 'Pendiente'",
+        cur.execute("UPDATE pedidos SET seguimiento = %s, orden_reparto = NULL WHERE id = %s AND estado = 'Pendiente'",
                     (valor, id))
         conn.commit()
     flash(f"Pedido #{id}: {valor.lower()}.", "success")

@@ -192,7 +192,7 @@ def _recientes(cur):
 
 def _reparto(cur):
     from modulos.reparto import armar_ruta
-    ruta, km = armar_ruta(cur)
+    ruta, km = armar_ruta(cur, permitir_api=False)
     cur.execute("""
         SELECT COUNT(*) FROM pedidos
         WHERE COALESCE(entregado_reparto, FALSE) AND gestionado >= date_trunc('day', NOW())
