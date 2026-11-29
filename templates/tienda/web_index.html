@@ -1080,11 +1080,11 @@
             <input type="hidden" id="pedDireccion" value="">
             <button type="button" class="btn-ubicacion" id="btnUbicacion" onclick="ubicacionDesdeConfirm()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg><span id="txtUbicacion">Marcar mi casa en el mapa</span></button>
             <div class="campo-error" id="errorUbicacion" role="alert"></div>
+            <div class="campo" id="campoNotas" style="margin-top:18px">
+              <label for="pedNotas">Señas de la casa <span class="opc">(opcional)</span></label>
+              <textarea id="pedNotas" rows="2" maxlength="300" placeholder="Ej: portón negro, al lado de la pulpería"></textarea>
+            </div>
           </div>
-        </div>
-        <div class="campo" id="campoNotas">
-          <label for="pedNotas">Señas de la casa u otra indicación <span class="opc">(opcional)</span></label>
-          <textarea id="pedNotas" rows="2" maxlength="300" placeholder="Ej: portón negro, al lado de la pulpería"></textarea>
         </div>
       </section>
 
@@ -1103,6 +1103,10 @@
         <div class="rev-caja">
           <div class="rev-tit"><span>Sus productos</span><button type="button" onclick="cambiarProductos()">Cambiar</button></div>
           <div class="modal-detalle" id="modalDetalle"></div>
+        </div>
+        <div class="campo" id="campoNotasProd">
+          <label for="pedNotasProd">¿Alguna indicación sobre sus productos? <span class="opc">(opcional)</span></label>
+          <textarea id="pedNotasProd" rows="2" maxlength="300" placeholder="Ej: bananos pintos, aguacates para el fin de semana"></textarea>
         </div>
         <div class="bloque-correo" id="bloqueCorreoConfirm" style="display:none"></div>
         <div class="modal-nota">Paga al recibir: efectivo o SINPE Móvil. Le escribimos por WhatsApp para coordinar.</div>
@@ -2255,6 +2259,7 @@ function pintarRevision() {
   document.getElementById("revEntrega").style.display = editar ? "none" : "";
   document.getElementById("pregConfirm").textContent = editar ? "Revise los cambios" : "Revise y envíe";
   document.getElementById("ayudaConfirm").style.display = editar ? "none" : "";
+  document.getElementById("campoNotasProd").style.display = editar ? "none" : "";
   if (editar) return;
   document.getElementById("revDatosTxt").textContent =
     document.getElementById("pedNombre").value.trim() + " · " + document.getElementById("pedCelular").value.trim();
@@ -2537,6 +2542,17 @@ function prepararBloqueCorreo() {
   caja.style.display = "block";
 }
 
+// Las dos notas viajan juntas en "notas", cada una con su etiqueta:
+// las señas solo cuentan si es a domicilio; las de productos siempre.
+function notasDelPedido() {
+  var partes = [];
+  var senas = document.getElementById("pedNotas").value.trim();
+  var prod  = document.getElementById("pedNotasProd").value.trim();
+  if (senas && entrega !== "feria") partes.push("🏠 Señas: " + senas);
+  if (prod) partes.push("📝 Productos: " + prod);
+  return partes.join(" · ");
+}
+
 async function enviarPedido() {
   const btn = document.getElementById("btnConfirmar");
   if (!modoEdicion && entrega !== "feria") {
@@ -2572,7 +2588,7 @@ async function enviarPedido() {
         correo:    document.getElementById("pedCorreo").value.trim(),
         lat:       (ubicacion && ubicacionConfirmada) ? ubicacion.lat : null,
         lng:       (ubicacion && ubicacionConfirmada) ? ubicacion.lng : null,
-        notas:     document.getElementById("pedNotas").value.trim(),
+        notas:     notasDelPedido(),
         entrega:   entrega,
         sin_ubicacion: entrega !== "feria" && sinUbicacionAceptada && !ubicacionConfirmada,
         agregar_a: modoAgregar() ? pedidoActivo.token : null,
@@ -2629,6 +2645,7 @@ async function enviarPedido() {
       // Limpiar
       Object.keys(pedido).forEach(k => delete pedido[k]);
       document.getElementById("pedNotas").value = "";  // mantener nombre/celular/dirección para el próximo pedido
+      document.getElementById("pedNotasProd").value = "";
       renderProductos(); renderResumen();
       refrescarFranjaPedido();
     } else if (data.falta_ubicacion) {
