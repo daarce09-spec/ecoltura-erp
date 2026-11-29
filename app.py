@@ -117,6 +117,9 @@ def separar_tienda_y_admin():
         if ruta != "/" and not ruta.startswith(RUTAS_PUBLICAS):
             abort(404)
         return None
+    # En admin.ecoltura.com la raíz abre el Admin (no la tienda)
+    if ruta == "/" and request.host.lower().startswith("admin."):
+        return redirect("/menu", code=302)
     tienda = os.environ.get("TIENDA_URL", "").rstrip("/")
     if tienda and ruta == "/":
         return redirect(tienda + "/", code=302)
