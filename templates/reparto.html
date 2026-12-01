@@ -39,6 +39,8 @@
   .rp-sec { background:#fff; border:1px solid #E6E6E2; color:#1A1C18; }
   .rp-sec:active, .rp-sec:focus { background:#F4F4F2; border-color:#D6D6D1; color:#1A1C18; }
   .rp-sec .bi-whatsapp { color:#25A244; }
+  .rp-waze { text-align:right; margin-top:6px; font-size:.78rem; }
+  .rp-waze a { color:#6E6E69; text-decoration:none; font-weight:600; }
   .rp-prod summary { cursor:pointer; color:#6E6E69; font-weight:700; font-size:.85rem; margin-top:10px; }
   .rp-prod ul { margin:6px 0 0; padding-left:18px; font-size:.85rem; color:#444; }
   .rp-pago-lab { font-weight:700; color:#6E6E69; font-size:.85rem; margin:14px 0 6px; }
@@ -156,18 +158,23 @@
   {% endif %}
 
   <div class="rp-btns">
+    {# Google Maps es el navegador por defecto; Waze queda como opción abajo #}
     {% if e.lat is not none %}
       <a class="btn {{ 'btn-primary' if es_sig else 'rp-sec' }}" target="_blank" rel="noopener" hx-boost="false"
-         href="https://waze.com/ul?ll={{ e.lat }},{{ e.lng }}&navigate=yes"><i class="bi bi-sign-turn-right me-1"></i>Waze</a>
+         href="https://www.google.com/maps/dir/?api=1&destination={{ e.lat }},{{ e.lng }}&travelmode=driving"><i class="bi bi-geo-alt me-1"></i>Maps</a>
     {% else %}
       <a class="btn {{ 'btn-primary' if es_sig else 'rp-sec' }}" target="_blank" rel="noopener" hx-boost="false"
-         href="https://waze.com/ul?q={{ e.direccion|urlencode }}&navigate=yes"><i class="bi bi-search me-1"></i>Waze</a>
+         href="https://www.google.com/maps/dir/?api=1&destination={{ e.direccion|urlencode }}&travelmode=driving"><i class="bi bi-search me-1"></i>Maps</a>
     {% endif %}
     {% if e.cel8 %}
       <a class="btn rp-sec" target="_blank" rel="noopener" hx-boost="false"
          href="https://wa.me/506{{ e.cel8 }}"><i class="bi bi-whatsapp me-1"></i>WhatsApp</a>
       <a class="btn rp-sec" hx-boost="false" href="tel:+506{{ e.cel8 }}"><i class="bi bi-telephone me-1"></i>Llamar</a>
     {% endif %}
+  </div>
+  <div class="rp-waze">
+    <a target="_blank" rel="noopener" hx-boost="false"
+       href="{% if e.lat is not none %}https://waze.com/ul?ll={{ e.lat }},{{ e.lng }}&navigate=yes{% else %}https://waze.com/ul?q={{ e.direccion|urlencode }}&navigate=yes{% endif %}">o abrir en Waze <i class="bi bi-box-arrow-up-right"></i></a>
   </div>
 
   {% if e.productos %}

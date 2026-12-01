@@ -102,6 +102,13 @@ def guardar_venta():
         fecha_hora_exacta = (datetime.now() - timedelta(hours=6)).strftime("%Y-%m-%d %H:%M:%S")
         lineas_raw = request.form.get("lineas", "")
 
+        # ¿Ya pagó? (efectivo / sinpe / no) — obligatorio
+        from modulos.pedidos import METODOS_PAGO
+        clave_pago = (request.form.get("pago") or "").strip()
+        if clave_pago not in ("efectivo", "sinpe", "no"):
+            return jsonify({"status": "error", "message": "Indique si el cliente ya pagó (efectivo, SINPE o por cobrar)"}), 400
+        metodo_pago = METODOS_PAGO[clave_pago]
+
         # VALIDACIÓN: al menos un producto
         if not lineas_raw.strip():
             return jsonify({"status": "error", "message": "Debe agregar al menos un producto"}), 400
@@ -137,9 +144,9 @@ def guardar_venta():
         # Insertar encabezado
         cur.execute("""
             INSERT INTO ventas (cliente_id, fecha_venta, subtotal, descuento, iva, total, metodo_pago, estado)
-            VALUES (%s, %s, 0, 0, 0, 0, 'Efectivo', 'Facturado')
+            VALUES (%s, %s, 0, 0, 0, 0, %s, 'Facturado')
             RETURNING id
-        """, (cliente_id, fecha_hora_exacta))
+        """, (cliente_id, fecha_hora_exacta, metodo_pago))
         venta_id = cur.fetchone()[0]
 
         subtotal_total = 0
@@ -186,6 +193,27 @@ def guardar_venta():
         cur.execute("""
             UPDATE ventas SET subtotal=%s, descuento=%s, total=%s WHERE id=%s
         """, (subtotal_total, descuento_total, total_total, venta_id))
+
+        # Tarjeta en el kanban de Pedidos (columna Entregados, con Cobrado / Por cobrar).
+        # entrega = 'directa' la distingue de los pedidos web: no cuenta como pedido ni como venta web.
+        cur.execute("SELECT nombre, COALESCE(cedula, ''), COALESCE(celular, '') FROM clientes WHERE id = %s",
+                    (cliente_id,))
+        cli = cur.fetchone() or ("", "", "")
+        cur.execute("""
+            INSERT INTO pedidos
+                (cliente_id, nombre_contacto, cedula, celular, notas, total_estimado,
+                 estado, creado, gestionado, venta_id, pagado_en, entrega)
+            VALUES (%s, %s, %s, %s, '', %s, 'Resuelto', NOW(), NOW(), %s,
+                    CASE WHEN %s THEN NOW() ELSE NULL END, 'directa')
+            RETURNING id
+        """, (cliente_id, cli[0], cli[1], cli[2], total_total, venta_id, clave_pago != "no"))
+        pedido_id = cur.fetchone()[0]
+        for p_id, cant, precio, desc_col in lineas_procesadas:
+            cur.execute("""
+                INSERT INTO pedidos_detalle (pedido_id, producto_id, cantidad, precio_unitario,
+                                             descuento_tipo, descuento_valor)
+                VALUES (%s, %s, %s, %s, 'monto', %s)
+            """, (pedido_id, p_id, cant, precio, desc_col))
 
         conn.commit()
         return jsonify({"status": "ok", "venta_id": venta_id})

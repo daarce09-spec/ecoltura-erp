@@ -58,6 +58,19 @@
         <div id="total-final" class="fw-bold fs-1 text-success">₡0.00</div>
     </div>
 
+    <!-- ¿Ya pagó? Obligatorio: así la venta cae en el kanban como Cobrado o Por cobrar -->
+    <div class="pago-caja mb-3">
+        <div class="fw-bold mb-2">¿Ya pagó?</div>
+        <div class="pago-opciones">
+            <input type="radio" class="btn-check" name="pago" id="pagoEfectivo" value="efectivo">
+            <label class="btn btn-outline-success" for="pagoEfectivo"><i class="bi bi-cash me-1"></i>Sí, efectivo</label>
+            <input type="radio" class="btn-check" name="pago" id="pagoSinpe" value="sinpe">
+            <label class="btn btn-outline-success" for="pagoSinpe"><i class="bi bi-phone me-1"></i>Sí, SINPE</label>
+            <input type="radio" class="btn-check" name="pago" id="pagoNo" value="no">
+            <label class="btn btn-outline-danger" for="pagoNo"><i class="bi bi-hourglass-split me-1"></i>No, por cobrar</label>
+        </div>
+    </div>
+
     <input type="hidden" name="lineas" id="lineas">
 
     <button type="submit" id="btnGuardar" class="btn btn-success btn-lg w-100 fw-bold shadow">
@@ -118,6 +131,10 @@
         box-shadow: 0 4px 12px rgba(0,0,0,0.1);
     }
     .producto-wrap { position: relative; }
+    .pago-caja { background:#F7FAF4; border:1px solid #D5E3CB; border-radius:12px; padding:12px 14px; }
+    .pago-opciones { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+    .pago-opciones .btn { font-weight:700; padding:10px 6px; border-radius:10px; }
+    @media (max-width: 480px) { .pago-opciones { grid-template-columns:1fr; } }
 </style>
 
 <script>
@@ -352,6 +369,16 @@
         if (erroresStock.size > 0) {
             return alert("Hay productos que exceden el stock disponible. Corríjalos antes de guardar.");
         }
+
+        // Validar que se indique si ya pagó
+        const pago = form.querySelector('input[name="pago"]:checked');
+        if (!pago) {
+            document.querySelector(".pago-caja").scrollIntoView({ behavior: "smooth", block: "center" });
+            return alert("Indique si el cliente ya pagó (efectivo, SINPE o por cobrar).");
+        }
+        const textoPago = { efectivo: "pagada en efectivo", sinpe: "pagada por SINPE", no: "POR COBRAR" }[pago.value];
+        document.querySelector("#modalConfirmarGuardar .modal-body").textContent =
+            "¿Desea guardar esta venta " + textoPago + "?";
 
         modalConfirmInstance = new bootstrap.Modal(document.getElementById("modalConfirmarGuardar"));
         modalConfirmInstance.show();

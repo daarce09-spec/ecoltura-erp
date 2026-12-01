@@ -198,7 +198,8 @@ def bandeja_pedidos():
             LEFT JOIN (SELECT pedido_id, COUNT(*) AS n FROM pedidos_detalle GROUP BY pedido_id) nd
                    ON nd.pedido_id = p.id
             WHERE p.estado = 'Pendiente'
-               OR (p.estado = 'Resuelto' AND (v.metodo_pago = 'Por cobrar' OR v.sinpe_pendiente
+               OR (p.estado = 'Resuelto' AND COALESCE(v.estado, '') NOT ILIKE 'anul%%'
+                   AND (v.metodo_pago = 'Por cobrar' OR v.sinpe_pendiente
                                               {"OR " + filtro_fecha if filtro_fecha else "OR TRUE"}))
                OR (p.estado = 'Rechazado' {"AND " + filtro_fecha if filtro_fecha else ""})
             ORDER BY p.creado DESC
@@ -223,6 +224,7 @@ def bandeja_pedidos():
             "seguimiento": "Alistado" if seg in ("Alistado", "Listo") else "Preparando",
             "fallida": (fallida or "").strip(), "sinpe_pendiente": bool(sinpe_pend),
             "feria": entrega == "feria",
+            "directa": entrega == "directa",
             "proximo_viernes": bool(corte_hoy and estado == "Pendiente" and creado and creado >= corte_hoy),
             "falta_ubicacion": estado == "Pendiente" and entrega != "feria" and bool(sin_punto),
             "wa_alistado": link_whatsapp_alistado(celular, nombre, total, token, entrega,

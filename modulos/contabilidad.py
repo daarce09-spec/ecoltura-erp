@@ -180,7 +180,8 @@ def estado_resultados():
 
         # Ventas automáticas: web (vienen de un pedido) o directas (registradas a mano)
         cur.execute("""
-            SELECT EXISTS (SELECT 1 FROM pedidos p WHERE p.venta_id = v.id) AS es_web,
+            SELECT EXISTS (SELECT 1 FROM pedidos p WHERE p.venta_id = v.id
+                           AND COALESCE(p.entrega, '') <> 'directa') AS es_web,
                    COALESCE(SUM(v.total), 0),
                    COALESCE(SUM(v.total) FILTER (WHERE v.metodo_pago = 'Por cobrar'), 0)
             FROM ventas v

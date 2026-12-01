@@ -62,6 +62,7 @@ def _cifras(cur, periodo):
     cur.execute(f"""
         SELECT COUNT(*) FROM pedidos
         WHERE creado >= date_trunc('{trunc}', NOW()) AND estado <> 'Rechazado'
+          AND COALESCE(entrega, '') <> 'directa'
     """)
     n_pedidos = cur.fetchone()[0]
     cur.execute("""

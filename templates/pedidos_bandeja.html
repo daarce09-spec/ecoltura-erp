@@ -41,6 +41,7 @@
   .tag-feria { background:#FDF0E6; color:#A4501A; }
   .tag-fallida { background:#FBE4E1; color:#b3261e; }
   .tag-sinpe { background:#FFF1C9; color:#7A5300; }
+  .tag-directa { background:#EEF1F3; color:#444; }
   .kb-vacio { text-align:center; color:#9aa; font-size:.82rem; padding:20px 6px; }
 
   .kb-card { background:white; border:1px solid #eceff0; border-radius:12px; padding:12px 14px; margin-bottom:10px;
@@ -156,6 +157,7 @@
       {% if p.sinpe_pendiente %}<span class="tag tag-sinpe"><i class="bi bi-hourglass-split"></i> SINPE por confirmar</span>
       {% elif p.por_cobrar %}<span class="tag tag-cobrar">Por cobrar</span>
       {% else %}<span class="tag tag-cobrado"><i class="bi bi-check-lg"></i> Cobrado{% if p.metodo == 'SINPE Móvil' %} · SINPE{% endif %}</span>{% endif %}
+      {% if p.directa %}<span class="tag tag-directa">🧾 Venta directa</span>{% endif %}
     </div>
   {% endif %}
   {% if p.notas %}<div class="nota"><i class="bi bi-chat-left-text me-1"></i>{{ p.notas[:60] }}{% if p.notas|length > 60 %}…{% endif %}</div>{% endif %}

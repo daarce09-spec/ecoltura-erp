@@ -120,19 +120,19 @@
             <button name="entrega" value="feria" class="btn btn-sm {{ 'btn-success' if pedido[17] == 'feria' else 'btn-outline-secondary' }}"
                     {% if pedido[17] == 'feria' %}disabled{% endif %}>🧺 Feria</button>
           </form>
-          {% else %}{{ '🧺 Feria' if pedido[17] == 'feria' else '🏠 Domicilio' }}{% endif %}
+          {% else %}{{ '🧺 Feria' if pedido[17] == 'feria' else ('🧾 Venta directa' if pedido[17] == 'directa' else '🏠 Domicilio') }}{% endif %}
         </span>
       </div>
-      {% if pedido[17] != 'feria' %}
+      {% if pedido[17] not in ('feria', 'directa') %}
       <div class="dato-row" id="filaUbic" style="align-items:flex-start">
         <span class="dato-label">Ubicación</span>
         <span class="dato-valor d-flex gap-2 flex-wrap justify-content-end align-items-center">
           {% if pedido[15] is none %}<span class="badge text-bg-danger">📍 Falta ubicación</span>{% endif %}
           {% if pedido[15] is not none and pedido[16] is not none %}
-          <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" hx-boost="false"
+          <a class="btn btn-sm btn-success" target="_blank" rel="noopener" hx-boost="false"
+             href="https://www.google.com/maps/dir/?api=1&destination={{ pedido[15] }},{{ pedido[16] }}&travelmode=driving"><i class="bi bi-geo-alt me-1"></i>Google Maps</a>
+          <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" hx-boost="false"
              href="https://waze.com/ul?ll={{ pedido[15] }},{{ pedido[16] }}&navigate=yes"><i class="bi bi-sign-turn-right me-1"></i>Waze</a>
-          <a class="btn btn-sm btn-outline-success" target="_blank" rel="noopener" hx-boost="false"
-             href="https://www.google.com/maps/search/?api=1&query={{ pedido[15] }},{{ pedido[16] }}"><i class="bi bi-geo-alt me-1"></i>Google Maps</a>
           {% endif %}
           <button type="button" class="btn btn-sm btn-outline-secondary" title="Cambiar la ubicación"
                   onclick="document.getElementById('formUbic').style.display='block';document.getElementById('txtUbic').focus();">
