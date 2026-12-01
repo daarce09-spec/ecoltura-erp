@@ -96,6 +96,17 @@
   </div>
 </div>
 
+<div class="modal fade" id="modalAviso" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:360px">
+    <div class="modal-content aviso-caja">
+      <div class="aviso-icono"><i class="bi bi-exclamation-lg"></i></div>
+      <h5 class="fw-bold mb-2" id="avisoTitulo">Falta un dato</h5>
+      <p class="text-muted mb-3" id="avisoTexto"></p>
+      <button type="button" class="btn btn-success w-100 fw-bold py-2" data-bs-dismiss="modal">Entendido</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="modalVentaGuardada" data-bs-backdrop="static" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content text-center p-4" style="border-radius: 15px;">
@@ -131,6 +142,11 @@
         box-shadow: 0 4px 12px rgba(0,0,0,0.1);
     }
     .producto-wrap { position: relative; }
+    .aviso-caja { border:none; border-radius:18px; padding:24px 22px 20px; text-align:center; }
+    .aviso-icono { width:56px; height:56px; border-radius:50%; background:#FFF1C9; color:#7A5300; display:flex;
+                   align-items:center; justify-content:center; font-size:1.8rem; margin:0 auto 12px; }
+    .pago-caja.falta { border-color:#dc3545; box-shadow:0 0 0 3px rgba(220,53,69,.15); animation:sacudir .35s; }
+    @keyframes sacudir { 25% { transform:translateX(-5px); } 75% { transform:translateX(5px); } }
     .pago-caja { background:#F7FAF4; border:1px solid #D5E3CB; border-radius:12px; padding:12px 14px; }
     .pago-opciones { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
     .pago-opciones .btn { font-weight:700; padding:10px 6px; border-radius:10px; }
@@ -154,6 +170,18 @@
     let modalConfirmInstance;
     let todosLosProductos = [];
     let ventaGuardadaId = null;   // ← ID de la venta recién guardada (para el ticket)
+
+    // Aviso con el diseño del Admin (en lugar del alert del navegador)
+    function avisar(titulo, texto, alCerrar) {
+        document.getElementById("avisoTitulo").textContent = titulo;
+        document.getElementById("avisoTexto").textContent = texto;
+        const el = document.getElementById("modalAviso");
+        if (alCerrar) el.addEventListener("hidden.bs.modal", alCerrar, { once: true });
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+    form.querySelectorAll('input[name="pago"]').forEach(r => r.addEventListener("change", () => {
+        document.querySelector(".pago-caja").classList.remove("falta");
+    }));
 
     // Precargar lista de productos
     fetch("/productos/listar").then(r => r.json()).then(data => {
@@ -347,13 +375,13 @@
 
         // Validar cliente seleccionado
         if (!hiddenId.value) {
-            return alert("Debe seleccionar un cliente de la lista.");
+            return avisar("Falta el cliente", "Busque y seleccione un cliente de la lista.");
         }
 
         // Validar que haya productos
         const filas = document.querySelectorAll("#tablaProductos tbody tr");
         if (filas.length === 0) {
-            return alert("Agregue al menos un producto.");
+            return avisar("Faltan productos", "Agregue al menos un producto a la venta.");
         }
 
         // Validar que cada fila tenga un producto válido seleccionado
@@ -362,19 +390,22 @@
             if (f.querySelector(".producto-id").value) filasValidas++;
         }
         if (filasValidas === 0) {
-            return alert("Seleccione al menos un producto válido de la lista.");
+            return avisar("Faltan productos", "Seleccione al menos un producto válido de la lista.");
         }
 
         // Validar que no haya errores de stock
         if (erroresStock.size > 0) {
-            return alert("Hay productos que exceden el stock disponible. Corríjalos antes de guardar.");
+            return avisar("Revise las cantidades", "Hay productos que exceden el stock disponible. Corríjalos antes de guardar.");
         }
 
         // Validar que se indique si ya pagó
         const pago = form.querySelector('input[name="pago"]:checked');
         if (!pago) {
-            document.querySelector(".pago-caja").scrollIntoView({ behavior: "smooth", block: "center" });
-            return alert("Indique si el cliente ya pagó (efectivo, SINPE o por cobrar).");
+            const caja = document.querySelector(".pago-caja");
+            return avisar("¿Ya pagó?", "Indique si el cliente pagó en efectivo, por SINPE o si queda por cobrar.", () => {
+                caja.scrollIntoView({ behavior: "smooth", block: "center" });
+                caja.classList.remove("falta"); void caja.offsetWidth; caja.classList.add("falta");
+            });
         }
         const textoPago = { efectivo: "pagada en efectivo", sinpe: "pagada por SINPE", no: "POR COBRAR" }[pago.value];
         document.querySelector("#modalConfirmarGuardar .modal-body").textContent =
@@ -403,14 +434,16 @@
                     modalExito.show();
                 }, 400);
             } else {
-                alert("Error: " + resp.message);
+                modalConfirmInstance.hide();
+                avisar("No se pudo guardar", resp.message);
                 btnSi.disabled = false;
                 btnSi.textContent = "Sí, guardar";
             }
         })
         .catch(err => {
             console.error(err);
-            alert("Error al conectar con el servidor.");
+            modalConfirmInstance.hide();
+            avisar("Sin conexión", "No se pudo conectar con el servidor. Intente de nuevo.");
             btnSi.disabled = false;
             btnSi.textContent = "Sí, guardar";
         });
@@ -421,7 +454,7 @@
         if (ventaGuardadaId) {
             window.location.href = "/ventas/ticket/" + ventaGuardadaId;
         } else {
-            alert("No se pudo obtener el ID de la venta.");
+            avisar("Sin comprobante", "No se pudo obtener el número de la venta.");
         }
     });
 })();
