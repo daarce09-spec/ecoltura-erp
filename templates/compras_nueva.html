@@ -1,0 +1,331 @@
+{% extends "base.html" %}
+{% block title %}Registrar compra{% endblock %}
+{% block content %}
+
+<form id="formCompra" class="cp-form" hx-boost="false" autocomplete="off" onsubmit="return false">
+  <div class="d-flex align-items-center justify-content-between mb-3 gap-2">
+    <h2 class="fw-bold text-success mb-0"><i class="bi bi-truck me-2"></i>Registrar compra</h2>
+    <a href="{{ url_for('compras_bp.compras_lista') }}" class="btn btn-outline-secondary btn-sm">Ver compras</a>
+  </div>
+
+  <!-- Proveedor -->
+  <div class="cp-seccion">
+    <label class="form-label fw-bold mb-1">Proveedor</label>
+    <div id="provElegido" class="cp-prov d-none">
+      <div><b id="provNombre"></b><small id="provCedula"></small></div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="provCambiar">Cambiar</button>
+    </div>
+    <div id="provBuscarCaja">
+      <input type="text" id="provBuscar" class="form-control form-control-lg" placeholder="Buscar por nombre o cédula…">
+      <div id="provLista" class="cp-lista" style="display:none;"></div>
+      <button type="button" class="btn btn-link px-0 fw-bold text-success" id="provNuevoBtn">+ Proveedor nuevo</button>
+    </div>
+    <div id="provNuevo" class="d-none">
+      <div class="row g-2">
+        <div class="col-md-6"><input type="text" id="nvNombre" class="form-control" placeholder="Nombre del proveedor"></div>
+        <div class="col-md-3"><input type="text" id="nvCedula" class="form-control" placeholder="Cédula" inputmode="numeric"></div>
+        <div class="col-md-3"><input type="text" id="nvTelefono" class="form-control" placeholder="Teléfono (opcional)" inputmode="tel"></div>
+      </div>
+      <button type="button" class="btn btn-link px-0 text-secondary" id="provNuevoCancelar">Buscar uno existente</button>
+    </div>
+  </div>
+
+  <!-- Comprobante -->
+  <div class="cp-seccion">
+    <div class="cp-toggle mb-2">
+      <input type="radio" class="btn-check" name="comprobante" id="cpFactura" value="factura" checked>
+      <label class="btn btn-outline-success" for="cpFactura"><i class="bi bi-receipt me-1"></i>Factura electrónica</label>
+      <input type="radio" class="btn-check" name="comprobante" id="cpMenudeo" value="menudeo">
+      <label class="btn btn-outline-secondary" for="cpMenudeo"><i class="bi bi-bag me-1"></i>Sin factura (menudeo)</label>
+    </div>
+    <div class="row g-2">
+      <div class="col-md-7" id="cajaFactura">
+        <label class="form-label fw-bold mb-1">Nº de factura electrónica</label>
+        <input type="text" id="factura" class="form-control" placeholder="Consecutivo o clave de la factura">
+      </div>
+      <div class="col-md-5">
+        <label class="form-label fw-bold mb-1">Fecha</label>
+        <input type="date" id="fecha" class="form-control" value="{{ hoy }}">
+      </div>
+    </div>
+  </div>
+
+  <!-- Productos -->
+  <div class="cp-seccion">
+    <label class="form-label fw-bold mb-1">Productos comprados</label>
+    <div class="cp-buscar">
+      <i class="bi bi-search"></i>
+      <input type="text" id="prodBuscar" class="form-control form-control-lg" placeholder="Buscar producto para agregar…">
+    </div>
+    <div id="prodLista" class="cp-lista" style="display:none;"></div>
+    <div id="items" class="mt-3"></div>
+    <div id="itemsVacio" class="cp-vacio"><i class="bi bi-box-seam"></i><span>Todavía no hay productos.<br>Búsquelos arriba para agregarlos.</span></div>
+    <textarea id="nota" class="form-control mt-2" rows="2" placeholder="Nota (opcional)"></textarea>
+  </div>
+
+  <!-- Barra fija con totales -->
+  <div class="cp-barra">
+    <div class="cp-totales">
+      <div><span>Subtotal</span><b id="tSub">₡0</b></div>
+      <div><span>Descuento</span><b id="tDesc">₡0</b></div>
+      <div><span>IVA</span><b id="tIva">₡0</b></div>
+      <div class="tot"><span>Total</span><b id="tTot">₡0</b></div>
+    </div>
+    <button type="button" id="btnGuardar" class="btn btn-success btn-lg fw-bold w-100 mt-2">Guardar compra</button>
+  </div>
+</form>
+
+<div class="modal fade" id="modalAviso" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:360px">
+    <div class="modal-content aviso-caja">
+      <div class="aviso-icono" id="avisoIcono"><i class="bi bi-exclamation-lg"></i></div>
+      <h5 class="fw-bold mb-2" id="avisoTitulo">Falta un dato</h5>
+      <p class="text-muted mb-3" id="avisoTexto"></p>
+      <div class="d-flex gap-2" id="avisoBotones">
+        <button type="button" class="btn btn-success w-100 fw-bold py-2" data-bs-dismiss="modal">Entendido</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .cp-form { width:100%; max-width:780px; margin:0 auto; }
+  .cp-seccion { background:#fff; border:1px solid #E6EAE2; border-radius:14px; padding:14px; margin-bottom:12px; }
+  .cp-lista { margin-top:6px; border:1px solid #dee2e6; border-radius:10px; overflow:hidden; background:#fff; box-shadow:0 4px 12px rgba(0,0,0,.08); }
+  .cp-lista button { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid #F0F2EE; background:#fff; padding:11px 14px; font-size:1rem; }
+  .cp-lista button:last-child { border-bottom:0; }
+  .cp-lista button:hover, .cp-lista button:active { background:#F4F8F0; }
+  .cp-lista small { color:#888; }
+  .cp-prov { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#F7FAF4; border:1px solid #D5E3CB; border-radius:10px; padding:10px 12px; }
+  .cp-prov small { display:block; color:#6E6E69; font-size:.82rem; }
+  .cp-toggle { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .cp-toggle .btn { font-weight:700; border-radius:10px; padding:9px 6px; font-size:.9rem; }
+  .cp-buscar { position:relative; }
+  .cp-buscar i { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:#8A8C84; }
+  .cp-buscar input { padding-left:40px; }
+  .cp-vacio { display:flex; align-items:center; gap:12px; color:#8A8C84; padding:14px 4px 4px; font-size:.92rem; }
+  .cp-vacio i { font-size:1.8rem; color:#C9D6BE; }
+  .cp-item { border:1px solid #E6EAE2; border-radius:12px; padding:10px 12px; margin-bottom:8px; background:#FBFCFA; }
+  .cp-item-top { display:flex; justify-content:space-between; gap:8px; }
+  .cp-item-nom { font-weight:700; line-height:1.25; }
+  .cp-item-uni { font-size:.8rem; color:#6E6E69; }
+  .cp-quitar { border:0; background:none; color:#B0B3AA; font-size:1.1rem; line-height:1; }
+  .cp-campos { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-top:8px; }
+  .cp-campos label { font-size:.72rem; color:#6E6E69; font-weight:600; margin-bottom:2px; display:block; }
+  .cp-campos input, .cp-campos select { width:100%; height:38px; border:1px solid #DDE2D8; border-radius:8px; padding:0 8px; font-size:.95rem; background:#fff; }
+  .cp-linea-tot { display:flex; justify-content:flex-end; gap:14px; font-size:.8rem; color:#6E6E69; margin-top:8px; flex-wrap:wrap; }
+  .cp-linea-tot b { color:#3E6B22; font-size:.95rem; }
+  @media (max-width: 520px) { .cp-campos { grid-template-columns:1fr 1fr; } }
+  .cp-form.buscando .cp-barra { display:none; }
+  .cp-barra { position:sticky; bottom:0; z-index:20; background:#fff; border:1px solid #E6EAE2; border-radius:16px 16px 0 0;
+              box-shadow:0 -6px 18px rgba(0,0,0,.08); padding:10px 12px 12px; margin:0 -4px; }
+  .cp-totales { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; text-align:center; }
+  .cp-totales span { display:block; font-size:.7rem; color:#6E6E69; font-weight:600; text-transform:uppercase; letter-spacing:.4px; }
+  .cp-totales b { font-size:.98rem; }
+  .cp-totales .tot b { color:#3E6B22; font-size:1.15rem; font-weight:800; }
+  .aviso-caja { border:none; border-radius:18px; padding:24px 22px 20px; text-align:center; }
+  .aviso-icono { width:56px; height:56px; border-radius:50%; background:#FFF1C9; color:#7A5300; display:flex; align-items:center; justify-content:center; font-size:1.8rem; margin:0 auto 12px; }
+  .aviso-icono.ok { background:#EFF5EA; color:#3E6B22; }
+</style>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const form = $("formCompra");
+  const TARIFAS = {{ tarifas|list|tojson }};
+  let productos = [], items = [], proveedor = null;
+
+  const colones = n => "₡" + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const num = v => { const x = parseFloat(String(v).replace(",", ".")); return isFinite(x) ? x : 0; };
+
+  function avisar(titulo, texto, ok) {
+    $("avisoTitulo").textContent = titulo;
+    $("avisoTexto").textContent = texto;
+    $("avisoIcono").className = "aviso-icono" + (ok ? " ok" : "");
+    $("avisoIcono").innerHTML = ok ? '<i class="bi bi-check-lg"></i>' : '<i class="bi bi-exclamation-lg"></i>';
+    bootstrap.Modal.getOrCreateInstance($("modalAviso")).show();
+  }
+
+  fetch("{{ url_for('compras_bp.api_productos') }}").then(r => r.json()).then(d => { productos = d; });
+
+  // Mientras se busca, la barra de abajo se esconde para no tapar la lista
+  ["provBuscar", "prodBuscar"].forEach(id => {
+    $(id).addEventListener("focus", () => form.classList.add("buscando"));
+    $(id).addEventListener("blur", () => setTimeout(() => {
+      if (!["provBuscar", "prodBuscar"].includes(document.activeElement.id)) form.classList.remove("buscando");
+    }, 150));
+  });
+
+  // ── Proveedor ──
+  let tProv;
+  $("provBuscar").addEventListener("input", function () {
+    clearTimeout(tProv);
+    const q = this.value.trim();
+    if (q.length < 2) { $("provLista").style.display = "none"; return; }
+    tProv = setTimeout(() => {
+      fetch("{{ url_for('compras_bp.api_proveedores') }}?q=" + encodeURIComponent(q)).then(r => r.json()).then(lista => {
+        const cont = $("provLista"); cont.innerHTML = "";
+        lista.forEach(p => {
+          const b = document.createElement("button"); b.type = "button";
+          b.textContent = p.nombre;
+          if (p.cedula) { const s = document.createElement("small"); s.textContent = "  · " + p.cedula; b.appendChild(s); }
+          b.onclick = () => elegirProveedor(p);
+          cont.appendChild(b);
+        });
+        cont.style.display = lista.length ? "block" : "none";
+      });
+    }, 200);
+  });
+  function elegirProveedor(p) {
+    proveedor = p;
+    $("provNombre").textContent = p.nombre;
+    $("provCedula").textContent = p.cedula ? "Cédula " + p.cedula : "Sin cédula registrada";
+    $("provElegido").classList.remove("d-none");
+    $("provBuscarCaja").classList.add("d-none");
+    $("provNuevo").classList.add("d-none");
+    $("provLista").style.display = "none";
+  }
+  $("provCambiar").onclick = () => {
+    proveedor = null; $("provBuscar").value = "";
+    $("provElegido").classList.add("d-none"); $("provBuscarCaja").classList.remove("d-none");
+  };
+  $("provNuevoBtn").onclick = () => {
+    proveedor = null;
+    $("provBuscarCaja").classList.add("d-none"); $("provNuevo").classList.remove("d-none");
+    $("nvNombre").value = $("provBuscar").value.trim(); $("nvNombre").focus();
+  };
+  $("provNuevoCancelar").onclick = () => {
+    $("provNuevo").classList.add("d-none"); $("provBuscarCaja").classList.remove("d-none");
+  };
+
+  // ── Comprobante ──
+  form.querySelectorAll('input[name="comprobante"]').forEach(r => r.addEventListener("change", () => {
+    $("cajaFactura").classList.toggle("d-none", $("cpMenudeo").checked);
+  }));
+
+  // ── Productos ──
+  $("prodBuscar").addEventListener("input", function () {
+    const t = this.value.trim().toLowerCase();
+    const cont = $("prodLista"); cont.innerHTML = "";
+    if (!t) { cont.style.display = "none"; return; }
+    const f = productos.filter(p => p.nombre.toLowerCase().includes(t)).slice(0, 8);
+    f.forEach(p => {
+      const b = document.createElement("button"); b.type = "button";
+      b.textContent = p.nombre;
+      if (p.unidad) { const s = document.createElement("small"); s.textContent = "  · " + p.unidad; b.appendChild(s); }
+      b.onclick = () => agregar(p);
+      cont.appendChild(b);
+    });
+    cont.style.display = f.length ? "block" : "none";
+  });
+  document.addEventListener("click", e => {
+    if (!$("prodBuscar").contains(e.target) && !$("prodLista").contains(e.target)) $("prodLista").style.display = "none";
+    if (!$("provBuscar").contains(e.target) && !$("provLista").contains(e.target)) $("provLista").style.display = "none";
+  });
+
+  function agregar(p) {
+    $("prodBuscar").value = ""; $("prodLista").style.display = "none"; $("prodBuscar").blur();
+    const it = { id: p.id, cant: 1, costo: p.ultimo_costo != null ? p.ultimo_costo : "", desc: 0,
+                 iva: TARIFAS.includes(Math.round(p.iva)) ? Math.round(p.iva) : 13 };
+    it.el = document.createElement("div");
+    it.el.className = "cp-item";
+    const opciones = TARIFAS.map(t => `<option value="${t}">${t === 0 ? "Exento" : t + " %"}</option>`).join("");
+    it.el.innerHTML = `
+      <div class="cp-item-top">
+        <div><div class="cp-item-nom"></div><div class="cp-item-uni"></div></div>
+        <button type="button" class="cp-quitar" title="Quitar"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <div class="cp-campos">
+        <div><label>Cantidad</label><input class="f-cant" inputmode="decimal"></div>
+        <div><label>Costo unit. sin IVA</label><input class="f-costo" inputmode="decimal" placeholder="₡"></div>
+        <div><label>Descuento ₡</label><input class="f-desc" inputmode="decimal"></div>
+        <div><label>IVA</label><select class="f-iva">${opciones}</select></div>
+      </div>
+      <div class="cp-linea-tot"><span>Subtotal <b class="l-sub">₡0</b></span><span>IVA <b class="l-iva">₡0</b></span><span>Total <b class="l-tot">₡0</b></span></div>`;
+    it.el.querySelector(".cp-item-nom").textContent = p.nombre;
+    it.el.querySelector(".cp-item-uni").textContent = (p.unidad ? "Unidad: " + p.unidad : "") +
+      (p.ultimo_costo != null ? "  · último costo " + colones(p.ultimo_costo) : "");
+    it.el.querySelector(".f-cant").value = it.cant;
+    it.el.querySelector(".f-costo").value = it.costo;
+    it.el.querySelector(".f-desc").value = it.desc;
+    it.el.querySelector(".f-iva").value = it.iva;
+    it.el.querySelector(".cp-quitar").onclick = () => { items = items.filter(x => x !== it); it.el.remove(); recalcular(); };
+    it.el.querySelectorAll("input, select").forEach(el => el.addEventListener("input", () => {
+      it.cant = it.el.querySelector(".f-cant").value;
+      it.costo = it.el.querySelector(".f-costo").value;
+      it.desc = it.el.querySelector(".f-desc").value;
+      it.iva = num(it.el.querySelector(".f-iva").value);
+      recalcular();
+    }));
+    items.push(it);
+    $("items").appendChild(it.el);
+    recalcular();
+    it.el.querySelector(it.costo === "" ? ".f-costo" : ".f-cant").focus();
+  }
+
+  function linea(it) {
+    const bruto = num(it.cant) * num(it.costo);
+    const desc = Math.min(Math.max(0, num(it.desc)), bruto);
+    const base = bruto - desc;
+    const iva = base * num(it.iva) / 100;
+    return { bruto, desc, base, iva, total: base + iva };
+  }
+
+  function recalcular() {
+    let s = 0, d = 0, i = 0, t = 0;
+    items.forEach(it => {
+      const l = linea(it);
+      s += l.bruto; d += l.desc; i += l.iva; t += l.total;
+      it.el.querySelector(".l-sub").textContent = colones(l.base);
+      it.el.querySelector(".l-iva").textContent = colones(l.iva);
+      it.el.querySelector(".l-tot").textContent = colones(l.total);
+    });
+    $("tSub").textContent = colones(s); $("tDesc").textContent = colones(d);
+    $("tIva").textContent = colones(i); $("tTot").textContent = colones(t);
+    $("itemsVacio").style.display = items.length ? "none" : "";
+  }
+
+  // ── Guardar ──
+  $("btnGuardar").addEventListener("click", function () {
+    const nuevo = !$("provNuevo").classList.contains("d-none");
+    const nombre = proveedor ? proveedor.nombre : (nuevo ? $("nvNombre").value.trim() : "");
+    if (!nombre) return avisar("Falta el proveedor", "Busque el proveedor o agregue uno nuevo con su nombre y cédula.");
+    const conFactura = $("cpFactura").checked;
+    if (conFactura && !$("factura").value.trim())
+      return avisar("Falta la factura", "Escriba el número de la factura electrónica, o marque «Sin factura (menudeo)».");
+    if (!items.length) return avisar("Faltan productos", "Agregue al menos un producto comprado.");
+    if (items.some(it => num(it.cant) <= 0)) return avisar("Revise las cantidades", "Hay un producto con cantidad en cero.");
+    if (items.some(it => String(it.costo).trim() === "")) return avisar("Falta el costo", "Escriba el costo unitario (sin IVA) de cada producto.");
+
+    const datos = {
+      proveedor_id: proveedor ? proveedor.id : null,
+      proveedor_nombre: nombre,
+      cedula: proveedor ? proveedor.cedula : $("nvCedula").value,
+      telefono: nuevo ? $("nvTelefono").value : "",
+      con_factura: conFactura,
+      factura: $("factura").value,
+      fecha: $("fecha").value,
+      nota: $("nota").value,
+      lineas: items.map(it => ({ producto_id: it.id, cantidad: it.cant, costo: it.costo, descuento: it.desc, iva: it.iva }))
+    };
+    const btn = this;
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Guardando…';
+    fetch("{{ url_for('compras_bp.compra_guardar') }}", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos)
+    }).then(r => r.json()).then(resp => {
+      if (resp.ok) {
+        window.location.href = "/inventario/compras/" + resp.id + "?nueva=1";
+      } else {
+        btn.disabled = false; btn.textContent = "Guardar compra";
+        avisar("No se pudo guardar", resp.error || "Revise los datos.");
+      }
+    }).catch(() => {
+      btn.disabled = false; btn.textContent = "Guardar compra";
+      avisar("Sin conexión", "No se pudo conectar con el servidor. Intente de nuevo.");
+    });
+  });
+
+  recalcular();
+})();
+</script>
+{% endblock %}

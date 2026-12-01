@@ -10,6 +10,7 @@ from modulos.clientes   import clientes_bp
 from modulos.productos  import productos_bp
 from modulos.inventario import inventario_bp
 from modulos.proveedores import proveedores_bp
+from modulos.compras    import compras_bp
 from modulos.saldo      import saldo_bp
 
 # ── Blueprint de ventas ──
@@ -67,6 +68,7 @@ app.register_blueprint(clientes_bp)
 app.register_blueprint(productos_bp)
 app.register_blueprint(inventario_bp)
 app.register_blueprint(proveedores_bp)
+app.register_blueprint(compras_bp)
 app.register_blueprint(saldo_bp)
 app.register_blueprint(ventas_bp)
 app.register_blueprint(web_bp)
@@ -275,7 +277,8 @@ MENU_GRUPOS = {
     ]),
     "inventario": ("Inventario", [
         {"href": "/productos",              "icono": "bi-basket3",        "nombre": "Productos",         "tag": "Catálogo"},
-        {"href": "/inventario/proveedores", "icono": "bi-shop",           "nombre": "Proveedores",       "tag": "Compras"},
+        {"href": "/inventario/compras",     "icono": "bi-truck",          "nombre": "Compras",           "tag": "Facturas y costos"},
+        {"href": "/inventario/proveedores", "icono": "bi-shop",           "nombre": "Proveedores",       "tag": "Contactos"},
         {"href": "/inventario/registrar",   "icono": "bi-journal-plus",   "nombre": "Registrar cosecha", "tag": "Semanal"},
         {"href": "/inventario/saldo",       "icono": "bi-clipboard-data", "nombre": "Saldo actual",      "tag": "Stock"},
     ]),

@@ -61,7 +61,7 @@
         <select name="cuenta_id" required class="form-select">
           <option value="">Elegí una subcuenta…</option>
           {% for c in catalogo %}
-            {% set subs = c.subcuentas | selectattr('activa') | rejectattr('auto') | list %}
+            {% set subs = c.subcuentas | selectattr('activa') | rejectattr('auto') | rejectattr('solo_lectura') | list %}
             {% if c.activa and subs %}
             <optgroup label="{{ nombre_seccion[c.seccion] }} · {{ c.nombre }}">
               {% for s in subs %}

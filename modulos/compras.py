@@ -1,0 +1,310 @@
+# -*- coding: utf-8 -*-
+"""
+Compras a proveedores (dentro de Inventario).
+
+- Cada compra tiene proveedor (nombre y cédula), comprobante y líneas de productos.
+- Comprobante: factura electrónica (con su número) o "sin factura" para compras al menudeo.
+- Cada línea: cantidad, costo unitario SIN IVA, descuento (₡) e IVA %.
+  Totales de la compra = suma de las líneas (subtotal, descuento, IVA y total).
+- Al guardar, las cantidades entran al stock (movimiento 'C' ligado a la compra).
+  Al anular, se descuentan otra vez (movimiento 'C' negativo).
+- costos_promedio(): costo por producto = promedio de sus últimas 10 compras
+  (ponderado por cantidad, sin IVA y ya con descuento). Lo usa el sugerido de precios.
+- Contabilidad toma las compras solas (subcuenta automática "Compras registradas").
+"""
+import math
+from datetime import datetime, timedelta
+from flask import Blueprint, render_template, jsonify, request, abort, flash, redirect, url_for
+from db.conexion import obtener_conexion
+
+compras_bp = Blueprint("compras_bp", __name__)
+
+TARIFAS_IVA = (13, 4, 2, 1, 0)
+ULTIMAS_COMPRAS = 10
+
+
+def _ahora_cr():
+    return datetime.utcnow() - timedelta(hours=6)
+
+
+def asegurar_tablas():
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("ALTER TABLE proveedores ADD COLUMN IF NOT EXISTS cedula VARCHAR(30)")
+            cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS iva_pct NUMERIC(5,2) NOT NULL DEFAULT 13")
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS compras (
+                    id               SERIAL PRIMARY KEY,
+                    fecha            TIMESTAMP NOT NULL,
+                    proveedor_id     INTEGER REFERENCES proveedores(id) ON DELETE SET NULL,
+                    proveedor_nombre VARCHAR(120) NOT NULL,
+                    proveedor_cedula VARCHAR(30),
+                    con_factura      BOOLEAN NOT NULL DEFAULT TRUE,
+                    factura          VARCHAR(60),
+                    subtotal         NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    descuento        NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    iva              NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    total            NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    nota             TEXT,
+                    estado           VARCHAR(20) NOT NULL DEFAULT 'Registrada',
+                    creado           TIMESTAMP DEFAULT NOW()
+                )
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS compras_detalle (
+                    id              SERIAL PRIMARY KEY,
+                    compra_id       INTEGER NOT NULL REFERENCES compras(id) ON DELETE CASCADE,
+                    producto_id     INTEGER NOT NULL REFERENCES productos(id),
+                    cantidad        NUMERIC(12,3) NOT NULL,
+                    costo_unitario  NUMERIC(14,2) NOT NULL,
+                    descuento       NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    iva_pct         NUMERIC(5,2) NOT NULL DEFAULT 13,
+                    subtotal        NUMERIC(14,2) NOT NULL,
+                    iva             NUMERIC(14,2) NOT NULL,
+                    total           NUMERIC(14,2) NOT NULL
+                )
+            """)
+            cur.execute("CREATE INDEX IF NOT EXISTS ix_compras_fecha ON compras (fecha)")
+            cur.execute("CREATE INDEX IF NOT EXISTS ix_compras_detalle_prod ON compras_detalle (producto_id)")
+            cur.execute("ALTER TABLE inventario_movimientos ADD COLUMN IF NOT EXISTS compra_id INTEGER")
+            conn.commit()
+    except Exception as ex:
+        print("No se pudieron asegurar las tablas de compras:", ex)
+
+
+asegurar_tablas()
+
+
+def costos_promedio(cur, producto_ids=None):
+    """{producto_id: costo unitario sin IVA} con las últimas 10 compras de cada producto."""
+    filtro = "AND d.producto_id = ANY(%s)" if producto_ids else ""
+    params = (list(producto_ids),) if producto_ids else ()
+    cur.execute(f"""
+        WITH lineas AS (
+            SELECT d.producto_id, d.cantidad, d.subtotal,
+                   ROW_NUMBER() OVER (PARTITION BY d.producto_id ORDER BY c.fecha DESC, d.id DESC) AS n
+            FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+            WHERE c.estado <> 'Anulada' AND d.cantidad > 0 {filtro}
+        )
+        SELECT producto_id, SUM(subtotal) / NULLIF(SUM(cantidad), 0), COUNT(*)
+        FROM lineas WHERE n <= {ULTIMAS_COMPRAS}
+        GROUP BY producto_id
+    """, params)
+    return {r[0]: float(r[1]) for r in cur.fetchall() if r[1] is not None}
+
+
+def _num(v, defecto=0.0):
+    try:
+        x = float(str(v).replace(",", "."))
+        return x if math.isfinite(x) else defecto
+    except (TypeError, ValueError):
+        return defecto
+
+
+# ─────────────────────────────────────────────
+#  Lista de compras
+# ─────────────────────────────────────────────
+@compras_bp.route("/inventario/compras")
+def compras_lista():
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT c.id, c.fecha, c.proveedor_nombre, c.con_factura, c.factura, c.total, c.estado,
+                   (SELECT COUNT(*) FROM compras_detalle d WHERE d.compra_id = c.id)
+            FROM compras c ORDER BY c.fecha DESC, c.id DESC LIMIT 150
+        """)
+        compras = cur.fetchall()
+        inicio_mes = _ahora_cr().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        cur.execute("""SELECT COALESCE(SUM(total), 0), COUNT(*) FROM compras
+                       WHERE estado <> 'Anulada' AND fecha >= %s""", (inicio_mes,))
+        total_mes, n_mes = cur.fetchone()
+    return render_template("compras.html", compras=compras, total_mes=float(total_mes), n_mes=n_mes)
+
+
+@compras_bp.route("/inventario/compras/nueva")
+def compra_nueva():
+    return render_template("compras_nueva.html", hoy=_ahora_cr().strftime("%Y-%m-%d"),
+                           tarifas=TARIFAS_IVA)
+
+
+@compras_bp.route("/inventario/compras/<int:cid>")
+def compra_detalle(cid):
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("""SELECT id, fecha, proveedor_nombre, proveedor_cedula, con_factura, factura,
+                              subtotal, descuento, iva, total, nota, estado
+                       FROM compras WHERE id = %s""", (cid,))
+        c = cur.fetchone()
+        if not c:
+            abort(404)
+        cur.execute("""SELECT p.nombre, p.unidad, d.cantidad, d.costo_unitario, d.descuento,
+                              d.iva_pct, d.subtotal, d.iva, d.total
+                       FROM compras_detalle d JOIN productos p ON p.id = d.producto_id
+                       WHERE d.compra_id = %s ORDER BY d.id""", (cid,))
+        lineas = cur.fetchall()
+    return render_template("compras_detalle.html", c=c, lineas=lineas)
+
+
+# ─────────────────────────────────────────────
+#  APIs del formulario
+# ─────────────────────────────────────────────
+@compras_bp.route("/inventario/compras/api/proveedores")
+def api_proveedores():
+    q = (request.args.get("q") or "").strip()
+    if len(q) < 2:
+        return jsonify([])
+    like = f"%{q}%"
+    # La cédula se guarda sin guiones ni espacios: se busca igual
+    ced = "".join(c for c in q if c.isalnum())
+    like_ced = f"%{ced}%" if ced else "%%%"
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("""SELECT id, nombre, COALESCE(cedula, ''), COALESCE(telefono, '')
+                       FROM proveedores WHERE nombre ILIKE %s OR (%s <> '' AND COALESCE(cedula, '') ILIKE %s)
+                       ORDER BY nombre LIMIT 8""", (like, ced, like_ced))
+        datos = [{"id": r[0], "nombre": r[1], "cedula": r[2], "telefono": r[3]} for r in cur.fetchall()]
+    return jsonify(datos)
+
+
+@compras_bp.route("/inventario/compras/api/productos")
+def api_productos():
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("""SELECT id, nombre, COALESCE(unidad, ''), COALESCE(iva_pct, 13)
+                       FROM productos ORDER BY nombre""")
+        filas = cur.fetchall()
+        # Último costo pagado por producto (para precargar la línea)
+        cur.execute("""SELECT DISTINCT ON (d.producto_id) d.producto_id, d.costo_unitario, d.iva_pct
+                       FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+                       WHERE c.estado <> 'Anulada'
+                       ORDER BY d.producto_id, c.fecha DESC, d.id DESC""")
+        ultimo = {r[0]: (float(r[1]), float(r[2])) for r in cur.fetchall()}
+    return jsonify([{"id": r[0], "nombre": r[1], "unidad": r[2],
+                     "iva": float(ultimo[r[0]][1]) if r[0] in ultimo else float(r[3]),
+                     "ultimo_costo": ultimo[r[0]][0] if r[0] in ultimo else None} for r in filas])
+
+
+# ─────────────────────────────────────────────
+#  Guardar
+# ─────────────────────────────────────────────
+@compras_bp.route("/inventario/compras/guardar", methods=["POST"])
+def compra_guardar():
+    d = request.get_json(silent=True) or {}
+    nombre = " ".join(str(d.get("proveedor_nombre") or "").split())[:120]
+    cedula = "".join(c for c in str(d.get("cedula") or "") if c.isalnum())[:30]
+    telefono = str(d.get("telefono") or "").strip()[:40]
+    prov_id = d.get("proveedor_id")
+    con_factura = bool(d.get("con_factura"))
+    factura = str(d.get("factura") or "").strip()[:60]
+    nota = str(d.get("nota") or "").strip()[:500]
+    try:
+        fecha_d = datetime.strptime(str(d.get("fecha") or ""), "%Y-%m-%d")
+    except ValueError:
+        fecha_d = _ahora_cr()
+    ahora = _ahora_cr()
+    fecha = fecha_d.replace(hour=ahora.hour, minute=ahora.minute, second=ahora.second)
+
+    if not nombre:
+        return jsonify(ok=False, error="Falta el proveedor."), 400
+    if con_factura and not factura:
+        return jsonify(ok=False, error="Escriba el número de la factura electrónica, o marque «Sin factura»."), 400
+
+    lineas = []
+    for l in d.get("lineas") or []:
+        try:
+            pid = int(l.get("producto_id"))
+        except (TypeError, ValueError):
+            continue
+        cant = _num(l.get("cantidad"))
+        costo = _num(l.get("costo"))
+        desc = max(0.0, _num(l.get("descuento")))
+        iva = _num(l.get("iva"), 13.0)
+        if cant <= 0 or costo < 0 or not (0 <= iva <= 100):
+            return jsonify(ok=False, error="Hay una línea con cantidad, costo o IVA inválido."), 400
+        bruto = round(cant * costo, 2)
+        desc = min(desc, bruto)
+        base = round(bruto - desc, 2)
+        iva_monto = round(base * iva / 100, 2)
+        lineas.append((pid, cant, costo, desc, iva, base, iva_monto, round(base + iva_monto, 2), bruto))
+    if not lineas:
+        return jsonify(ok=False, error="Agregue al menos un producto."), 400
+
+    subtotal = round(sum(x[8] for x in lineas), 2)
+    descuento = round(sum(x[3] for x in lineas), 2)
+    iva_total = round(sum(x[6] for x in lineas), 2)
+    total = round(sum(x[7] for x in lineas), 2)
+
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        # Proveedor: el escogido, o uno existente con el mismo nombre/cédula, o uno nuevo
+        fila = None
+        if prov_id:
+            cur.execute("SELECT id, nombre, COALESCE(cedula, '') FROM proveedores WHERE id = %s", (prov_id,))
+            fila = cur.fetchone()
+        if not fila and cedula:
+            cur.execute("SELECT id, nombre, COALESCE(cedula, '') FROM proveedores WHERE cedula = %s", (cedula,))
+            fila = cur.fetchone()
+        if not fila:
+            cur.execute("SELECT id, nombre, COALESCE(cedula, '') FROM proveedores WHERE LOWER(nombre) = LOWER(%s)", (nombre,))
+            fila = cur.fetchone()
+        if fila:
+            prov_id, nombre = fila[0], fila[1]
+            if cedula and not fila[2]:
+                cur.execute("UPDATE proveedores SET cedula = %s WHERE id = %s", (cedula, prov_id))
+            cedula = cedula or fila[2]
+        else:
+            cur.execute("INSERT INTO proveedores (nombre, telefono, cedula) VALUES (%s, %s, %s) RETURNING id",
+                        (nombre, telefono or None, cedula or None))
+            prov_id = cur.fetchone()[0]
+
+        if con_factura:
+            cur.execute("""SELECT id FROM compras WHERE proveedor_id = %s AND con_factura
+                           AND LOWER(factura) = LOWER(%s) AND estado <> 'Anulada'""", (prov_id, factura))
+            repetida = cur.fetchone()
+            if repetida:
+                return jsonify(ok=False, error=f"Esa factura ya está registrada (compra #{repetida[0]})."), 400
+
+        cur.execute("""INSERT INTO compras (fecha, proveedor_id, proveedor_nombre, proveedor_cedula,
+                                            con_factura, factura, subtotal, descuento, iva, total, nota)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                    (fecha, prov_id, nombre, cedula or None, con_factura, factura if con_factura else None,
+                     subtotal, descuento, iva_total, total, nota or None))
+        compra_id = cur.fetchone()[0]
+        for pid, cant, costo, desc, iva, base, iva_monto, tot, _ in lineas:
+            cur.execute("""INSERT INTO compras_detalle (compra_id, producto_id, cantidad, costo_unitario,
+                                                        descuento, iva_pct, subtotal, iva, total)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                        (compra_id, pid, cant, costo, desc, iva, base, iva_monto, tot))
+            # Entra al stock
+            cur.execute("""INSERT INTO inventario_movimientos (producto_id, fecha, tipo, cantidad, referencia, compra_id)
+                           VALUES (%s, %s, 'C', %s, %s, %s)""",
+                        (pid, fecha, cant, f"Compra #{compra_id}", compra_id))
+            cur.execute("""INSERT INTO inventario_semanal (producto_id, fecha_semana, cantidad_disponible)
+                           VALUES (%s, %s, %s)""", (pid, fecha, int(round(cant))))
+        conn.commit()
+    return jsonify(ok=True, id=compra_id)
+
+
+@compras_bp.route("/inventario/compras/<int:cid>/anular", methods=["POST"])
+def compra_anular(cid):
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT estado FROM compras WHERE id = %s FOR UPDATE", (cid,))
+        fila = cur.fetchone()
+        if not fila:
+            abort(404)
+        if fila[0] == "Anulada":
+            flash(f"La compra #{cid} ya estaba anulada.", "warning")
+        else:
+            ahora = _ahora_cr()
+            cur.execute("SELECT producto_id, cantidad FROM compras_detalle WHERE compra_id = %s", (cid,))
+            for pid, cant in cur.fetchall():
+                # Sale del stock lo que había entrado con esta compra
+                cur.execute("""INSERT INTO inventario_movimientos (producto_id, fecha, tipo, cantidad, referencia, compra_id)
+                               VALUES (%s, %s, 'C', %s, %s, %s)""",
+                            (pid, ahora, -float(cant), f"Anula compra #{cid}", cid))
+            cur.execute("UPDATE compras SET estado = 'Anulada' WHERE id = %s", (cid,))
+            conn.commit()
+            flash(f"Compra #{cid} anulada. Sus cantidades salieron del stock.", "success")
+    return redirect(url_for("compras_bp.compra_detalle", cid=cid))

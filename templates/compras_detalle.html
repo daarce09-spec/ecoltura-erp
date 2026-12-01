@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Compra #{{ c[0] }}{% endblock %}
+{% block content %}
+{% macro col(x) %}₡{{ "{:,.0f}".format(x|float).replace(",", ".") }}{% endmacro %}
+<style>
+  .cp-wrap { max-width:780px; margin:0 auto; }
+  .cp-caja { background:#fff; border:1px solid #E6EAE2; border-radius:14px; padding:14px 16px; margin-bottom:12px; }
+  .cp-dato { display:flex; justify-content:space-between; gap:10px; padding:5px 0; border-bottom:1px solid #F2F4EF; font-size:.95rem; }
+  .cp-dato:last-child { border-bottom:0; }
+  .cp-dato span { color:#6E6E69; }
+  .cp-lin { padding:9px 0; border-bottom:1px solid #F2F4EF; }
+  .cp-lin:last-child { border-bottom:0; }
+  .cp-lin .meta { font-size:.8rem; color:#6E6E69; }
+  .cp-tot .tot { font-weight:800; color:#3E6B22; font-size:1.1rem; }
+  .tag-anu { display:inline-block; background:#FBE4E1; color:#b3261e; font-size:.75rem; font-weight:700; border-radius:6px; padding:2px 8px; }
+  .aviso-caja { border:none; border-radius:18px; padding:24px 22px 20px; text-align:center; }
+  .aviso-icono { width:56px; height:56px; border-radius:50%; background:#FDECEA; color:#c0392b; display:flex; align-items:center; justify-content:center; font-size:1.5rem; margin:0 auto 12px; }
+</style>
+
+<div class="cp-wrap">
+  {% if request.args.get('nueva') %}
+  <div class="alert alert-success fw-bold"><i class="bi bi-check-circle me-1"></i>Compra guardada. Las cantidades ya entraron al stock.</div>
+  {% endif %}
+  <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
+    <h2 class="fw-bold text-success mb-0">Compra #{{ c[0] }} {% if c[11] == 'Anulada' %}<span class="tag-anu">Anulada</span>{% endif %}</h2>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('compras_bp.compras_lista') }}" class="btn btn-outline-secondary btn-sm">Compras</a>
+      <a href="{{ url_for('compras_bp.compra_nueva') }}" class="btn btn-success btn-sm fw-bold">+ Nueva</a>
+    </div>
+  </div>
+
+  <div class="cp-caja">
+    <div class="cp-dato"><span>Proveedor</span><b>{{ c[2] }}</b></div>
+    <div class="cp-dato"><span>Cédula</span><b>{{ c[3] or '—' }}</b></div>
+    <div class="cp-dato"><span>Comprobante</span><b>{{ ('Factura ' ~ c[5]) if c[4] else 'Sin factura (menudeo)' }}</b></div>
+    <div class="cp-dato"><span>Fecha</span><b>{{ c[1].strftime('%d/%m/%Y') }}</b></div>
+    {% if c[10] %}<div class="cp-dato"><span>Nota</span><b>{{ c[10] }}</b></div>{% endif %}
+  </div>
+
+  <div class="cp-caja">
+    <div class="fw-bold mb-1">Productos</div>
+    {% for l in lineas %}
+    <div class="cp-lin">
+      <div class="d-flex justify-content-between gap-2"><b>{{ l[0] }}</b><b>{{ col(l[8]) }}</b></div>
+      <div class="meta">
+        {{ "{:g}".format(l[2]|float) }} {{ l[1] }} × {{ col(l[3]) }}
+        {% if l[4]|float %} · desc. {{ col(l[4]) }}{% endif %}
+        · subtotal {{ col(l[6]) }} · IVA {{ "{:g}".format(l[5]|float) }} % {{ col(l[7]) }}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="cp-caja cp-tot">
+    <div class="cp-dato"><span>Subtotal</span><b>{{ col(c[6]) }}</b></div>
+    <div class="cp-dato"><span>Descuento</span><b>−{{ col(c[7]) }}</b></div>
+    <div class="cp-dato"><span>IVA</span><b>{{ col(c[8]) }}</b></div>
+    <div class="cp-dato tot"><span>Total</span><span>{{ col(c[9]) }}</span></div>
+  </div>
+
+  {% if c[11] != 'Anulada' %}
+  <button type="button" class="btn btn-outline-danger w-100" data-bs-toggle="modal" data-bs-target="#modalAnular">
+    <i class="bi bi-x-circle me-1"></i>Anular compra
+  </button>
+  <div class="modal fade" id="modalAnular" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:360px">
+      <div class="modal-content aviso-caja">
+        <div class="aviso-icono"><i class="bi bi-x-lg"></i></div>
+        <h5 class="fw-bold mb-2">¿Anular la compra #{{ c[0] }}?</h5>
+        <p class="text-muted mb-3">Sus cantidades van a salir del stock y deja de contar en los costos.</p>
+        <form method="post" action="{{ url_for('compras_bp.compra_anular', cid=c[0]) }}" hx-boost="false" class="d-flex gap-2">
+          <button type="button" class="btn btn-light w-100" data-bs-dismiss="modal">Cancelar</button>
+          <button class="btn btn-danger w-100 fw-bold">Sí, anular</button>
+        </form>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

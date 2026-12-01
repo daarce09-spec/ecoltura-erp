@@ -35,9 +35,11 @@ SECCIONES = [
 NOMBRE_SECCION = {s[0]: s[1] for s in SECCIONES}
 SIGNO = {s[0]: s[2] for s in SECCIONES}
 
-# Subcuentas que se llenan solas con las ventas (no admiten movimientos a mano)
+# Subcuentas que se llenan solas (no admiten movimientos a mano)
 AUTO_WEB = "venta_web"
 AUTO_DIRECTA = "venta_directa"
+AUTO_COMPRAS = "compras_auto"      # compras registradas en Inventario → Compras (sin IVA)
+AUTOMATICAS = (AUTO_WEB, AUTO_DIRECTA, AUTO_COMPRAS)
 
 # Catálogo inicial: (sección, cuenta, [subcuentas]); una subcuenta puede ser (nombre, clave)
 CATALOGO_INICIAL = [
@@ -89,6 +91,20 @@ def asegurar_tablas():
                         nombre, clave = (sub if isinstance(sub, tuple) else (sub, None))
                         cur.execute("""INSERT INTO cuentas (nombre, seccion, padre_id, orden, clave)
                                        VALUES (%s, %s, %s, %s, %s)""", (nombre, seccion, padre, j, clave))
+            # Compras de productos: salen solas del módulo Compras (ya no se anotan a mano)
+            cur.execute("SELECT 1 FROM cuentas WHERE clave = %s", (AUTO_COMPRAS,))
+            if not cur.fetchone():
+                cur.execute("""SELECT id FROM cuentas WHERE padre_id IS NULL AND seccion = 'costo'
+                               AND LOWER(nombre) = 'compras a proveedores' ORDER BY id LIMIT 1""")
+                fila = cur.fetchone()
+                if fila:
+                    padre = fila[0]
+                else:
+                    cur.execute("""INSERT INTO cuentas (nombre, seccion, orden)
+                                   VALUES ('Compras a proveedores', 'costo', 2) RETURNING id""")
+                    padre = cur.fetchone()[0]
+                cur.execute("""INSERT INTO cuentas (nombre, seccion, padre_id, orden, clave)
+                               VALUES ('Compras registradas', 'costo', %s, 0, %s)""", (padre, AUTO_COMPRAS))
             conn.commit()
     except Exception as ex:
         print("No se pudieron asegurar las tablas de contabilidad:", ex)
@@ -142,7 +158,7 @@ def _catalogo(cur, solo_activas=False):
         if solo_activas and not activa:
             continue
         item = {"id": cid, "nombre": nombre, "seccion": seccion, "activa": activa,
-                "clave": clave, "auto": clave in (AUTO_WEB, AUTO_DIRECTA)}
+                "clave": clave, "auto": clave in AUTOMATICAS}
         if padre is None:
             item["subcuentas"] = []
             cuentas.append(item)
@@ -150,6 +166,11 @@ def _catalogo(cur, solo_activas=False):
             subs.setdefault(padre, []).append(item)
     for c in cuentas:
         c["subcuentas"] = subs.get(c["id"], [])
+        # Las demás subcuentas de "Compras a proveedores" quedan solo de lectura:
+        # las compras de productos se registran en Inventario → Compras
+        if any(s["clave"] == AUTO_COMPRAS for s in c["subcuentas"]):
+            for s in c["subcuentas"]:
+                s["solo_lectura"] = True
     orden_sec = {s[0]: i for i, s in enumerate(SECCIONES)}
     cuentas.sort(key=lambda c: orden_sec.get(c["seccion"], 99))
     return cuentas
@@ -189,12 +210,23 @@ def estado_resultados():
               AND COALESCE(v.estado, '') NOT ILIKE 'anul%%'
             GROUP BY 1
         """, (desde, hasta))
-        ventas_auto = {AUTO_WEB: 0.0, AUTO_DIRECTA: 0.0}
+        ventas_auto = {AUTO_WEB: 0.0, AUTO_DIRECTA: 0.0, AUTO_COMPRAS: 0.0}
         web_por_cobrar = 0.0   # parte de las ventas web del periodo que aún no se cobra
         for es_web, total, sin_cobrar in cur.fetchall():
             ventas_auto[AUTO_WEB if es_web else AUTO_DIRECTA] += float(total)
             if es_web:
                 web_por_cobrar += float(sin_cobrar)
+
+        # Compras de productos del periodo (sin IVA: subtotal menos descuento)
+        try:
+            cur.execute("SAVEPOINT cp")
+            cur.execute("""SELECT COALESCE(SUM(subtotal - descuento), 0) FROM compras
+                           WHERE estado <> 'Anulada' AND fecha::date BETWEEN %s AND %s""", (desde, hasta))
+            ventas_auto[AUTO_COMPRAS] = float(cur.fetchone()[0])
+            cur.execute("RELEASE SAVEPOINT cp")
+        except Exception as ex:
+            print("No se pudieron leer las compras:", ex)
+            cur.execute("ROLLBACK TO SAVEPOINT cp")
 
         # Informativo: todo lo que está por cobrar (sin importar el periodo)
         cur.execute("""SELECT COALESCE(SUM(total), 0) FROM ventas
@@ -207,6 +239,7 @@ def estado_resultados():
     for c in catalogo:
         lineas = []
         for s in c["subcuentas"]:
+            # Automáticas: lo calculado; las demás (incluidas compras viejas anotadas a mano): sus movimientos
             monto = ventas_auto.get(s["clave"], 0.0) if s["auto"] else montos.get(s["id"], 0.0)
             if monto:
                 linea = {"id": s["id"], "nombre": s["nombre"], "monto": monto, "auto": s["auto"]}
@@ -291,8 +324,10 @@ def _datos_formulario():
 
 def _subcuenta_valida(cur, cuenta_id):
     """Solo subcuentas activas y que no sean de ventas automáticas."""
-    cur.execute("""SELECT 1 FROM cuentas WHERE id = %s AND padre_id IS NOT NULL AND activa
-                   AND COALESCE(clave, '') NOT IN (%s, %s)""", (cuenta_id, AUTO_WEB, AUTO_DIRECTA))
+    cur.execute("""SELECT 1 FROM cuentas c WHERE c.id = %s AND c.padre_id IS NOT NULL AND c.activa
+                   AND COALESCE(c.clave, '') NOT IN (%s, %s, %s)
+                   AND NOT EXISTS (SELECT 1 FROM cuentas h WHERE h.padre_id = c.padre_id AND h.clave = %s)""",
+                (cuenta_id, AUTO_WEB, AUTO_DIRECTA, AUTO_COMPRAS, AUTO_COMPRAS))
     return cur.fetchone() is not None
 
 
