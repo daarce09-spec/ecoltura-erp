@@ -130,7 +130,7 @@
           {% if pedido[15] is none %}<span class="badge text-bg-danger">📍 Falta ubicación</span>{% endif %}
           {% if pedido[15] is not none and pedido[16] is not none %}
           <a class="btn btn-sm btn-success" target="_blank" rel="noopener" hx-boost="false"
-             href="https://www.google.com/maps/dir/?api=1&destination={{ pedido[15] }},{{ pedido[16] }}&travelmode=driving"><i class="bi bi-geo-alt me-1"></i>Google Maps</a>
+             href="https://www.google.com/maps/dir/?api=1&destination={{ pedido[15] }},{{ pedido[16] }}&travelmode=driving&dir_action=navigate"><i class="bi bi-geo-alt me-1"></i>Google Maps</a>
           <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" hx-boost="false"
              href="https://waze.com/ul?ll={{ pedido[15] }},{{ pedido[16] }}&navigate=yes"><i class="bi bi-sign-turn-right me-1"></i>Waze</a>
           {% endif %}

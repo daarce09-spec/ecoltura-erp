@@ -161,10 +161,10 @@
     {# Google Maps es el navegador por defecto; Waze queda como opción abajo #}
     {% if e.lat is not none %}
       <a class="btn {{ 'btn-primary' if es_sig else 'rp-sec' }}" target="_blank" rel="noopener" hx-boost="false"
-         href="https://www.google.com/maps/dir/?api=1&destination={{ e.lat }},{{ e.lng }}&travelmode=driving"><i class="bi bi-geo-alt me-1"></i>Maps</a>
+         href="https://www.google.com/maps/dir/?api=1&destination={{ e.lat }},{{ e.lng }}&travelmode=driving&dir_action=navigate"><i class="bi bi-geo-alt me-1"></i>Maps</a>
     {% else %}
       <a class="btn {{ 'btn-primary' if es_sig else 'rp-sec' }}" target="_blank" rel="noopener" hx-boost="false"
-         href="https://www.google.com/maps/dir/?api=1&destination={{ e.direccion|urlencode }}&travelmode=driving"><i class="bi bi-search me-1"></i>Maps</a>
+         href="https://www.google.com/maps/dir/?api=1&destination={{ e.direccion|urlencode }}&travelmode=driving&dir_action=navigate"><i class="bi bi-search me-1"></i>Maps</a>
     {% endif %}
     {% if e.cel8 %}
       <a class="btn rp-sec" target="_blank" rel="noopener" hx-boost="false"
