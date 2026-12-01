@@ -597,6 +597,8 @@
     .rev-fila { padding: 12px 14px; font-size: 1rem; color: var(--negro); line-height: 1.4; }
     #overlayConfirm .modal-detalle { margin: 0; padding: 4px 14px 10px; font-size: .95rem; }
     #overlayConfirm .modal-lista { max-height: none; min-height: 0; }
+    .ts-caja { display: flex; justify-content: center; margin: 4px 0 10px; }
+    .ts-caja:empty { margin: 0; }
     .pasos-pie { flex: none; padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--borde); background: #fff; }
     .btn-paso { width: 100%; border: none; border-radius: 12px; padding: 17px; background: var(--verde); color: #fff;
                 font: 700 1.1rem 'Inter', sans-serif; cursor: pointer; }
@@ -1109,6 +1111,8 @@
           <textarea id="pedNotasProd" rows="2" maxlength="300" placeholder="Ej: bananos pintos, aguacates para el fin de semana"></textarea>
         </div>
         <div class="bloque-correo" id="bloqueCorreoConfirm" style="display:none"></div>
+        <div id="tsCaja" class="ts-caja"></div>
+        <div class="campo-error" id="tsError" role="alert"></div>
         <div class="modal-nota">Paga al recibir: efectivo o SINPE Móvil. Le escribimos por WhatsApp para coordinar.</div>
       </section>
     </div>
@@ -2238,7 +2242,7 @@ function irPaso(n) {
   document.getElementById("btnConfirmar").style.display = n === 3 ? "" : "none";
   if (n === 1) { prepararPaso1(); document.getElementById("tituloConfirm").textContent = "Terminar su pedido"; }
   if (n === 2) { elegirEntrega(entrega); pintarBotonUbicacion(); document.getElementById("tituloConfirm").textContent = "Terminar su pedido"; }
-  if (n === 3) { pintarConfirmacion(); prepararBloqueCorreo(); pintarRevision(); }
+  if (n === 3) { pintarConfirmacion(); prepararBloqueCorreo(); pintarRevision(); if (!modoEdicion) prepararTurnstile(); }
   document.getElementById("pasosCuerpo").scrollTop = 0;
 }
 function pasoSiguiente() {
@@ -2576,6 +2580,34 @@ function notasDelPedido() {
   return partes.join(" · ");
 }
 
+// ── Turnstile (Cloudflare): verifica en segundo plano que sea una persona ──
+// A casi nadie le muestra nada; solo si algo parece raro aparece una casilla para tocar.
+const TS_KEY = {{ (turnstile_site_key or "")|tojson }};
+let tsWidget = null, tsToken = null;
+function prepararTurnstile() {
+  if (!TS_KEY) return;
+  if (!window.turnstile) { setTimeout(prepararTurnstile, 400); return; }   // el script aún carga
+  if (tsWidget !== null) return;
+  try {
+    tsWidget = turnstile.render("#tsCaja", {
+      sitekey: TS_KEY, appearance: "interaction-only", language: "es",
+      callback: function (t) { tsToken = t; document.getElementById("tsError").classList.remove("ver"); },
+      "expired-callback": function () { tsToken = null; },
+      "error-callback": function () { tsToken = null; }
+    });
+  } catch (e) { tsWidget = null; }
+}
+function reiniciarTurnstile() {
+  tsToken = null;
+  try { if (window.turnstile && tsWidget !== null) turnstile.reset(tsWidget); } catch (e) {}
+}
+async function esperarTurnstile(ms) {
+  if (!TS_KEY || !window.turnstile) return true;   // sin Turnstile activo (o no cargó): el servidor decide
+  const fin = Date.now() + ms;
+  while (!tsToken && Date.now() < fin) await new Promise(r => setTimeout(r, 200));
+  return !!tsToken;
+}
+
 async function enviarPedido() {
   const btn = document.getElementById("btnConfirmar");
   if (!modoEdicion && entrega !== "feria") {
@@ -2589,6 +2621,18 @@ async function enviarPedido() {
     document.getElementById("pedCorreo").value = c;
   }
   btn.disabled = true; btn.textContent = "Enviando...";
+
+  if (!modoEdicion && TS_KEY) {
+    prepararTurnstile();
+    if (!(await esperarTurnstile(8000))) {
+      const err = document.getElementById("tsError");
+      err.textContent = "👆 Tocá la casilla de verificación de arriba y después volvé a tocar Confirmar y enviar.";
+      err.classList.add("ver");
+      document.getElementById("tsCaja").scrollIntoView({ behavior: "smooth", block: "center" });
+      btn.disabled = false; btn.textContent = modoAgregar() ? "Agregar a mi pedido" : "Confirmar y enviar";
+      return;
+    }
+  }
 
   const items = Object.keys(pedido).map(clave => {
     const { id, gramos } = parsearClave(clave);
@@ -2615,10 +2659,19 @@ async function enviarPedido() {
         entrega:   entrega,
         sin_ubicacion: entrega !== "feria" && sinUbicacionAceptada && !ubicacionConfirmada,
         agregar_a: modoAgregar() ? pedidoActivo.token : null,
+        turnstile: tsToken,
         items
       })
     });
     const data = await r.json();
+    if (!modoEdicion) reiniciarTurnstile();          // cada verificación sirve una sola vez
+    if (data.turnstile) {                             // el servidor no pudo confirmar: se queda en el paso 3
+      const err = document.getElementById("tsError");
+      err.textContent = "👆 " + (data.error || "Volvé a intentarlo en unos segundos.");
+      err.classList.add("ver");
+      btn.disabled = false; btn.textContent = modoAgregar() ? "Agregar a mi pedido" : "Confirmar y enviar";
+      return;
+    }
 
     cerrarModal('overlayConfirm');
 
@@ -3458,5 +3511,6 @@ if (celularRecordado && celularRecordado.length >= 8) {
     }, true);
   })();
 </script>
+{% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>{% endif %}
 </body>
 </html>

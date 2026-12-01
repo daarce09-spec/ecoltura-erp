@@ -83,6 +83,41 @@ def _demasiados(tipo):
     return False
 
 
+# ─────────────────────────────────────────────
+#  TURNSTILE (Cloudflare): comprueba que quien envía el pedido es una persona.
+#  Se activa solo si en Railway existen TURNSTILE_SITE_KEY y TURNSTILE_SECRET_KEY.
+#  Si Cloudflare no responde, el pedido pasa igual (nunca se bloquea a un cliente
+#  por una falla de ellos).
+# ─────────────────────────────────────────────
+TURNSTILE_SITE_KEY = os.environ.get("TURNSTILE_SITE_KEY", "").strip()
+TURNSTILE_SECRET = os.environ.get("TURNSTILE_SECRET_KEY", "").strip()
+
+
+def _es_persona(token):
+    """True si Turnstile confirma el token (o si Turnstile no está activo / no responde)."""
+    if not TURNSTILE_SECRET:
+        return True
+    if not token:
+        return False
+    import json as _json
+    import urllib.parse
+    import urllib.request
+    try:
+        datos = urllib.parse.urlencode({"secret": TURNSTILE_SECRET, "response": token,
+                                        "remoteip": _ip_cliente()}).encode()
+        req = urllib.request.Request("https://challenges.cloudflare.com/turnstile/v0/siteverify", data=datos)
+        with urllib.request.urlopen(req, timeout=6) as r:
+            return bool(_json.load(r).get("success"))
+    except Exception as ex:
+        print("Turnstile no respondió; el pedido pasa igual:", ex)
+        return True
+
+
+# Freno general: si en 10 minutos llegan más pedidos que esto (lo normal son ~40 por
+# SEMANA), se pausan los correos y avisos automáticos y se avisa una sola vez al equipo.
+FRENO_PEDIDOS_10MIN = int(os.environ.get("FRENO_PEDIDOS_10MIN", "25"))
+
+
 MSJ_LIMITE = "Recibimos muchos intentos desde esta conexión. Esperá unos minutos o escribinos por WhatsApp al 8993-5973."
 
 # El orden de las categorías de la tienda sale de la tabla `categorias` (se administra desde el Admin)
@@ -123,7 +158,8 @@ SQL_CEL_LIMPIO = "RIGHT(REGEXP_REPLACE(COALESCE(celular, ''), '[^0-9]', '', 'g')
 @web_bp.route("/")
 def index():
     return render_template("tienda/web_index.html", viernes_cerrado=_es_viernes(),
-                           es_viernes_hoy=_ahora_cr().weekday() == 4)
+                           es_viernes_hoy=_ahora_cr().weekday() == 4,
+                           turnstile_site_key=TURNSTILE_SITE_KEY if TURNSTILE_SECRET else "")
 
 
 # ─────────────────────────────────────────────
@@ -392,6 +428,9 @@ def api_pedidos():
     if _demasiados("pedido"):
         return jsonify({"ok": False, "error": MSJ_LIMITE}), 429
     data = request.get_json(force=True)
+    if not _es_persona(data.get("turnstile")):
+        return jsonify({"ok": False, "turnstile": True,
+                        "error": "No pudimos confirmar que sos una persona. Esperá unos segundos e intentá de nuevo."}), 400
 
     nombre    = (data.get("nombre")    or "").strip()
     celular   = normalizar_celular(data.get("celular"))
@@ -548,6 +587,28 @@ def api_pedidos():
             total = _recalcular_total_pedido(cur, pedido_id)
             conn.commit()
             unido = False
+
+    # Freno general: ¿llegaron demasiados pedidos en los últimos 10 minutos?
+    freno, recientes = False, 0
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT COUNT(*) FROM pedidos WHERE creado >= NOW() - INTERVAL '10 minutes'")
+            recientes = cur.fetchone()[0]
+        freno = recientes > FRENO_PEDIDOS_10MIN
+    except Exception as ex:
+        print("No se pudo revisar el freno de pedidos:", ex)
+    if freno:
+        if recientes == FRENO_PEDIDOS_10MIN + 1:          # se avisa una sola vez
+            try:
+                notificar_admins("⚠️ Demasiados pedidos seguidos",
+                                 f"Llegaron {recientes} pedidos en 10 minutos. Se pausaron los correos y avisos. Revisá la bandeja.",
+                                 "/admin/pedidos")
+            except Exception:
+                pass
+        print(f"Freno activo: {recientes} pedidos en 10 min; pedido #{pedido_id} sin correo ni aviso.")
+        return jsonify({"ok": True, "pedido_id": pedido_id, "token": token, "unido": unido,
+                        "proximo_viernes": _es_viernes() and not unido, "correo": ""})
 
     # Aviso al celular de quienes tienen activadas las notificaciones del admin
     try:
