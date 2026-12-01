@@ -58,8 +58,8 @@
   <div class="ps-barra">
     <input type="text" id="psBuscar" class="form-control buscar" placeholder="Buscar producto…">
     <select id="psFiltro" class="form-select" style="width:auto">
-      <option value="todos">Todos</option>
-      <option value="cambia" selected>Solo los que cambian</option>
+      <option value="todos" selected>Todos</option>
+      <option value="cambia">Solo los que cambian</option>
       <option value="falta">Les falta costo o margen</option>
     </select>
     <select id="psRedondeo" class="form-select" style="width:auto" title="Redondeo del precio al cliente">
@@ -77,7 +77,8 @@
       <div class="num">Precio actual</div><div class="num">Sugerido</div><div class="num">Diferencia</div><div></div>
     </div>
   </div>
-  <div id="psVacio" class="text-center text-muted py-4" style="display:none">No hay productos con este filtro.</div>
+  <div id="psVacio" class="text-center text-muted py-4" style="display:none">No hay productos con este filtro.<br>
+    <small>Para que un producto tenga precio sugerido necesita costo (de compras o escrito a mano) y margen.</small></div>
 </div>
 
 <div class="modal fade" id="psModal" tabindex="-1" aria-hidden="true">
