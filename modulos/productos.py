@@ -276,8 +276,8 @@ def eliminar_producto(id):
 def productos_listar():
     conn = obtener_conexion()
     cur  = conn.cursor()
-    cur.execute("SELECT id, nombre FROM productos ORDER BY nombre ASC")
-    data = [{"id": r[0], "nombre": r[1]} for r in cur.fetchall()]
+    cur.execute("SELECT id, nombre, unidad FROM productos ORDER BY nombre ASC")
+    data = [{"id": r[0], "nombre": r[1], "unidad": r[2] or ""} for r in cur.fetchall()]
     cur.close()
     conn.close()
     return jsonify(data)

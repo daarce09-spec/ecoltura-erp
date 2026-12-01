@@ -2,80 +2,69 @@
 {% block title %}Registrar venta{% endblock %}
 {% block content %}
 
-<h2 class="fw-bold mb-4 text-success"><i class="bi bi-cart-check me-2"></i>Registrar venta</h2>
-
 <!-- hx-boost="false": el <body> tiene hx-boost="true", que también "boostea"
-     los formularios. Este form no tiene action, así que htmx lo enviaba
-     (GET a esta misma página) y reemplazaba la pantalla por un formulario
-     en blanco justo al tocar GUARDAR VENTA, mientras el modal de confirmar
-     abría encima. El guardado real lo hace el fetch de abajo, no un submit
+     los formularios. El guardado real lo hace el fetch de abajo, no un submit
      normal, así que htmx no debe tocarlo. -->
-<form id="form-venta" hx-boost="false">
-    <div class="row mb-3">
-        <div class="col-md-6 position-relative">
-            <label class="form-label fw-bold">Cliente (nombre o cédula)</label>
-            <input type="text" id="cliente_nombre" class="form-control" autocomplete="off" placeholder="Buscar cliente...">
-            <input type="hidden" name="cliente_id" id="cliente_id">
+<form id="form-venta" class="vr-form" hx-boost="false" autocomplete="off">
+    <h2 class="fw-bold mb-3 text-success"><i class="bi bi-cart-check me-2"></i>Registrar venta</h2>
 
-            <div id="sugerencias_cliente"
-                class="list-group position-absolute w-100 shadow-sm bg-white"
-                style="z-index: 1000; display:none; max-height: 220px; overflow-y:auto;">
+    <!-- Cliente y fecha -->
+    <div class="vr-seccion">
+        <div class="row g-2">
+            <div class="col-md-8">
+                <label class="form-label fw-bold mb-1">Cliente</label>
+                <input type="text" id="cliente_nombre" class="form-control form-control-lg" placeholder="Buscar por nombre o cédula…">
+                <input type="hidden" name="cliente_id" id="cliente_id">
+                <div id="sugerencias_cliente" class="vr-lista" style="display:none;"></div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold mb-1">Fecha</label>
+                <input type="date" class="form-control form-control-lg" name="fecha" value="{{ hoy }}">
             </div>
         </div>
+    </div>
 
-        <div class="col-md-3">
-            <label class="form-label fw-bold">Fecha</label>
-            <input type="date" class="form-control" name="fecha" value="{{ hoy }}">
+    <!-- Productos -->
+    <div class="vr-seccion">
+        <label class="form-label fw-bold mb-1">Productos</label>
+        <div class="vr-buscar">
+            <i class="bi bi-search"></i>
+            <input type="text" id="buscarProducto" class="form-control form-control-lg" placeholder="Buscar producto para agregar…">
         </div>
-    </div>
+        <div id="sugerenciasProducto" class="vr-lista" style="display:none;"></div>
 
-    <hr>
-
-    <h4 class="fw-bold text-secondary">Detalle de productos</h4>
-
-    <div class="table-responsive bg-white rounded shadow-sm p-2">
-        <table class="table align-middle" id="tablaProductos">
-            <thead class="table-light">
-                <tr>
-                    <th>Producto</th>
-                    <th>Stock</th>
-                    <th style="width: 120px;">Cantidad</th>
-                    <th>Precio</th>
-                    <th style="width: 100px;">Desc %</th>
-                    <th>Subtotal</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
-        <button type="button" id="agregar" class="btn btn-outline-success btn-sm fw-bold mt-2">+ Agregar producto</button>
-    </div>
-
-    <hr>
-
-    <div class="text-end mb-3">
-        <span class="fs-5 text-muted">Total Final:</span>
-        <div id="total-final" class="fw-bold fs-1 text-success">₡0.00</div>
-    </div>
-
-    <!-- ¿Ya pagó? Obligatorio: así la venta cae en el kanban como Cobrado o Por cobrar -->
-    <div class="pago-caja mb-3">
-        <div class="fw-bold mb-2">¿Ya pagó?</div>
-        <div class="pago-opciones">
-            <input type="radio" class="btn-check" name="pago" id="pagoEfectivo" value="efectivo">
-            <label class="btn btn-outline-success" for="pagoEfectivo"><i class="bi bi-cash me-1"></i>Sí, efectivo</label>
-            <input type="radio" class="btn-check" name="pago" id="pagoSinpe" value="sinpe">
-            <label class="btn btn-outline-success" for="pagoSinpe"><i class="bi bi-phone me-1"></i>Sí, SINPE</label>
-            <input type="radio" class="btn-check" name="pago" id="pagoNo" value="no">
-            <label class="btn btn-outline-danger" for="pagoNo"><i class="bi bi-hourglass-split me-1"></i>No, por cobrar</label>
+        <div id="listaItems" class="mt-3"></div>
+        <div id="vacioItems" class="vr-vacio">
+            <i class="bi bi-basket"></i>
+            <span>Todavía no hay productos.<br>Buscalos arriba para agregarlos.</span>
         </div>
     </div>
 
     <input type="hidden" name="lineas" id="lineas">
 
-    <button type="submit" id="btnGuardar" class="btn btn-success btn-lg w-100 fw-bold shadow">
-        GUARDAR VENTA
-    </button>
+    <!-- Barra fija: pago + total + guardar (siempre a la vista) -->
+    <div class="vr-barra">
+        <div class="pago-caja">
+            <div class="vr-pago-tit">¿Ya pagó?</div>
+            <div class="pago-opciones">
+                <input type="radio" class="btn-check" name="pago" id="pagoEfectivo" value="efectivo">
+                <label class="btn btn-outline-success" for="pagoEfectivo"><i class="bi bi-cash me-1"></i>Efectivo</label>
+                <input type="radio" class="btn-check" name="pago" id="pagoSinpe" value="sinpe">
+                <label class="btn btn-outline-success" for="pagoSinpe"><i class="bi bi-phone me-1"></i>SINPE</label>
+                <input type="radio" class="btn-check" name="pago" id="pagoNo" value="no">
+                <label class="btn btn-outline-danger" for="pagoNo"><i class="bi bi-hourglass-split me-1"></i>Por cobrar</label>
+            </div>
+        </div>
+        <div class="vr-fila-total">
+            <div>
+                <div class="vr-total-lbl">Total</div>
+                <div id="total-final" class="vr-total">₡0</div>
+            </div>
+            <button type="submit" id="btnGuardar" class="btn btn-success btn-lg fw-bold px-4">
+                Guardar venta
+            </button>
+        </div>
+    </div>
 </form>
 
 <div class="modal fade" id="modalConfirmarGuardar" tabindex="-1" aria-hidden="true">
@@ -122,56 +111,86 @@
 </div>
 
 <style>
-    /* Scroll horizontal del detalle de productos (móvil y pantallas angostas) */
-    .table-responsive {
-        overflow-x: auto !important;
-        -webkit-overflow-scrolling: touch;
-    }
-    #tablaProductos { min-width: 780px; }
+    /* (no usar la clase "vr": en Bootstrap es la línea vertical y deja todo transparente) */
+    .vr-form { width: 100%; max-width: 760px; margin: 0 auto; }
+    .vr-seccion { background:#fff; border:1px solid #E6EAE2; border-radius:14px; padding:14px; margin-bottom:12px; }
 
-    .error-stock { border: 2px solid #dc3545 !important; background: #ffe6e6 !important; }
-    .mensaje-error { color: #dc3545; font-size: 0.8rem; margin-top: 4px; font-weight: bold; }
-    .producto-sugerencias {
-        position: static;
-        margin-top: 4px;
-        background: white;
-        border: 1px solid #dee2e6;
-        border-radius: 6px;
-        max-height: 200px;
-        overflow-y: auto;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-    }
-    .producto-wrap { position: relative; }
+    /* Listas de sugerencias: van DEBAJO del buscador, dentro de la página (no flotan),
+       así el teclado del celular no las descuadra */
+    .vr-lista { margin-top:6px; border:1px solid #dee2e6; border-radius:10px; overflow:hidden; background:#fff;
+                box-shadow:0 4px 12px rgba(0,0,0,.08); }
+    .vr-lista button { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid #F0F2EE;
+                       background:#fff; padding:11px 14px; font-size:1rem; }
+    .vr-lista button:last-child { border-bottom:0; }
+    .vr-lista button:active, .vr-lista button:hover { background:#F4F8F0; }
+    .vr-lista small { color:#888; }
+
+    .vr-buscar { position:relative; }
+    .vr-buscar i { position:absolute; left:14px; top:50%; transform:translateY(-50%); color:#8A8C84; }
+    .vr-buscar input { padding-left:40px; }
+
+    .vr-vacio { display:flex; align-items:center; gap:12px; color:#8A8C84; padding:14px 4px 4px; font-size:.92rem; }
+    .vr-vacio i { font-size:1.8rem; color:#C9D6BE; }
+
+    /* Tarjeta de cada producto */
+    .vr-item { border:1px solid #E6EAE2; border-radius:12px; padding:10px 12px; margin-bottom:8px; background:#FBFCFA; }
+    .vr-item.sin-stock { border-color:#dc3545; background:#FFF6F6; }
+    .vr-item-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+    .vr-item-nom { font-weight:700; color:#1A1C18; line-height:1.25; }
+    .vr-item-precio { font-size:.82rem; color:#6E6E69; }
+    .vr-quitar { border:0; background:none; color:#B0B3AA; font-size:1.1rem; padding:0 2px; line-height:1; }
+    .vr-item-bot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; flex-wrap:wrap; }
+    .vr-stepper { display:inline-flex; align-items:center; border:1px solid #D5E3CB; border-radius:10px; overflow:hidden; background:#fff; }
+    .vr-stepper button { width:42px; height:40px; border:0; background:#EFF5EA; color:#2E5117; font-size:1.3rem; font-weight:700; line-height:1; }
+    .vr-stepper button:active { background:#DCEBD0; }
+    .vr-stepper input { width:62px; height:40px; border:0; text-align:center; font-weight:700; font-size:1rem; }
+    .vr-stepper input:focus { outline:none; background:#F7FAF4; }
+    .vr-desc { display:inline-flex; align-items:center; gap:4px; font-size:.78rem; color:#6E6E69; }
+    .vr-desc input { width:56px; height:32px; border:1px solid #E0E3DC; border-radius:8px; text-align:center; font-size:.9rem; }
+    .vr-sub { font-weight:800; color:#3E6B22; font-size:1.05rem; margin-left:auto; }
+    .vr-stock { color:#dc3545; font-size:.8rem; font-weight:700; margin-top:6px; }
+
+    /* Barra fija de abajo */
+    .vr-barra { position:sticky; bottom:0; z-index:20; background:#fff; border:1px solid #E6EAE2; border-radius:16px 16px 0 0;
+                box-shadow:0 -6px 18px rgba(0,0,0,.08); padding:10px 12px 12px; margin:0 -4px; }
+    /* Mientras se busca (teclado abierto) la barra se esconde para no tapar la lista */
+    .vr-form.buscando .vr-barra { display:none; }
+    .pago-caja { border:1px solid transparent; border-radius:12px; padding:4px; }
+    .pago-caja.falta { border-color:#dc3545; box-shadow:0 0 0 3px rgba(220,53,69,.15); animation:sacudir .35s; }
+    @keyframes sacudir { 25% { transform:translateX(-5px); } 75% { transform:translateX(5px); } }
+    .vr-pago-tit { font-size:.78rem; font-weight:700; color:#6E6E69; margin:0 0 4px 2px; }
+    .pago-opciones { display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+    .pago-opciones .btn { font-weight:700; padding:8px 4px; border-radius:10px; font-size:.88rem; }
+    .vr-fila-total { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:10px; }
+    .vr-total-lbl { font-size:.75rem; color:#6E6E69; font-weight:600; text-transform:uppercase; letter-spacing:.5px; }
+    .vr-total { font-size:1.7rem; font-weight:800; color:#3E6B22; line-height:1.1; }
+
     .aviso-caja { border:none; border-radius:18px; padding:24px 22px 20px; text-align:center; }
     .aviso-icono { width:56px; height:56px; border-radius:50%; background:#FFF1C9; color:#7A5300; display:flex;
                    align-items:center; justify-content:center; font-size:1.8rem; margin:0 auto 12px; }
-    .pago-caja.falta { border-color:#dc3545; box-shadow:0 0 0 3px rgba(220,53,69,.15); animation:sacudir .35s; }
-    @keyframes sacudir { 25% { transform:translateX(-5px); } 75% { transform:translateX(5px); } }
-    .pago-caja { background:#F7FAF4; border:1px solid #D5E3CB; border-radius:12px; padding:12px 14px; }
-    .pago-opciones { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
-    .pago-opciones .btn { font-weight:700; padding:10px 6px; border-radius:10px; }
-    @media (max-width: 480px) { .pago-opciones { grid-template-columns:1fr; } }
 </style>
 
 <script>
-// "DOMContentLoaded" solo se dispara UNA vez por sesión del navegador.
-// Con la navegación boosted de htmx, este módulo se vuelve a insertar
-// cada vez que se entra, pero ese evento ya pasó hace rato y nunca se
-// vuelve a disparar -> todo este script quedaba muerto desde la segunda
-// visita en adelante. Por eso corre de inmediato (IIFE).
+// Corre de inmediato (IIFE): con la navegación de htmx, DOMContentLoaded no vuelve a dispararse.
 (function () {
     const form = document.getElementById("form-venta");
-    const btnGuardarMain = document.getElementById("btnGuardar");
     const inputCliente = document.getElementById("cliente_nombre");
-    const lista = document.getElementById("sugerencias_cliente");
+    const listaCli = document.getElementById("sugerencias_cliente");
     const hiddenId = document.getElementById("cliente_id");
-    
-    let erroresStock = new Set();
-    let modalConfirmInstance;
-    let todosLosProductos = [];
-    let ventaGuardadaId = null;   // ← ID de la venta recién guardada (para el ticket)
+    const buscar = document.getElementById("buscarProducto");
+    const listaProd = document.getElementById("sugerenciasProducto");
+    const contItems = document.getElementById("listaItems");
 
-    // Aviso con el diseño del Admin (en lugar del alert del navegador)
+    let todosLosProductos = [];
+    let items = [];               // {id, nombre, unidad, precio, stock, cant, desc, el}
+    let modalConfirmInstance;
+    let ventaGuardadaId = null;
+
+    // Colones sin decimales y con punto de miles: ₡1.500
+    const colones = n => "₡" + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    const numero = v => parseFloat(String(v).replace(",", ".")) || 0;
+    const bonito = n => (Math.round(n * 100) / 100).toString();
+
     function avisar(titulo, texto, alCerrar) {
         document.getElementById("avisoTitulo").textContent = titulo;
         document.getElementById("avisoTexto").textContent = texto;
@@ -179,273 +198,218 @@
         if (alCerrar) el.addEventListener("hidden.bs.modal", alCerrar, { once: true });
         bootstrap.Modal.getOrCreateInstance(el).show();
     }
+
+    fetch("/productos/listar").then(r => r.json()).then(data => { todosLosProductos = data; });
+
+    [inputCliente, buscar].forEach(inp => {
+        inp.addEventListener("focus", () => form.classList.add("buscando"));
+        inp.addEventListener("blur", () => setTimeout(() => {
+            if (document.activeElement !== inputCliente && document.activeElement !== buscar) form.classList.remove("buscando");
+        }, 150));
+    });
+
+    // ── CLIENTE ──
+    inputCliente.addEventListener("input", function () {
+        const texto = inputCliente.value.trim();
+        hiddenId.value = "";
+        if (texto.length < 2) { listaCli.style.display = "none"; return; }
+        fetch(`/ventas/buscar_clientes/${encodeURIComponent(texto)}`)
+            .then(res => res.json())
+            .then(data => {
+                listaCli.innerHTML = "";
+                if (!data.length) { listaCli.style.display = "none"; return; }
+                data.forEach(c => {
+                    const b = document.createElement("button");
+                    b.type = "button";
+                    b.textContent = c.nombre;
+                    if (c.cedula) { const s = document.createElement("small"); s.textContent = "  " + c.cedula; b.appendChild(s); }
+                    b.onclick = () => {
+                        inputCliente.value = c.nombre;
+                        hiddenId.value = c.id;
+                        listaCli.style.display = "none";
+                    };
+                    listaCli.appendChild(b);
+                });
+                listaCli.style.display = "block";
+            });
+    });
+
+    // ── BUSCAR Y AGREGAR PRODUCTO ──
+    buscar.addEventListener("input", function () {
+        const texto = this.value.trim().toLowerCase();
+        listaProd.innerHTML = "";
+        if (!texto) { listaProd.style.display = "none"; return; }
+        const filtrados = todosLosProductos.filter(p => p.nombre.toLowerCase().includes(texto)).slice(0, 8);
+        if (!filtrados.length) { listaProd.style.display = "none"; return; }
+        filtrados.forEach(p => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.textContent = p.nombre;
+            if (p.unidad) { const s = document.createElement("small"); s.textContent = "  · " + p.unidad; b.appendChild(s); }
+            b.onclick = () => agregar(p);
+            listaProd.appendChild(b);
+        });
+        listaProd.style.display = "block";
+    });
+
+    document.addEventListener("click", (e) => {
+        if (!inputCliente.contains(e.target) && !listaCli.contains(e.target)) listaCli.style.display = "none";
+        if (!buscar.contains(e.target) && !listaProd.contains(e.target)) listaProd.style.display = "none";
+    });
+
+    function agregar(p) {
+        buscar.value = "";
+        listaProd.style.display = "none";
+        buscar.blur();
+        // Si ya está, suma uno en vez de repetir la tarjeta
+        const ya = items.find(it => it.id === p.id);
+        if (ya) { ya.cant = numero(ya.cant) + 1; pintarItem(ya); recalcular(); return; }
+
+        const it = { id: p.id, nombre: p.nombre, unidad: p.unidad || "", precio: 0, stock: null, cant: 1, desc: 0 };
+        it.el = document.createElement("div");
+        it.el.className = "vr-item";
+        it.el.innerHTML = `
+            <div class="vr-item-top">
+                <div><div class="vr-item-nom"></div><div class="vr-item-precio">Cargando precio…</div></div>
+                <button type="button" class="vr-quitar" title="Quitar"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="vr-item-bot">
+                <div class="vr-stepper">
+                    <button type="button" class="menos" aria-label="Menos">−</button>
+                    <input type="text" inputmode="decimal" class="cant">
+                    <button type="button" class="mas" aria-label="Más">+</button>
+                </div>
+                <label class="vr-desc">Desc. % <input type="text" inputmode="decimal" class="desc" value="0"></label>
+                <div class="vr-sub"></div>
+            </div>
+            <div class="vr-stock d-none"></div>`;
+        it.el.querySelector(".vr-item-nom").textContent = p.nombre;
+        it.el.querySelector(".vr-quitar").onclick = () => {
+            items = items.filter(x => x !== it); it.el.remove(); recalcular();
+        };
+        // Con "−" no baja de 1 (para quitarlo está la X); escrito a mano sí acepta 0,5 kg etc.
+        it.el.querySelector(".menos").onclick = () => { const n = numero(it.cant) - 1; if (n >= 1) { it.cant = n; pintarItem(it); recalcular(); } };
+        it.el.querySelector(".mas").onclick = () => { it.cant = numero(it.cant) + 1; pintarItem(it); recalcular(); };
+        it.el.querySelector(".cant").addEventListener("input", function () { it.cant = this.value; pintarItem(it, true); recalcular(); });
+        it.el.querySelector(".desc").addEventListener("input", function () { it.desc = this.value; pintarItem(it, true); recalcular(); });
+        items.push(it);
+        contItems.appendChild(it.el);
+        pintarItem(it);
+        recalcular();
+
+        fetch(`/ventas/producto/${p.id}`).then(r => r.json()).then(d => {
+            it.precio = numero(d.precio);
+            it.stock = numero(d.stock);
+            pintarItem(it);
+            recalcular();
+        }).catch(() => { it.el.querySelector(".vr-item-precio").textContent = "No se pudo cargar el precio"; });
+    }
+
+    function subtotal(it) {
+        return it.precio * numero(it.cant) * (1 - numero(it.desc) / 100);
+    }
+
+    // escribiendo = true: no se reescribe el campo que la persona está editando
+    function pintarItem(it, escribiendo) {
+        const el = it.el;
+        if (!escribiendo) el.querySelector(".cant").value = bonito(numero(it.cant));
+        if (it.precio || it.stock !== null) {
+            el.querySelector(".vr-item-precio").textContent = colones(it.precio) + (it.unidad ? " · " + it.unidad : "");
+        }
+        el.querySelector(".vr-sub").textContent = colones(subtotal(it));
+        // Stock: solo se avisa cuando no alcanza
+        const falta = it.stock !== null && numero(it.cant) > it.stock;
+        el.classList.toggle("sin-stock", falta);
+        const av = el.querySelector(".vr-stock");
+        av.classList.toggle("d-none", !falta);
+        if (falta) av.textContent = it.stock > 0 ? `Solo hay ${bonito(it.stock)} en stock` : "Sin stock disponible";
+    }
+
+    function recalcular() {
+        let total = 0; const lineas = [];
+        items.forEach(it => {
+            const c = numero(it.cant), d = numero(it.desc);
+            total += subtotal(it);
+            if (c > 0) {
+                const dCol = (it.precio * c * (d / 100)).toFixed(2);
+                lineas.push(`${it.id}|${c}|${it.precio}|${dCol}|${d}`);
+            }
+        });
+        document.getElementById("total-final").textContent = colones(total);
+        document.getElementById("lineas").value = lineas.join(",");
+        document.getElementById("vacioItems").style.display = items.length ? "none" : "";
+    }
+
     form.querySelectorAll('input[name="pago"]').forEach(r => r.addEventListener("change", () => {
         document.querySelector(".pago-caja").classList.remove("falta");
     }));
 
-    // Precargar lista de productos
-    fetch("/productos/listar").then(r => r.json()).then(data => {
-        todosLosProductos = data;
-    });
-
-    // --- AUTOCOMPLETADO DE CLIENTES ---
-    inputCliente.addEventListener("input", function () {
-        const texto = inputCliente.value.trim();
-        if (texto.length < 2) { 
-            lista.style.display = "none"; 
-            hiddenId.value = "";
-            actualizarBotonGuardar();
-            return; 
-        }
-        
-        fetch(`/ventas/buscar_clientes/${texto}`)
-            .then(res => res.json())
-            .then(data => {
-                lista.innerHTML = "";
-                if (data.length === 0) { lista.style.display = "none"; return; }
-                data.forEach(c => {
-                    const item = document.createElement("button");
-                    item.type = "button";
-                    item.className = "list-group-item list-group-item-action";
-                    item.textContent = `${c.nombre} (${c.cedula})`;
-                    item.onclick = () => {
-                        inputCliente.value = c.nombre;
-                        hiddenId.value = c.id;
-                        lista.style.display = "none";
-                        actualizarBotonGuardar();
-                    };
-                    lista.appendChild(item);
-                });
-                lista.style.display = "block";
-            });
-    });
-
-    document.addEventListener("click", (e) => {
-        if (!inputCliente.contains(e.target) && !lista.contains(e.target)) {
-            lista.style.display = "none";
-        }
-    });
-
-    // --- AGREGAR FILAS DE PRODUCTOS ---
-    document.getElementById("agregar").addEventListener("click", () => {
-        const tbody = document.querySelector("#tablaProductos tbody");
-        const fila = document.createElement("tr");
-        fila.innerHTML = `
-            <td style="min-width:200px;">
-                <div class="producto-wrap">
-                    <input type="text" class="form-control producto-input" placeholder="Buscar producto..." autocomplete="off">
-                    <input type="hidden" class="producto-id">
-                    <div class="producto-sugerencias" style="display:none;"></div>
-                </div>
-                <div class="mensaje-error d-none"></div>
-            </td>
-            <td class="stock">0</td>
-            <td><input type="number" min="0.01" step="0.01" class="form-control cantidad" value="1"></td>
-            <td class="precio">0</td>
-            <td><input type="number" min="0" step="0.01" class="form-control descuento" value="0"></td>
-            <td class="subtotal fw-bold text-success">0.00</td>
-            <td><button type="button" class="btn btn-outline-danger btn-sm eliminar border-0">X</button></td>
-        `;
-        tbody.appendChild(fila);
-
-        // Autocompletado de producto
-        const inputProducto = fila.querySelector(".producto-input");
-        const hiddenProductoId = fila.querySelector(".producto-id");
-        const sugerencias = fila.querySelector(".producto-sugerencias");
-
-        inputProducto.addEventListener("input", function() {
-            const texto = this.value.trim().toLowerCase();
-            hiddenProductoId.value = "";
-            if (texto.length < 1) { sugerencias.style.display = "none"; return; }
-
-            const filtrados = todosLosProductos.filter(p =>
-                p.nombre.toLowerCase().includes(texto)
-            ).slice(0, 8);
-
-            sugerencias.innerHTML = "";
-            if (filtrados.length === 0) { sugerencias.style.display = "none"; return; }
-
-
-            filtrados.forEach(p => {
-                const item = document.createElement("button");
-                item.type = "button";
-                item.className = "list-group-item list-group-item-action py-1 px-2";
-                item.textContent = p.nombre;
-                item.onclick = () => {
-                    inputProducto.value = p.nombre;
-                    hiddenProductoId.value = p.id;
-                    sugerencias.style.display = "none";
-                    // Cargar precio y stock
-                    fetch(`/ventas/producto/${p.id}`)
-                        .then(r => r.json()).then(d => {
-                            fila.querySelector(".precio").textContent = d.precio;
-                            fila.querySelector(".stock").textContent = d.stock;
-                            // Resetear cantidad a 1 para que no quede bloqueado con stock=0 anterior
-                            fila.querySelector(".cantidad").value = 1;
-                            validarFila(fila);
-                        });
-                };
-                sugerencias.appendChild(item);
-            });
-            sugerencias.style.display = "block";
-        });
-
-        // Cerrar sugerencias al hacer clic fuera
-        document.addEventListener("click", (e) => {
-            if (!inputProducto.contains(e.target) && !sugerencias.contains(e.target)) {
-                sugerencias.style.display = "none";
-            }
-        });
-
-
-        fila.querySelectorAll("input").forEach(i => i.oninput = () => validarFila(fila));
-        fila.querySelector(".eliminar").onclick = () => {
-            erroresStock.delete(fila);
-            fila.remove();
-            actualizarTotal();
-            actualizarBotonGuardar();
-        };
-    });
-
-    function validarFila(fila) {
-        const cantInput = fila.querySelector(".cantidad");
-        const stock = parseFloat(fila.querySelector(".stock").textContent) || 0;
-        const cant = parseFloat(cantInput.value) || 0;
-        const err = fila.querySelector(".mensaje-error");
-        
-        // Mientras no se haya escogido el producto, no se marca el stock (salía "Máximo: 0")
-        const elegido = !!fila.querySelector(".producto-id").value;
-        if (elegido && cant > stock) {
-            err.textContent = `Máximo: ${stock}`;
-            err.classList.remove("d-none");
-            cantInput.classList.add("error-stock");
-            erroresStock.add(fila);
-        } else {
-            err.classList.add("d-none");
-            cantInput.classList.remove("error-stock");
-            erroresStock.delete(fila);
-        }
-        
-        const p = parseFloat(fila.querySelector(".precio").textContent) || 0;
-        const d = parseFloat(fila.querySelector(".descuento").value) || 0;
-        fila.querySelector(".subtotal").textContent = ((p * cant) * (1 - d/100)).toFixed(2);
-        
-        actualizarBotonGuardar();
-        actualizarTotal();
-    }
-
-    function actualizarBotonGuardar() {
-        const filas = document.querySelectorAll("#tablaProductos tbody tr");
-        const sinCliente = !hiddenId.value;
-        btnGuardarMain.disabled = (filas.length === 0) || (erroresStock.size > 0) || sinCliente;
-    }
-
-    function actualizarTotal() {
-        let total = 0; let lineas = [];
-        document.querySelectorAll("#tablaProductos tbody tr").forEach(f => {
-            const id = f.querySelector(".producto-id").value;
-            const sub = parseFloat(f.querySelector(".subtotal").textContent) || 0;
-            if(id) {
-                total += sub;
-                const p = f.querySelector(".precio").textContent;
-                const c = f.querySelector(".cantidad").value;
-                const d_porc = f.querySelector(".descuento").value;
-                const d_col = (parseFloat(p) * parseFloat(c) * (parseFloat(d_porc)/100)).toFixed(2);
-                lineas.push(`${id}|${c}|${p}|${d_col}|${d_porc}`);
-            }
-        });
-        document.getElementById("total-final").textContent = "₡" + total.toFixed(2);
-        document.getElementById("lineas").value = lineas.join(",");
-    }
-
-    // --- PROCESO DE GUARDADO ---
-    form.addEventListener("submit", function(e){
+    // ── GUARDAR ──
+    form.addEventListener("submit", function (e) {
         e.preventDefault();
-
-        // Validar cliente seleccionado
         if (!hiddenId.value) {
-            return avisar("Falta el cliente", "Busque y seleccione un cliente de la lista.");
+            return avisar("Falta el cliente", "Busque y seleccione un cliente de la lista.", () => inputCliente.focus());
         }
-
-        // Validar que haya productos
-        const filas = document.querySelectorAll("#tablaProductos tbody tr");
-        if (filas.length === 0) {
-            return avisar("Faltan productos", "Agregue al menos un producto a la venta.");
+        if (!items.length) {
+            return avisar("Faltan productos", "Busque y agregue al menos un producto a la venta.");
         }
-
-        // Validar que cada fila tenga un producto válido seleccionado
-        let filasValidas = 0;
-        for (const f of filas) {
-            if (f.querySelector(".producto-id").value) filasValidas++;
+        if (items.some(it => numero(it.cant) <= 0)) {
+            return avisar("Revise las cantidades", "Hay un producto con cantidad en cero.");
         }
-        if (filasValidas === 0) {
-            return avisar("Faltan productos", "Seleccione al menos un producto válido de la lista.");
-        }
-
-        // Validar que no haya errores de stock
-        if (erroresStock.size > 0) {
+        if (items.some(it => it.stock !== null && numero(it.cant) > it.stock)) {
             return avisar("Revise las cantidades", "Hay productos que exceden el stock disponible. Corríjalos antes de guardar.");
         }
-
-        // Validar que se indique si ya pagó
+        if (items.some(it => it.stock === null)) {
+            return avisar("Un momento", "Todavía se está cargando el precio de un producto. Intente de nuevo.");
+        }
         const pago = form.querySelector('input[name="pago"]:checked');
         if (!pago) {
             const caja = document.querySelector(".pago-caja");
             return avisar("¿Ya pagó?", "Indique si el cliente pagó en efectivo, por SINPE o si queda por cobrar.", () => {
-                caja.scrollIntoView({ behavior: "smooth", block: "center" });
                 caja.classList.remove("falta"); void caja.offsetWidth; caja.classList.add("falta");
             });
         }
+        recalcular();
         const textoPago = { efectivo: "pagada en efectivo", sinpe: "pagada por SINPE", no: "POR COBRAR" }[pago.value];
         document.querySelector("#modalConfirmarGuardar .modal-body").textContent =
-            "¿Desea guardar esta venta " + textoPago + "?";
-
-        modalConfirmInstance = new bootstrap.Modal(document.getElementById("modalConfirmarGuardar"));
+            "¿Guardar esta venta de " + document.getElementById("total-final").textContent + " " + textoPago + "?";
+        modalConfirmInstance = bootstrap.Modal.getOrCreateInstance(document.getElementById("modalConfirmarGuardar"));
         modalConfirmInstance.show();
     });
 
-    document.getElementById("btnConfirmarGuardar").addEventListener("click", function(){
+    document.getElementById("btnConfirmarGuardar").addEventListener("click", function () {
         const btnSi = this;
         btnSi.disabled = true;
         btnSi.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Guardando...';
+        const listo = () => { btnSi.disabled = false; btnSi.textContent = "Sí, guardar"; };
 
-        fetch("{{ url_for('ventas_bp.guardar_venta') }}", {
-            method: "POST",
-            body: new FormData(form)
-        })
+        fetch("{{ url_for('ventas_bp.guardar_venta') }}", { method: "POST", body: new FormData(form) })
         .then(r => r.json())
         .then(resp => {
-            if(resp.status === "ok" || resp.id_venta || !resp.message) {
-                ventaGuardadaId = resp.venta_id || resp.id_venta || null;   // ← guardar el ID
+            if (resp.status === "ok" || resp.id_venta || !resp.message) {
+                ventaGuardadaId = resp.venta_id || resp.id_venta || null;
                 modalConfirmInstance.hide();
                 setTimeout(() => {
-                    const modalExito = new bootstrap.Modal(document.getElementById("modalVentaGuardada"));
-                    modalExito.show();
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById("modalVentaGuardada")).show();
                 }, 400);
             } else {
-                modalConfirmInstance.hide();
+                modalConfirmInstance.hide(); listo();
                 avisar("No se pudo guardar", resp.message);
-                btnSi.disabled = false;
-                btnSi.textContent = "Sí, guardar";
             }
         })
         .catch(err => {
             console.error(err);
-            modalConfirmInstance.hide();
+            modalConfirmInstance.hide(); listo();
             avisar("Sin conexión", "No se pudo conectar con el servidor. Intente de nuevo.");
-            btnSi.disabled = false;
-            btnSi.textContent = "Sí, guardar";
         });
     });
 
-    // --- IR AL TICKET / COMPARTIR POR WHATSAPP ---
-    document.getElementById("btnVerTicket").addEventListener("click", function(){
-        if (ventaGuardadaId) {
-            window.location.href = "/ventas/ticket/" + ventaGuardadaId;
-        } else {
-            avisar("Sin comprobante", "No se pudo obtener el número de la venta.");
-        }
+    document.getElementById("btnVerTicket").addEventListener("click", function () {
+        if (ventaGuardadaId) window.location.href = "/ventas/ticket/" + ventaGuardadaId;
+        else avisar("Sin comprobante", "No se pudo obtener el número de la venta.");
     });
+
+    recalcular();
 })();
 </script>
 
