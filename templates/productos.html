@@ -14,6 +14,19 @@
   .foto-vacia i { font-size:1.6rem; }
   .foto-cargando { background:rgba(255,255,255,.85); color:#3E6B22; }
   .foto-cargando.d-none { display:none !important; }
+  /* Confirmación para quitar la foto: ventanita encima del modal Editar */
+  .foto-confirmar { position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center;
+                    padding:20px; background:rgba(30,40,25,.45); border-radius:inherit; }
+  .foto-confirmar.d-none { display:none !important; }
+  .fc-caja { background:#fff; border-radius:16px; padding:22px 20px 18px; width:100%; max-width:340px; text-align:center;
+             box-shadow:0 12px 32px rgba(0,0,0,.25); animation:fcEntra .15s ease-out; }
+  @keyframes fcEntra { from { transform:scale(.94); opacity:0; } to { transform:none; opacity:1; } }
+  .fc-icono { width:52px; height:52px; border-radius:50%; background:#fdecea; color:#c0392b; display:flex;
+              align-items:center; justify-content:center; font-size:1.4rem; margin:0 auto 10px; }
+  .fc-caja h6 { font-weight:800; font-size:1.1rem; margin-bottom:6px; }
+  .fc-caja p { color:#6b7466; font-size:.9rem; margin-bottom:16px; }
+  .fc-botones { display:flex; gap:10px; }
+  .fc-botones .btn { flex:1; font-weight:700; border-radius:10px; padding:10px; }
   .barra-seleccion { position: sticky; top: 0; z-index: 20; }
   .tabla-prod td, .tabla-prod th { vertical-align: middle; }
   .chip-peso { display:inline-flex; align-items:center; gap:6px; background:#EFF5EA; border:1px solid #cfe1c2;
@@ -245,6 +258,17 @@
       <div class="modal-header bg-success text-white">
         <h5 class="modal-title fw-bold">Editar producto</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="foto-confirmar d-none" id="fotoConfirmar">
+        <div class="fc-caja">
+          <div class="fc-icono"><i class="bi bi-trash"></i></div>
+          <h6>¿Quitar la foto?</h6>
+          <p>En la tienda este producto saldrá sin foto. Podés subir otra cuando quieras.</p>
+          <div class="fc-botones">
+            <button type="button" class="btn btn-light" id="fcNo">Cancelar</button>
+            <button type="button" class="btn btn-danger" id="fcSi">Sí, quitar</button>
+          </div>
+        </div>
       </div>
       <!-- hx-boost="false": envío normal (recarga completa) para que el modal y su fondo se cierren -->
       <form method="POST" id="formEditar" hx-boost="false">
@@ -540,7 +564,14 @@
     });
   }
   $('fotoQuitar').addEventListener('click', function () {
-    if (!fotoProdId || !confirm('¿Quitar la foto de este producto? En la tienda saldrá sin foto.')) return;
+    if (fotoProdId) $('fotoConfirmar').classList.remove('d-none');
+  });
+  $('fcNo').addEventListener('click', function () { $('fotoConfirmar').classList.add('d-none'); });
+  $('fotoConfirmar').addEventListener('click', function (e) {
+    if (e.target === this) this.classList.add('d-none');   // tocar afuera = cancelar
+  });
+  $('fcSi').addEventListener('click', function () {
+    $('fotoConfirmar').classList.add('d-none');
     var id = fotoProdId, msj = $('fotoMsj');
     fetch('/productos/' + id + '/foto/quitar', { method: 'POST' })
       .then(function (r) { return r.json(); })
@@ -603,6 +634,7 @@
       $('fotoMsj').textContent = 'Tomala con el celular o escogé una de la galería. Se ve en la tienda al instante.';
       $('fotoCargando').classList.add('d-none');
       $('fotoQuitar').classList.add('d-none');
+      $('fotoConfirmar').classList.add('d-none');
       mostrarFoto(fotoProdId);
     });
   });
