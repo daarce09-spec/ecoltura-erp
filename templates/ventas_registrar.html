@@ -132,8 +132,8 @@
     .error-stock { border: 2px solid #dc3545 !important; background: #ffe6e6 !important; }
     .mensaje-error { color: #dc3545; font-size: 0.8rem; margin-top: 4px; font-weight: bold; }
     .producto-sugerencias {
-        position: fixed;
-        z-index: 2050;
+        position: static;
+        margin-top: 4px;
         background: white;
         border: 1px solid #dee2e6;
         border-radius: 6px;
@@ -252,14 +252,6 @@
         const inputProducto = fila.querySelector(".producto-input");
         const hiddenProductoId = fila.querySelector(".producto-id");
         const sugerencias = fila.querySelector(".producto-sugerencias");
-        // Se saca de la tabla (que tiene scroll horizontal y la recortaría) y se pone en el body
-        document.body.appendChild(sugerencias);
-        function ubicarSugerencias() {
-            const rect = inputProducto.getBoundingClientRect();
-            sugerencias.style.top = (rect.bottom + 2) + "px";
-            sugerencias.style.left = rect.left + "px";
-            sugerencias.style.width = rect.width + "px";
-        }
 
         inputProducto.addEventListener("input", function() {
             const texto = this.value.trim().toLowerCase();
@@ -273,8 +265,6 @@
             sugerencias.innerHTML = "";
             if (filtrados.length === 0) { sugerencias.style.display = "none"; return; }
 
-            // Posicionar el desplegable justo bajo el buscador
-            ubicarSugerencias();
 
             filtrados.forEach(p => {
                 const item = document.createElement("button");
@@ -298,8 +288,6 @@
                 sugerencias.appendChild(item);
             });
             sugerencias.style.display = "block";
-            // El teclado del celular puede mover la pantalla un instante después: se reacomoda
-            setTimeout(() => { if (sugerencias.style.display === "block") ubicarSugerencias(); }, 350);
         });
 
         // Cerrar sugerencias al hacer clic fuera
@@ -309,18 +297,10 @@
             }
         });
 
-        // Cualquier scroll (de la página, del contenedor o de la tabla) o el teclado: se reacomoda
-        const reacomodar = () => { if (sugerencias.style.display === "block") ubicarSugerencias(); };
-        document.addEventListener("scroll", reacomodar, true);
-        if (window.visualViewport) {
-            window.visualViewport.addEventListener("scroll", reacomodar);
-            window.visualViewport.addEventListener("resize", reacomodar);
-        }
 
         fila.querySelectorAll("input").forEach(i => i.oninput = () => validarFila(fila));
         fila.querySelector(".eliminar").onclick = () => {
             erroresStock.delete(fila);
-            sugerencias.remove();
             fila.remove();
             actualizarTotal();
             actualizarBotonGuardar();
@@ -333,7 +313,9 @@
         const cant = parseFloat(cantInput.value) || 0;
         const err = fila.querySelector(".mensaje-error");
         
-        if (cant > stock) {
+        // Mientras no se haya escogido el producto, no se marca el stock (salía "Máximo: 0")
+        const elegido = !!fila.querySelector(".producto-id").value;
+        if (elegido && cant > stock) {
             err.textContent = `Máximo: ${stock}`;
             err.classList.remove("d-none");
             cantInput.classList.add("error-stock");
