@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+{% block title %}Precios sugeridos{% endblock %}
+{% block content %}
+<style>
+  .ps-wrap { max-width:1100px; margin:0 auto; }
+  .ps-barra { position:sticky; top:0; z-index:15; background:#fff; border:1px solid #E6EAE2; border-radius:14px; padding:10px 12px; margin-bottom:12px;
+              display:flex; flex-wrap:wrap; gap:8px; align-items:center; box-shadow:0 4px 14px rgba(0,0,0,.05); }
+  .ps-barra .buscar { flex:1 1 200px; }
+  .ps-barra .form-select, .ps-barra .form-control { height:40px; }
+  .ps-tabla { background:#fff; border:1px solid #E6EAE2; border-radius:14px; overflow:hidden; }
+  .ps-fila { display:grid; grid-template-columns:34px minmax(150px,1.6fr) 120px 90px 60px 120px 130px 90px 80px; gap:8px; align-items:center;
+             padding:9px 12px; border-bottom:1px solid #F0F2EE; font-size:.9rem; }
+  .ps-fila:last-child { border-bottom:0; }
+  .ps-cab { background:#F7F8F5; font-size:.72rem; font-weight:700; color:#6E6E69; text-transform:uppercase; letter-spacing:.3px; }
+  .ps-fila.cambia { background:#FFFCF3; }
+  .ps-nom b { display:block; line-height:1.2; }
+  .ps-nom small, .ps-sub { color:#8A8C84; font-size:.74rem; display:block; }
+  .ps-fila input.ps-in { width:100%; height:34px; border:1px solid #DDE2D8; border-radius:8px; padding:0 6px; text-align:right; }
+  .ps-fila input.ps-in.guardado { border-color:#7CB342; }
+  .ps-costo-auto { text-align:right; font-weight:600; }
+  .ps-costo-auto small { display:block; font-weight:500; }
+  .num { text-align:right; }
+  .ps-sug { font-weight:800; color:#3E6B22; }
+  .dif-sube { color:#2E7D32; font-weight:700; }
+  .dif-baja { color:#b3261e; font-weight:700; }
+  .ps-vacio { color:#B0B3AA; }
+  .ps-lbl { display:none; }
+  @media (max-width: 900px) {
+    .ps-cab { display:none; }
+    .ps-fila { grid-template-columns:34px 1fr 1fr; grid-template-areas:
+        "chk nom nom" "chk costo margen" "chk act sug" "chk dif apl"; row-gap:6px; padding:12px; }
+    .ps-fila > .c-chk { grid-area:chk; align-self:start; padding-top:3px; }
+    .ps-fila > .c-nom { grid-area:nom; }
+    .ps-fila > .c-costo { grid-area:costo; }
+    .ps-fila > .c-margen { grid-area:margen; }
+    .ps-fila > .c-iva { display:none; }
+    .ps-fila > .c-act { grid-area:act; text-align:left; }
+    .ps-fila > .c-sug { grid-area:sug; }
+    .ps-fila > .c-dif { grid-area:dif; text-align:left; }
+    .ps-fila > .c-apl { grid-area:apl; text-align:right; }
+    .ps-lbl { display:block; font-size:.68rem; color:#8A8C84; font-weight:700; text-transform:uppercase; margin-bottom:2px; text-align:left; }
+    .ps-costo-auto { text-align:left; }
+  }
+  .aviso-caja { border:none; border-radius:18px; padding:24px 22px 20px; text-align:center; }
+  .aviso-icono { width:56px; height:56px; border-radius:50%; background:#EFF5EA; color:#3E6B22; display:flex; align-items:center; justify-content:center; font-size:1.6rem; margin:0 auto 12px; }
+</style>
+
+<div class="ps-wrap">
+  <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
+    <h2 class="fw-bold text-success mb-0"><i class="bi bi-calculator me-2"></i>Precios sugeridos</h2>
+    <a href="{{ url_for('productos_bp.productos') }}" class="btn btn-outline-secondary btn-sm">Volver a productos</a>
+  </div>
+  <p class="text-muted small mb-3">
+    Sugerido = costo + margen sobre el costo + IVA. El costo es el promedio de las últimas 10 compras;
+    si un producto no tiene compras, escriba un costo a mano. Los cambios de costo y margen se guardan solos.
+  </p>
+
+  <div class="ps-barra">
+    <input type="text" id="psBuscar" class="form-control buscar" placeholder="Buscar producto…">
+    <select id="psFiltro" class="form-select" style="width:auto">
+      <option value="todos">Todos</option>
+      <option value="cambia" selected>Solo los que cambian</option>
+      <option value="falta">Les falta costo o margen</option>
+    </select>
+    <select id="psRedondeo" class="form-select" style="width:auto" title="Redondeo del precio al cliente">
+      {% for r in redondeos %}<option value="{{ r }}" {{ 'selected' if r == 50 }}>{{ 'Sin redondeo' if r == 0 else 'Redondear a ₡' ~ r }}</option>{% endfor %}
+    </select>
+    <button type="button" id="psAplicar" class="btn btn-success fw-bold" disabled>
+      <i class="bi bi-arrow-repeat me-1"></i>Actualizar seleccionados (<span id="psN">0</span>)
+    </button>
+  </div>
+
+  <div class="ps-tabla" id="psTabla">
+    <div class="ps-fila ps-cab">
+      <div><input type="checkbox" class="form-check-input" id="psTodos" title="Seleccionar todos los visibles"></div>
+      <div>Producto</div><div class="num">Costo</div><div class="num">Margen %</div><div class="num">IVA</div>
+      <div class="num">Precio actual</div><div class="num">Sugerido</div><div class="num">Diferencia</div><div></div>
+    </div>
+  </div>
+  <div id="psVacio" class="text-center text-muted py-4" style="display:none">No hay productos con este filtro.</div>
+</div>
+
+<div class="modal fade" id="psModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:380px">
+    <div class="modal-content aviso-caja">
+      <div class="aviso-icono"><i class="bi bi-arrow-repeat"></i></div>
+      <h5 class="fw-bold mb-2" id="psModalTit"></h5>
+      <p class="text-muted mb-3" id="psModalTxt"></p>
+      <div class="d-flex gap-2" id="psModalBtns">
+        <button type="button" class="btn btn-light w-100" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-success w-100 fw-bold" id="psConfirmar">Sí, actualizar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const datos = {{ productos|tojson }};
+  const colones = n => "₡" + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const num = v => { const x = parseFloat(String(v).replace(",", ".")); return isFinite(x) ? x : null; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let pendientesIds = [];
+
+  function paso() { return parseInt($("psRedondeo").value, 10) || 0; }
+  function costoDe(p) { return p.origen === "compras" ? p.costo : p.manual; }
+  function sugerido(p) {
+    const c = costoDe(p);
+    if (!c || p.margen === null || p.margen === undefined) return null;
+    const crudo = c * (1 + p.margen / 100) * (1 + p.iva / 100);
+    const s = paso();
+    return s ? Math.round(crudo / s) * s : Math.round(crudo);
+  }
+
+  // Filas
+  datos.forEach(p => {
+    const f = document.createElement("div");
+    f.className = "ps-fila";
+    const costoHtml = p.origen === "compras"
+      ? `<div class="ps-costo-auto">${colones(p.costo)}<small class="ps-sub">de compras</small></div>`
+      : `<input class="ps-in js-costo" inputmode="decimal" placeholder="₡ a mano" value="${p.manual ?? ""}">`;
+    f.innerHTML = `
+      <div class="c-chk"><input type="checkbox" class="form-check-input js-chk"></div>
+      <div class="c-nom ps-nom"><b>${esc(p.nombre)}</b><small>${esc(p.unidad || "")}${p.categoria ? " · " + esc(p.categoria) : ""}</small></div>
+      <div class="c-costo"><span class="ps-lbl">Costo</span>${costoHtml}</div>
+      <div class="c-margen"><span class="ps-lbl">Margen %</span><input class="ps-in js-margen" inputmode="decimal" placeholder="%" value="${p.margen ?? ""}"></div>
+      <div class="c-iva num">${p.iva} %</div>
+      <div class="c-act num"><span class="ps-lbl">Actual</span>${colones(p.precio)}<span class="ps-sub">sin IVA ${colones(p.precio / (1 + p.iva / 100))}</span></div>
+      <div class="c-sug num"><span class="ps-lbl">Sugerido</span><span class="ps-sug js-sug"></span><span class="ps-sub js-sug-sin"></span></div>
+      <div class="c-dif num js-dif"></div>
+      <div class="c-apl"><button type="button" class="btn btn-sm btn-outline-success js-uno">Aplicar</button></div>`;
+    p.el = f;
+    $("psTabla").appendChild(f);
+
+    const timers = {};   // uno por campo: guardar el margen no debe cancelar el costo
+    const guardar = (campo, valor, input) => {
+      clearTimeout(timers[campo]);
+      timers[campo] = setTimeout(() => {
+        fetch(`/productos/${p.id}/costeo`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [campo]: valor }) })
+          .then(r => r.json()).then(r => { if (r.ok) { input.classList.add("guardado"); setTimeout(() => input.classList.remove("guardado"), 900); } });
+      }, 500);
+    };
+    f.querySelector(".js-margen").addEventListener("input", function () {
+      p.margen = num(this.value); pintar(p); contar(); guardar("margen", this.value, this);
+    });
+    const ic = f.querySelector(".js-costo");
+    if (ic) ic.addEventListener("input", function () {
+      p.manual = num(this.value); pintar(p); contar(); guardar("costo_manual", this.value, this);
+    });
+    f.querySelector(".js-chk").addEventListener("change", contar);
+    f.querySelector(".js-uno").addEventListener("click", () => confirmar([p.id]));
+    pintar(p);
+  });
+
+  function pintar(p) {
+    const s = sugerido(p), f = p.el;
+    const sug = f.querySelector(".js-sug"), sin = f.querySelector(".js-sug-sin"), dif = f.querySelector(".js-dif");
+    const chk = f.querySelector(".js-chk"), uno = f.querySelector(".js-uno");
+    if (s === null) {
+      sug.innerHTML = '<span class="ps-vacio">—</span>';
+      sin.textContent = costoDe(p) ? "falta margen" : "falta costo";
+      dif.innerHTML = ""; chk.checked = false; chk.disabled = true; uno.disabled = true;
+      p.cambia = false; p.falta = true;
+    } else {
+      sug.textContent = colones(s);
+      sin.textContent = "sin IVA " + colones(s / (1 + p.iva / 100));
+      const d = s - p.precio;
+      dif.innerHTML = d === 0 ? '<span class="text-muted">igual</span>'
+        : `<span class="${d > 0 ? "dif-sube" : "dif-baja"}">${d > 0 ? "+" : "−"}${colones(Math.abs(d))}</span>`;
+      chk.disabled = d === 0; uno.disabled = d === 0;
+      if (d === 0) chk.checked = false;
+      p.cambia = d !== 0; p.falta = false;
+    }
+    f.classList.toggle("cambia", !!p.cambia);
+  }
+
+  function visible(p) {
+    const t = $("psBuscar").value.trim().toLowerCase();
+    if (t && !p.nombre.toLowerCase().includes(t)) return false;
+    const fil = $("psFiltro").value;
+    if (fil === "cambia") return p.cambia;
+    if (fil === "falta") return p.falta;
+    return true;
+  }
+  function filtrar() {
+    let n = 0;
+    datos.forEach(p => { const v = visible(p); p.el.style.display = v ? "" : "none"; if (v) n++; });
+    $("psVacio").style.display = n ? "none" : "";
+    $("psTodos").checked = false;
+    contar();
+  }
+  function seleccionados() {
+    return datos.filter(p => p.el.style.display !== "none" && p.el.querySelector(".js-chk").checked).map(p => p.id);
+  }
+  function contar() {
+    const n = seleccionados().length;
+    $("psN").textContent = n; $("psAplicar").disabled = n === 0;
+  }
+
+  $("psBuscar").addEventListener("input", filtrar);
+  $("psFiltro").addEventListener("change", filtrar);
+  $("psRedondeo").addEventListener("change", () => { datos.forEach(pintar); filtrar(); });
+  $("psTodos").addEventListener("change", function () {
+    datos.forEach(p => {
+      const c = p.el.querySelector(".js-chk");
+      if (p.el.style.display !== "none" && !c.disabled) c.checked = this.checked;
+    });
+    contar();
+  });
+  $("psAplicar").addEventListener("click", () => confirmar(seleccionados()));
+
+  function confirmar(ids) {
+    if (!ids.length) return;
+    pendientesIds = ids;
+    $("psModalTit").textContent = ids.length === 1 ? "¿Actualizar este precio?" : `¿Actualizar ${ids.length} precios?`;
+    $("psModalTxt").textContent = "Se pone el precio sugerido. Los clientes lo verán de inmediato en la tienda.";
+    $("psConfirmar").disabled = false; $("psConfirmar").textContent = "Sí, actualizar";
+    bootstrap.Modal.getOrCreateInstance($("psModal")).show();
+  }
+  $("psConfirmar").addEventListener("click", function () {
+    const btn = this;
+    btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    fetch("{{ url_for('productos_bp.aplicar_precios') }}", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: pendientesIds, redondeo: paso() })
+    }).then(r => r.json()).then(r => {
+      if (!r.ok) {
+        $("psModalTit").textContent = "No se pudo actualizar";
+        $("psModalTxt").textContent = r.error || "Intente de nuevo.";
+        btn.disabled = false; btn.textContent = "Reintentar";
+        return;
+      }
+      bootstrap.Modal.getOrCreateInstance($("psModal")).hide();
+      Object.entries(r.precios).forEach(([id, precio]) => {
+        const p = datos.find(x => x.id === parseInt(id, 10));
+        if (!p) return;
+        p.precio = precio;
+        p.el.querySelector(".c-act").innerHTML = `<span class="ps-lbl">Actual</span>${colones(p.precio)}<span class="ps-sub">sin IVA ${colones(p.precio / (1 + p.iva / 100))}</span>`;
+        p.el.querySelector(".js-chk").checked = false;
+        pintar(p);
+      });
+      filtrar();
+    }).catch(() => { btn.disabled = false; btn.textContent = "Sí, actualizar"; });
+  });
+
+  filtrar();
+})();
+</script>
+{% endblock %}

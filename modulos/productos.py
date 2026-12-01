@@ -1,3 +1,4 @@
+import math
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 import psycopg2
 from db.conexion import obtener_conexion
@@ -16,9 +17,12 @@ def _asegurar_destacado():
         cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS destacado BOOLEAN DEFAULT FALSE")
         # Producto de agricultura regenerativa: lleva el sello en la foto de la tienda
         cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS regenerativo BOOLEAN DEFAULT FALSE")
-        # % de IVA de cada producto. El precio guardado YA incluye el IVA (subtotal = precio / (1 + iva/100)).
-        # Al crear la columna, todos los productos quedan en 13 %.
+        # Precio: la columna "precio" sigue siendo lo que paga el cliente (CON IVA), así la tienda
+        # no cambia. En pantalla se trabaja con el precio SIN IVA y el % de IVA de cada producto.
         cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS iva_pct NUMERIC(5,2) NOT NULL DEFAULT 13")
+        # Costo escrito a mano (solo se usa si el producto no tiene compras registradas) y margen sobre el costo
+        cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS costo_manual NUMERIC(14,2)")
+        cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS margen_pct NUMERIC(7,2)")
         conn.commit()
         cur.close()
         conn.close()
@@ -28,17 +32,62 @@ def _asegurar_destacado():
 _asegurar_destacado()
 
 IVA_DEFECTO = 13.0
+REDONDEOS = (0, 10, 50, 100)
+
+
+def _numero(valor):
+    """Número del formulario (acepta coma decimal) o None si viene vacío o inválido."""
+    try:
+        x = float(str(valor).replace(",", ".").strip())
+        return x if math.isfinite(x) else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _leer_iva(form, sufijo=""):
     """% de IVA del formulario: una de las tarifas de la lista, u "otro" con el número escrito."""
     sel = (form.get("iva_sel" + sufijo) or "").strip()
-    valor = form.get("iva_otro" + sufijo) if sel == "otro" else sel
+    iva = _numero(form.get("iva_otro" + sufijo) if sel == "otro" else sel)
+    return iva if iva is not None and 0 <= iva <= 100 else IVA_DEFECTO
+
+
+def _leer_costeo(form, sufijo=""):
+    """(precio con IVA, iva %, costo manual o None, margen % o None) del formulario."""
+    iva = _leer_iva(form, sufijo)
+    sin_iva = _numero(form.get("precio_siniva" + sufijo)) or 0.0
+    precio = float(round(max(sin_iva, 0) * (1 + iva / 100)))
+    costo = _numero(form.get("costo_manual" + sufijo))
+    margen = _numero(form.get("margen" + sufijo))
+    return precio, iva, (costo if costo and costo > 0 else None), margen
+
+
+def redondear(valor, paso):
+    return float(round(valor / paso) * paso) if paso else float(round(valor))
+
+
+def costos_actuales(cur):
+    """{producto_id: (costo, origen)}: promedio de compras si hay, si no el costo manual."""
+    from modulos.compras import costos_promedio
     try:
-        iva = float(str(valor).replace(",", "."))
-    except (TypeError, ValueError):
-        return IVA_DEFECTO
-    return iva if 0 <= iva <= 100 else IVA_DEFECTO
+        cur.execute("SAVEPOINT cst")
+        promedio = costos_promedio(cur)
+        cur.execute("RELEASE SAVEPOINT cst")
+    except Exception as ex:
+        print("No se pudieron leer los costos de compras:", ex)
+        cur.execute("ROLLBACK TO SAVEPOINT cst")
+        promedio = {}
+    cur.execute("SELECT id, costo_manual FROM productos WHERE costo_manual IS NOT NULL")
+    costos = {pid: (float(c), "manual") for pid, c in cur.fetchall()}
+    costos.update({pid: (c, "compras") for pid, c in promedio.items()})
+    return costos
+
+
+def precio_sugerido(costo, margen, iva, paso=50):
+    """(sin IVA, con IVA) sugeridos: costo + margen sobre el costo, más IVA, redondeado."""
+    if not costo or margen is None:
+        return None, None
+    total = redondear(costo * (1 + margen / 100) * (1 + iva / 100), paso)
+    return total / (1 + iva / 100), total
 
 
 # Misma limpieza de categoría del lado de la base: sin espacios de más y sin distinguir mayúsculas
@@ -66,15 +115,15 @@ def productos():
         nombre    = request.form["nombre"]
         categoria = limpiar_categoria(request.form.get("categoria"))
         unidad    = request.form["unidad"]
-        precio    = request.form["precio"]
-        iva       = _leer_iva(request.form)
+        precio, iva, costo, margen = _leer_costeo(request.form)
 
         conn = obtener_conexion()
         cur  = conn.cursor()
         _asegurar_categoria(cur, categoria)
         cur.execute(
-            "INSERT INTO productos (nombre, categoria, unidad, precio, iva_pct) VALUES (%s, %s, %s, %s, %s)",
-            (nombre, categoria, unidad, precio, iva)
+            """INSERT INTO productos (nombre, categoria, unidad, precio, iva_pct, costo_manual, margen_pct)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            (nombre, categoria, unidad, precio, iva, costo, margen)
         )
         conn.commit()
         cur.close()
@@ -88,16 +137,17 @@ def productos():
     cur.execute(
         """SELECT id, nombre, categoria, unidad, precio, visible_web,
                   grupo_id, grupo_nombre, nombre_variante, COALESCE(destacado, FALSE),
-                  COALESCE(regenerativo, FALSE), COALESCE(iva_pct, 13)
+                  COALESCE(regenerativo, FALSE), COALESCE(iva_pct, 13), margen_pct
            FROM productos ORDER BY nombre ASC"""
     )
     lista = cur.fetchall()
+    costos = costos_actuales(cur)
     cur.execute("SELECT nombre FROM categorias ORDER BY orden, LOWER(nombre)")
     categorias = [r[0] for r in cur.fetchall()]
     cur.close()
     conn.close()
 
-    return render_template("productos.html", productos=lista, categorias=categorias)
+    return render_template("productos.html", productos=lista, categorias=categorias, costos=costos)
 
 
 # =====================================================
@@ -169,15 +219,15 @@ def editar_producto(id):
     nombre    = request.form["nombre_edit"]
     categoria = limpiar_categoria(request.form.get("categoria_edit"))
     unidad    = request.form["unidad_edit"]
-    precio    = request.form["precio_edit"]
-    iva       = _leer_iva(request.form, "_edit")
+    precio, iva, costo, margen = _leer_costeo(request.form, "_edit")
 
     conn = obtener_conexion()
     cur  = conn.cursor()
     _asegurar_categoria(cur, categoria)
     cur.execute(
-        "UPDATE productos SET nombre=%s, categoria=%s, unidad=%s, precio=%s, iva_pct=%s WHERE id=%s",
-        (nombre, categoria, unidad, precio, iva, id)
+        """UPDATE productos SET nombre=%s, categoria=%s, unidad=%s, precio=%s, iva_pct=%s,
+                  costo_manual=%s, margen_pct=%s WHERE id=%s""",
+        (nombre, categoria, unidad, precio, iva, costo, margen, id)
     )
     # Si el producto está en un grupo, el grupo completo queda en la misma categoría
     cur.execute("SELECT grupo_id FROM productos WHERE id = %s", (id,))
@@ -263,6 +313,78 @@ def quitar_foto_producto(id):
     cur.close()
     conn.close()
     return jsonify(ok=True)
+
+
+# =====================================================
+# PRECIOS SUGERIDOS (costo + margen + IVA) y actualización masiva
+# =====================================================
+@productos_bp.route("/productos/precios")
+def precios_sugeridos():
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("""SELECT id, nombre, COALESCE(unidad, ''), TRIM(COALESCE(categoria, '')),
+                              precio, COALESCE(iva_pct, 13), margen_pct, costo_manual
+                       FROM productos ORDER BY nombre""")
+        filas = cur.fetchall()
+        costos = costos_actuales(cur)
+    productos = []
+    for pid, nombre, unidad, cat, precio, iva, margen, manual in filas:
+        costo, origen = costos.get(pid, (None, None))
+        productos.append({
+            "id": pid, "nombre": nombre, "unidad": unidad, "categoria": cat,
+            "precio": float(precio or 0), "iva": float(iva),
+            "margen": float(margen) if margen is not None else None,
+            "costo": costo, "origen": origen,
+            "manual": float(manual) if manual is not None else None,
+        })
+    return render_template("productos_precios.html", productos=productos, redondeos=REDONDEOS)
+
+
+@productos_bp.route("/productos/<int:id>/costeo", methods=["POST"])
+def guardar_costeo(id):
+    """Guarda margen y/o costo manual desde la lista de precios (se llama al escribir)."""
+    d = request.get_json(silent=True) or {}
+    campos, valores = [], []
+    if "margen" in d:
+        m = _numero(d.get("margen"))
+        campos.append("margen_pct = %s"); valores.append(m)
+    if "costo_manual" in d:
+        c = _numero(d.get("costo_manual"))
+        campos.append("costo_manual = %s"); valores.append(c if c and c > 0 else None)
+    if not campos:
+        return jsonify(ok=False), 400
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute(f"UPDATE productos SET {', '.join(campos)} WHERE id = %s", (*valores, id))
+        conn.commit()
+    return jsonify(ok=True)
+
+
+@productos_bp.route("/productos/precios/aplicar", methods=["POST"])
+def aplicar_precios():
+    """Pone el precio sugerido a los productos escogidos (lo calcula el servidor con lo guardado)."""
+    d = request.get_json(silent=True) or {}
+    paso = int(_numero(d.get("redondeo")) or 0)
+    paso = paso if paso in REDONDEOS else 50
+    try:
+        ids = [int(x) for x in d.get("ids") or []]
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Lista inválida."), 400
+    if not ids:
+        return jsonify(ok=False, error="Escoja al menos un producto."), 400
+    cambiados = {}
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        costos = costos_actuales(cur)
+        cur.execute("SELECT id, COALESCE(iva_pct, 13), margen_pct FROM productos WHERE id = ANY(%s)", (ids,))
+        for pid, iva, margen in cur.fetchall():
+            costo = costos.get(pid, (None, None))[0]
+            _, total = precio_sugerido(costo, float(margen) if margen is not None else None, float(iva), paso)
+            if total and total > 0:
+                cur.execute("UPDATE productos SET precio = %s WHERE id = %s", (total, pid))
+                cambiados[pid] = total
+        conn.commit()
+    return jsonify(ok=True, actualizados=len(cambiados), precios=cambiados)
 
 
 # =====================================================
