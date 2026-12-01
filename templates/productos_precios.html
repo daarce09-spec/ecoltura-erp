@@ -67,17 +67,13 @@
     <a href="{{ url_for('productos_bp.productos') }}" class="btn btn-outline-secondary btn-sm">Volver a productos</a>
   </div>
   <p class="text-muted small mb-3">
-    Sugerido = costo + margen sobre el costo + IVA. El costo es el promedio de las últimas 10 compras;
-    si un producto no tiene compras, escriba un costo a mano. Los cambios de costo y margen se guardan solos.
+    Aquí salen solo los productos con costo y margen cuyo precio sugerido es distinto al actual.
+    Sugerido = costo (promedio de las últimas 10 compras, o el escrito a mano) + margen sobre el costo + IVA.
   </p>
+  <div class="small text-muted mb-2" id="psFaltan"></div>
 
   <div class="ps-barra">
     <input type="text" id="psBuscar" class="form-control buscar" placeholder="Buscar producto…">
-    <select id="psFiltro" class="form-select" style="width:auto">
-      <option value="todos" selected>Todos</option>
-      <option value="cambia">Solo los que cambian</option>
-      <option value="falta">Les falta costo o margen</option>
-    </select>
     <select id="psRedondeo" class="form-select" style="width:auto" title="Redondeo del precio al cliente">
       {% for r in redondeos %}<option value="{{ r }}" {{ 'selected' if r == 50 }}>{{ 'Sin redondeo' if r == 0 else 'Redondear a ₡' ~ r }}</option>{% endfor %}
     </select>
@@ -93,8 +89,10 @@
       <div class="num">Precio actual</div><div class="num">Sugerido</div><div class="num">Diferencia</div><div></div>
     </div>
   </div>
-  <div id="psVacio" class="text-center text-muted py-4" style="display:none">No hay productos con este filtro.<br>
-    <small>Para que un producto tenga precio sugerido necesita costo (de compras o escrito a mano) y margen.</small></div>
+  <div id="psVacio" class="text-center text-muted py-5" style="display:none">
+    <i class="bi bi-check-circle text-success" style="font-size:2rem"></i><br>
+    <b>Todos los precios están al día.</b><br>
+    <small>Ningún producto con costo y margen tiene un precio sugerido distinto al actual.</small></div>
 </div>
 
 <div class="modal fade" id="hcModal" tabindex="-1" aria-hidden="true">
@@ -201,13 +199,21 @@
     f.classList.toggle("cambia", !!p.cambia);
   }
 
+  // Solo productos con costo y margen cuyo sugerido difiere del precio actual.
+  // Se decide al cargar, al cambiar el redondeo y después de actualizar (no mientras se escribe,
+  // para que la fila no desaparezca en medio de un cambio).
+  function decidirLista() {
+    datos.forEach(p => { p.mostrar = !!p.cambia; });
+    const faltan = datos.filter(p => p.falta).length;
+    $("psFaltan").textContent = faltan
+      ? faltan + " producto" + (faltan === 1 ? "" : "s") + " todavía no tiene" + (faltan === 1 ? "" : "n") +
+        " costo o margen: se configuran en Productos → Editar."
+      : "";
+  }
   function visible(p) {
     const t = $("psBuscar").value.trim().toLowerCase();
     if (t && !p.nombre.toLowerCase().includes(t)) return false;
-    const fil = $("psFiltro").value;
-    if (fil === "cambia") return p.cambia;
-    if (fil === "falta") return p.falta;
-    return true;
+    return p.mostrar;
   }
   function filtrar() {
     let n = 0;
@@ -225,8 +231,7 @@
   }
 
   $("psBuscar").addEventListener("input", filtrar);
-  $("psFiltro").addEventListener("change", filtrar);
-  $("psRedondeo").addEventListener("change", () => { datos.forEach(pintar); filtrar(); });
+  $("psRedondeo").addEventListener("change", () => { datos.forEach(pintar); decidirLista(); filtrar(); });
   $("psTodos").addEventListener("change", function () {
     datos.forEach(p => {
       const c = p.el.querySelector(".js-chk");
@@ -266,6 +271,7 @@
         p.el.querySelector(".js-chk").checked = false;
         pintar(p);
       });
+      decidirLista();
       filtrar();
     }).catch(() => { btn.disabled = false; btn.textContent = "Sí, actualizar"; });
   });
@@ -310,6 +316,7 @@
     }
   });
 
+  decidirLista();
   filtrar();
 })();
 </script>

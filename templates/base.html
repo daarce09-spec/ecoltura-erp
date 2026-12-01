@@ -315,7 +315,8 @@
   <main id="main-content" class="container py-4">
     {# Botón Atrás en todas las pantallas del Admin, menos en Inicio #}
     {% if request.path not in ('/', '/menu', '/login') and not (ES_REPARTO and request.path == '/reparto') %}
-    <a href="#" class="btn-atras" onclick="return ecoAtras()"><i class="bi bi-chevron-left"></i>Atrás</a>
+    <a href="#" class="btn-atras" onclick="return ecoAtras()"
+       style="display:inline-flex;align-items:center;gap:4px;margin:-6px 0 10px;padding:6px 12px 6px 8px;border:1px solid #E2E6DE;border-radius:999px;background:#fff;color:#3E6B22;font-weight:700;font-size:.88rem;text-decoration:none"><i class="bi bi-chevron-left"></i>Atrás</a>
     {% endif %}
     {% block content %}{% endblock %}
   </main>
