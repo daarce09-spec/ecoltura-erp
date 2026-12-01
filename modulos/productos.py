@@ -1,4 +1,5 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
+import psycopg2
 from db.conexion import obtener_conexion
 from modulos.categorias import asegurar_categorias, limpiar_categoria
 
@@ -173,6 +174,58 @@ def editar_producto(id):
 
 
 # =====================================================
+# FOTO DEL PRODUCTO (se sube desde el Admin y se guarda en la base)
+# =====================================================
+FOTO_MAX_BYTES = 3 * 1024 * 1024
+
+
+def _tipo_imagen(datos):
+    if datos[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if datos[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if datos[:4] == b"RIFF" and datos[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+@productos_bp.route("/productos/<int:id>/foto", methods=["POST"])
+def subir_foto_producto(id):
+    archivo = request.files.get("foto")
+    if not archivo:
+        return jsonify(ok=False, error="No llegó ninguna foto."), 400
+    datos = archivo.read(FOTO_MAX_BYTES + 1)
+    if len(datos) > FOTO_MAX_BYTES:
+        return jsonify(ok=False, error="La foto es muy pesada (máximo 3 MB)."), 400
+    mime = _tipo_imagen(datos)
+    if not mime:
+        return jsonify(ok=False, error="Ese archivo no es una foto (JPG, PNG o WEBP)."), 400
+
+    conn = obtener_conexion()
+    cur  = conn.cursor()
+    cur.execute("""CREATE TABLE IF NOT EXISTS producto_fotos (
+                       producto_id INTEGER PRIMARY KEY,
+                       imagen      BYTEA NOT NULL,
+                       mime        TEXT NOT NULL DEFAULT 'image/jpeg',
+                       actualizado TIMESTAMP NOT NULL DEFAULT NOW())""")
+    cur.execute("SELECT 1 FROM productos WHERE id = %s", (id,))
+    if not cur.fetchone():
+        conn.rollback(); cur.close(); conn.close()
+        return jsonify(ok=False, error="El producto no existe."), 404
+    cur.execute("""INSERT INTO producto_fotos (producto_id, imagen, mime, actualizado)
+                   VALUES (%s, %s, %s, clock_timestamp())
+                   ON CONFLICT (producto_id) DO UPDATE
+                   SET imagen = EXCLUDED.imagen, mime = EXCLUDED.mime, actualizado = EXCLUDED.actualizado
+                   RETURNING EXTRACT(EPOCH FROM actualizado)::bigint""",
+                (id, psycopg2.Binary(datos), mime))
+    version = cur.fetchone()[0]
+    conn.commit()
+    cur.close()
+    conn.close()
+    return jsonify(ok=True, v=int(version))
+
+
+# =====================================================
 # ELIMINAR PRODUCTO
 # =====================================================
 @productos_bp.route("/productos/eliminar/<int:id>", methods=["POST"])
@@ -181,6 +234,11 @@ def eliminar_producto(id):
         conn = obtener_conexion()
         cur  = conn.cursor()
         cur.execute("DELETE FROM productos WHERE id=%s", (id,))
+        cur.execute("SAVEPOINT ft")
+        try:
+            cur.execute("DELETE FROM producto_fotos WHERE producto_id=%s", (id,))
+        except Exception:
+            cur.execute("ROLLBACK TO SAVEPOINT ft")   # tabla aún no creada
         conn.commit()
         cur.close()
         conn.close()

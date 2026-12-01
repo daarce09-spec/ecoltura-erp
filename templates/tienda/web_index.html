@@ -1645,6 +1645,7 @@ async function cargarProductos() {
   try {
     const r = await fetch("/api/productos");
     PRODUCTOS = await r.json();
+    registrarFotos(PRODUCTOS);
     indexarProductos(PRODUCTOS);
     inicializarExpress();
     renderChips();
@@ -1764,7 +1765,7 @@ function renderTarjetaGrupo(g) {
 
   return `<div class="prod">
     <div class="prod-img" onclick="tocarFoto('${g.id}')">${g.regenerativo ? TAG_REG : ""}
-      <img src="/static/img/productos/${imgId}.jpg" alt="${g.nombre}"
+      <img src="${urlFoto(imgId)}" alt="${g.nombre}"
            loading="lazy" decoding="async" data-respaldo="${respaldo}"
            onerror="fotoSiguiente(this)">
       <div class="placeholder" style="display:none">${HOJA_SVG}<span>Foto del producto</span></div>
@@ -1834,7 +1835,7 @@ function tarjetaProducto(p) {
 
     return `<div class="prod">
       <div class="prod-img" data-pid="${p.id}" onclick="tocarFoto(${p.id})">${p.regenerativo ? TAG_REG : ""}
-        <img src="/static/img/productos/${p.id}.jpg" alt="${p.nombre}"
+        <img src="${urlFoto(p.id)}" alt="${p.nombre}"
              loading="lazy" decoding="async"
              onerror="this.style.display='none';this.parentNode.querySelector('.placeholder').style.display='flex'">
         <div class="placeholder" style="display:none">${HOJA_SVG}<span>Foto del producto</span></div>
@@ -2064,11 +2065,28 @@ function actualizarBarraMovil() {
 // Hace lo mismo que el "+": los productos simples se agregan (con un "✓ Agregado"
 // sobre la foto para que se note) y los que tienen pesos u opciones abren su ventanita.
 // Si una foto no carga, prueba la siguiente opción del grupo; si no queda ninguna, muestra el dibujo
+// Dirección de la foto: sale de la base (si se subió desde el Admin) o de las fotos de siempre.
+// ?v= cambia cuando se sube una foto nueva, así nadie ve la vieja guardada.
+const FOTO_V = {};
+function registrarFotos(lista) {
+  (lista || []).forEach(e => {
+    if (e.esGrupo) {
+      if (e.foto_id) FOTO_V[e.foto_id] = e.foto_v || 0;
+      (e.variantes || []).forEach(v => { FOTO_V[v.id] = v.foto_v || 0; });
+    } else {
+      FOTO_V[e.id] = e.foto_v || 0;
+    }
+  });
+}
+function urlFoto(id) {
+  return "/foto/producto/" + id + ".jpg?v=" + (FOTO_V[id] || 0);
+}
+
 function fotoSiguiente(img) {
   const resto = (img.dataset.respaldo || "").split(",").filter(Boolean);
   if (resto.length) {
     img.dataset.respaldo = resto.slice(1).join(",");
-    img.src = "/static/img/productos/" + resto[0] + ".jpg";
+    img.src = urlFoto(resto[0]);
     return;
   }
   img.style.display = "none";

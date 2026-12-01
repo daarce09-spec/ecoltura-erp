@@ -8,7 +8,7 @@ import os
 import math
 import time
 import threading
-from flask import Blueprint, render_template, jsonify, request, abort
+from flask import Blueprint, render_template, jsonify, request, abort, make_response, send_from_directory
 from db.conexion import obtener_conexion
 from modulos.push import notificar_admins, vincular_suscripciones_huerfanas
 from modulos.categorias import asegurar_categorias
@@ -36,6 +36,45 @@ def _es_viernes():
 MSJ_VIERNES = "¡Ya estamos preparando tu pedido! 🌱 Para hacerle cambios, escribinos por WhatsApp y con gusto te ayudamos."
 
 web_bp = Blueprint("web_bp", __name__)
+
+
+# ── FOTOS DE PRODUCTO ──────────────────────────────────────────────
+# Las fotos que se suben desde el Admin se guardan en la base (tabla producto_fotos),
+# así no hace falta hacer push para cambiar una foto y entran en el backup diario.
+# Si un producto no tiene foto en la base, se usa la de static/img/productos (la de siempre).
+CARPETA_FOTOS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                             "static", "img", "productos")
+
+
+@web_bp.route("/foto/producto/<int:pid>.jpg")
+def foto_producto(pid):
+    fila = None
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("""SELECT imagen, mime, EXTRACT(EPOCH FROM actualizado)::bigint
+                           FROM producto_fotos WHERE producto_id = %s""", (pid,))
+            fila = cur.fetchone()
+    except Exception:
+        fila = None   # la tabla aún no existe: se usa la foto de siempre
+    pedida = request.args.get("v", "")
+    if fila:
+        version = str(fila[2])
+        if request.if_none_match and version in request.if_none_match:
+            resp = make_response("", 304)
+        else:
+            resp = make_response(bytes(fila[0]))
+            resp.headers["Content-Type"] = fila[1] or "image/jpeg"
+        resp.set_etag(version)
+        # Con ?v= de la versión actual la foto no cambia nunca: Cloudflare y el celular la guardan
+        resp.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if pedida == version
+                                         else "public, max-age=60")
+        return resp
+    if not os.path.isfile(os.path.join(CARPETA_FOTOS, f"{pid}.jpg")):
+        abort(404)
+    resp = send_from_directory(CARPETA_FOTOS, f"{pid}.jpg")
+    resp.headers["Cache-Control"] = "public, max-age=600"
+    return resp
 
 
 # ─────────────────────────────────────────────
@@ -251,6 +290,16 @@ def api_productos():
             print("No se pudo leer la foto de los grupos:", ex)
             cur.execute("ROLLBACK TO SAVEPOINT fg")
 
+        # Versión de la foto subida desde el Admin (cambia cada vez que se sube una nueva)
+        foto_v = {}
+        try:
+            cur.execute("SAVEPOINT fv")
+            cur.execute("SELECT producto_id, EXTRACT(EPOCH FROM actualizado)::bigint FROM producto_fotos")
+            foto_v = {r[0]: int(r[1]) for r in cur.fetchall()}
+            cur.execute("RELEASE SAVEPOINT fv")
+        except Exception:
+            cur.execute("ROLLBACK TO SAVEPOINT fv")   # tabla aún no creada: fotos de siempre
+
         cur.execute("SELECT producto_id, gramos FROM producto_pesos ORDER BY producto_id, gramos")
         pesos_por_producto = {}
         for producto_id, gramos in cur.fetchall():
@@ -271,6 +320,7 @@ def api_productos():
             "destacado": bool(r[9]),
             "regenerativo": bool(r[10]),
             "ventas": ventas_por_producto.get(r[0], 0),
+            "foto_v": foto_v.get(r[0], 0),
         }
         for r in rows
         if float(r[5]) > 0 or r[0] == 118   # solo con stock; Express (118) siempre, aunque su stock llegue a 0
@@ -297,6 +347,7 @@ def api_productos():
                     "regenerativo": False,
                     "ventas": 0,
                     "foto_id": foto_grupo.get(gid),
+                    "foto_v": foto_v.get(foto_grupo.get(gid), 0),
                 }
                 grupos[gid] = entrada
                 resultado.append(entrada)

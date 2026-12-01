@@ -87,7 +87,7 @@ RUTAS_PUBLICAS = (
     "/api/productos", "/api/version", "/api/cliente/", "/api/pedidos", "/api/pedido/", "/pedido/", "/api/visitas/",
     "/api/push/public-key", "/api/push/subscribe",
     "/api/recordatorios/marcar-leido/", "/api/recordatorios/pendiente",
-    "/static/", "/sw.js", "/favicon.ico",
+    "/static/", "/sw.js", "/favicon.ico", "/foto/",
 )
 
 # ── Dominio principal de la tienda ────────────────────────────────
@@ -96,7 +96,7 @@ RUTAS_PUBLICAS = (
 # sin www) se manda a esa. Sin la variable no hace nada, así se activa cuando se quiera.
 # No se redirigen las APIs, los archivos ni el service worker: las apps ya instaladas
 # con la dirección vieja siguen funcionando y recibiendo notificaciones.
-_NO_REDIRIGIR = ("/api/", "/static/", "/sw.js", "/favicon.ico")
+_NO_REDIRIGIR = ("/api/", "/static/", "/sw.js", "/favicon.ico", "/foto/")
 
 @app.before_request
 def ir_al_dominio_principal():
