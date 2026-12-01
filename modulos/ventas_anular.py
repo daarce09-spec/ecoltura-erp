@@ -96,7 +96,7 @@ def anular_confirmar(id):
 
         cur.execute("""
             UPDATE ventas 
-            SET estado = 'Anulado', total = 0, subtotal = 0, descuento = 0
+            SET estado = 'Anulado', total = 0, subtotal = 0, descuento = 0, iva = 0
             WHERE id = %s
         """, (id,))
 

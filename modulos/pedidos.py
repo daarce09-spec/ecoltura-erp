@@ -1147,6 +1147,9 @@ def convertir_en_venta(cur, id, metodo_venta, sinpe_pendiente=False, por_reparto
     """, (cliente_id, fecha_hora, bruto_total, desc_lineas_total + descuento_total, total_total, metodo_venta))
     venta_id = cur.fetchone()[0]
 
+    from modulos.iva import tarifas_iva, iva_incluido
+    tarifas = tarifas_iva(cur, [it[0] for it in items])
+    iva_total = 0.0
     desc_asignado = 0.0
     for i, (producto_id, cantidad, precio, d_tipo, d_valor) in enumerate(items):
         sub_l, desc_prod, neto_l = _neto_linea(cantidad, precio, d_tipo, d_valor)
@@ -1161,13 +1164,16 @@ def convertir_en_venta(cur, id, metodo_venta, sinpe_pendiente=False, por_reparto
         desc_l = desc_prod + desc_gral
         total_l = float(round(sub_l - desc_l))
 
-        # Detalle de venta
+        # Detalle de venta (con el IVA que va incluido en el total de la línea)
+        pct = tarifas.get(producto_id, 13.0)
+        iva_l = iva_incluido(total_l, pct)
+        iva_total += iva_l
         cur.execute("""
             INSERT INTO ventas_detalle
                 (venta_id, producto_id, cantidad, precio_unitario,
-                 subtotal_linea, descuento, total_linea)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-        """, (venta_id, producto_id, cantidad, precio, sub_l, desc_l, total_l))
+                 subtotal_linea, descuento, total_linea, iva_pct, iva_monto)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """, (venta_id, producto_id, cantidad, precio, sub_l, desc_l, total_l, pct, iva_l))
 
         # Movimiento de inventario (salida)
         cur.execute("""
@@ -1186,6 +1192,7 @@ def convertir_en_venta(cur, id, metodo_venta, sinpe_pendiente=False, por_reparto
             )
         """, (cantidad, producto_id, cantidad))
 
+    cur.execute("UPDATE ventas SET iva = %s WHERE id = %s", (round(iva_total, 2), venta_id))
     if sinpe_pendiente:
         cur.execute("UPDATE ventas SET sinpe_pendiente = TRUE WHERE id = %s", (venta_id,))
 

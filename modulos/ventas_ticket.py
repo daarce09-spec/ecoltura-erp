@@ -40,6 +40,9 @@ def construir_texto_ticket(venta, detalles, notas=None):
     if venta["descuento"] and venta["descuento"] > 0:
         lineas.append(f"Subtotal: ₡{venta['subtotal']:,.0f}")
         lineas.append(f"Descuento: -₡{venta['descuento']:,.0f}")
+    if venta.get("iva"):
+        lineas.append(f"Total sin IVA: ₡{venta['total'] - venta['iva']:,.0f}")
+        lineas.append(f"IVA: ₡{venta['iva']:,.0f}")
     lineas += [
         f"*TOTAL: ₡{venta['total']:,.0f}*",
         "",
@@ -58,7 +61,7 @@ def ticket_venta(venta_id):
             SELECT v.id, v.fecha_venta, v.subtotal, v.descuento, v.total,
                    v.metodo_pago, v.estado,
                    COALESCE(c.nombre, 'Cliente general') AS cliente,
-                   c.celular
+                   c.celular, COALESCE(v.iva, 0)
             FROM ventas v
             LEFT JOIN clientes c ON c.id = v.cliente_id
             WHERE v.id = %s
@@ -78,6 +81,7 @@ def ticket_venta(venta_id):
             "estado": row[6],
             "cliente": row[7],
             "celular": row[8],
+            "iva": float(row[9] or 0),
         }
 
         # Detalle de líneas

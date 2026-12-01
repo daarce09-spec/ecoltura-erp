@@ -130,10 +130,33 @@
   {{ utilidad('UTILIDAD NETA', utilidad_neta, 'neta') }}
   {% endif %}
 
-  <div class="text-muted small mt-3">
-    Por cobrar (informativo, todas las ventas pendientes de cobro): <strong>{{ colones(por_cobrar) }}</strong><br>
-    Las ventas se toman por fecha de venta, sin anuladas, e incluyen las que están por cobrar.
+  {% if iva_ventas or iva_compras %}
+  <div class="iva-caja mt-3">
+    <div class="iva-tit">IVA del periodo <span>(no es ganancia: se le debe a Hacienda)</span></div>
+    <div class="iva-fila"><span>IVA cobrado en ventas</span><b>{{ colones(iva_ventas) }}</b></div>
+    <div class="iva-fila"><span>IVA pagado en compras</span><b>−{{ colones(iva_compras) }}</b></div>
+    {% if iva_por_pagar >= 0 %}
+    <div class="iva-fila tot"><span>IVA por pagar</span><b>{{ colones(iva_por_pagar) }}</b></div>
+    {% else %}
+    <div class="iva-fila tot"><span>IVA a favor (crédito)</span><b>{{ colones(-iva_por_pagar) }}</b></div>
+    {% endif %}
+    <div class="iva-nota">Estimado. Confirme con su contador qué IVA de compras se puede rebajar.</div>
   </div>
+  {% endif %}
+
+  <div class="text-muted small mt-3">
+    Por cobrar (informativo, todas las ventas pendientes de cobro, con IVA): <strong>{{ colones(por_cobrar) }}</strong><br>
+    Las ventas se muestran sin IVA, por fecha de venta, sin anuladas, e incluyen las que están por cobrar.
+    Las ventas anteriores al cambio de IVA aparecen completas (sin desglose).
+  </div>
+  <style>
+    .iva-caja { background:#F7FAF4; border:1px solid #D5E3CB; border-radius:12px; padding:12px 14px; max-width:460px; }
+    .iva-tit { font-weight:800; color:#2E5117; margin-bottom:6px; }
+    .iva-tit span { font-weight:500; color:#6E6E69; font-size:.8rem; }
+    .iva-fila { display:flex; justify-content:space-between; padding:3px 0; font-size:.92rem; }
+    .iva-fila.tot { border-top:1px solid #D5E3CB; margin-top:4px; padding-top:6px; font-weight:800; color:#2E5117; }
+    .iva-nota { font-size:.75rem; color:#6E6E69; margin-top:4px; }
+  </style>
 </div>
 
 {% endblock %}

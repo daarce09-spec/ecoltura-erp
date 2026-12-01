@@ -203,8 +203,8 @@ def estado_resultados():
         cur.execute("""
             SELECT EXISTS (SELECT 1 FROM pedidos p WHERE p.venta_id = v.id
                            AND COALESCE(p.entrega, '') <> 'directa') AS es_web,
-                   COALESCE(SUM(v.total), 0),
-                   COALESCE(SUM(v.total) FILTER (WHERE v.metodo_pago = 'Por cobrar'), 0)
+                   COALESCE(SUM(v.total - COALESCE(v.iva, 0)), 0),
+                   COALESCE(SUM(v.total - COALESCE(v.iva, 0)) FILTER (WHERE v.metodo_pago = 'Por cobrar'), 0)
             FROM ventas v
             WHERE v.fecha_venta::date BETWEEN %s AND %s
               AND COALESCE(v.estado, '') NOT ILIKE 'anul%%'
@@ -227,6 +227,21 @@ def estado_resultados():
         except Exception as ex:
             print("No se pudieron leer las compras:", ex)
             cur.execute("ROLLBACK TO SAVEPOINT cp")
+
+        # IVA del periodo: lo cobrado en ventas, lo pagado en compras y la diferencia (por pagar)
+        cur.execute("""SELECT COALESCE(SUM(iva), 0) FROM ventas
+                       WHERE fecha_venta::date BETWEEN %s AND %s
+                         AND COALESCE(estado, '') NOT ILIKE 'anul%%'""", (desde, hasta))
+        iva_ventas = float(cur.fetchone()[0])
+        iva_compras = 0.0
+        try:
+            cur.execute("SAVEPOINT ivc")
+            cur.execute("""SELECT COALESCE(SUM(iva), 0) FROM compras
+                           WHERE estado <> 'Anulada' AND fecha::date BETWEEN %s AND %s""", (desde, hasta))
+            iva_compras = float(cur.fetchone()[0])
+            cur.execute("RELEASE SAVEPOINT ivc")
+        except Exception:
+            cur.execute("ROLLBACK TO SAVEPOINT ivc")
 
         # Informativo: todo lo que está por cobrar (sin importar el periodo)
         cur.execute("""SELECT COALESCE(SUM(total), 0) FROM ventas
@@ -268,6 +283,7 @@ def estado_resultados():
         secciones=SECCIONES, por_seccion=por_seccion, totales=totales,
         ventas=ventas, utilidad_bruta=utilidad_bruta, utilidad_operacion=utilidad_operacion,
         otros_neto=otros_neto, utilidad_neta=utilidad_neta, por_cobrar=por_cobrar, pct=pct,
+        iva_ventas=iva_ventas, iva_compras=iva_compras, iva_por_pagar=iva_ventas - iva_compras,
     )
 
 

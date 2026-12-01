@@ -95,6 +95,10 @@
     <div class="fila"><span>Subtotal</span><span>₡{{ "{:,.0f}".format(venta.subtotal) }}</span></div>
     <div class="fila"><span>Descuento</span><span>-₡{{ "{:,.0f}".format(venta.descuento) }}</span></div>
     {% endif %}
+    {% if venta.iva > 0 %}
+    <div class="fila"><span>Total sin IVA</span><span>₡{{ "{:,.0f}".format(venta.total - venta.iva) }}</span></div>
+    <div class="fila"><span>IVA</span><span>₡{{ "{:,.0f}".format(venta.iva) }}</span></div>
+    {% endif %}
     <div class="total">
       <span>TOTAL</span>
       <span>₡{{ "{:,.0f}".format(venta.total) }}</span>

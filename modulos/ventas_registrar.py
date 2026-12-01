@@ -4,6 +4,7 @@ from flask import render_template, request, jsonify
 from db.conexion import obtener_conexion
 from datetime import datetime, timedelta     # ← aquí se importa correctamente
 from modulos.ventas_menu import ventas_bp
+from modulos.iva import tarifas_iva, iva_incluido
 
 # ============================================================
 # FORMULARIO PRINCIPAL
@@ -152,6 +153,8 @@ def guardar_venta():
         subtotal_total = 0
         descuento_total = 0
         total_total = 0
+        iva_total = 0
+        tarifas = tarifas_iva(cur, [l[0] for l in lineas_procesadas])
 
         # Procesar cada producto
         for partes in lineas_procesadas:
@@ -166,11 +169,15 @@ def guardar_venta():
             descuento_total += desc_col
             total_total += tot_l
 
-            # A. Detalle
+            # A. Detalle (con el IVA que va incluido en el total de la línea)
+            pct = tarifas.get(p_id, 13.0)
+            iva_l = iva_incluido(tot_l, pct)
+            iva_total += iva_l
             cur.execute("""
-                INSERT INTO ventas_detalle (venta_id, producto_id, cantidad, precio_unitario, subtotal_linea, descuento, total_linea)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
-            """, (venta_id, p_id, cant, precio, sub_l, desc_col, tot_l))
+                INSERT INTO ventas_detalle (venta_id, producto_id, cantidad, precio_unitario, subtotal_linea, descuento, total_linea,
+                                            iva_pct, iva_monto)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """, (venta_id, p_id, cant, precio, sub_l, desc_col, tot_l, pct, iva_l))
 
             # B. Movimiento F
             cur.execute("""
@@ -191,8 +198,8 @@ def guardar_venta():
 
         # Actualizar totales
         cur.execute("""
-            UPDATE ventas SET subtotal=%s, descuento=%s, total=%s WHERE id=%s
-        """, (subtotal_total, descuento_total, total_total, venta_id))
+            UPDATE ventas SET subtotal=%s, descuento=%s, total=%s, iva=%s WHERE id=%s
+        """, (subtotal_total, descuento_total, total_total, round(iva_total, 2), venta_id))
 
         # Tarjeta en el kanban de Pedidos (columna Entregados, con Cobrado / Por cobrar).
         # entrega = 'directa' la distingue de los pedidos web: no cuenta como pedido ni como venta web.
