@@ -2421,7 +2421,28 @@ function volverAGuardada() {
 // el mapa si la persona ya lo empezó a mover mientras se buscaba la ubicación)
 function usarGPS(silencioso) {
   if (!navigator.geolocation) { if (!silencioso) alert("Este aparato no permite usar la ubicación. Mové el mapa a mano."); return; }
+  // La ubicación se pide UNA sola vez por visita. Antes se pedía cada vez que se abría
+  // el mapa y, si el celular bloqueaba el aviso (burbujas de Messenger, grabación de
+  // pantalla), el cliente quedaba en un ciclo de avisos. Si ya se obtuvo, se reutiliza.
+  if (silencioso) {
+    var previa = null;
+    try { previa = JSON.parse(sessionStorage.getItem("ecoltura_gps") || "null"); } catch (e) {}
+    if (previa) {
+      if (previa.lat && mapa && !mapaMovidoAMano && !ubicacion) {
+        mapaPorGPS = true; mapa.setView([previa.lat, previa.lng], 18);
+        document.getElementById("mapaAyuda").textContent =
+          "Te ubicamos donde estás ahora. Si no es tu casa, buscá el lugar o mové el mapa hasta que el pin quede sobre tu casa.";
+      } else if (!previa.lat && !ubicacion && !mapaMovidoAMano) {
+        document.getElementById("mapaAyuda").textContent =
+          "Buscá tu barrio o un lugar cercano, o mové el mapa hasta que el pin quede sobre tu casa.";
+      }
+      return;
+    }
+    try { sessionStorage.setItem("ecoltura_gps", JSON.stringify({ pedido: 1 })); } catch (e) {}
+  }
   navigator.geolocation.getCurrentPosition(function (pos) {
+    try { if (pos.coords.accuracy <= 300) sessionStorage.setItem("ecoltura_gps",
+            JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude })); } catch (e) {}
     if (!mapa || (silencioso && mapaMovidoAMano)) return;
     // Sin GPS (computadoras, redes de empresa o VPN) el navegador adivina por la red y
     // puede fallar por kilómetros: si el margen de error pasa de 300 m no se usa.
@@ -2497,6 +2518,8 @@ function buscarLugar(ev) {
         caja.innerHTML = "";
         document.getElementById("mapaBuscar").blur();
         if (mapa) { mapaMovidoAMano = true; mapa.setView([+l.lat, +l.lon], 17); }
+        document.getElementById("mapaAyuda").textContent =
+          "Listo, ya estás en " + (l.name || partes[0]) + ". Mové el mapa hasta que el pin quede sobre tu casa y tocá Confirmar ubicación.";
       };
       caja.appendChild(b);
     });
