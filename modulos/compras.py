@@ -190,6 +190,36 @@ def api_productos():
                      "ultimo_costo": ultimo[r[0]][0] if r[0] in ultimo else None} for r in filas])
 
 
+@compras_bp.route("/inventario/compras/api/producto/<int:pid>/historial")
+def api_historial_producto(pid):
+    """Las compras que se usan para el costo promedio (las últimas 10, sin anuladas)."""
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT nombre, COALESCE(unidad, '') FROM productos WHERE id = %s", (pid,))
+        prod = cur.fetchone()
+        if not prod:
+            return jsonify(ok=False), 404
+        cur.execute(f"""
+            SELECT c.id, c.fecha, c.proveedor_nombre, c.con_factura, COALESCE(c.factura, ''),
+                   d.cantidad, d.costo_unitario, d.descuento, d.subtotal
+            FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+            WHERE d.producto_id = %s AND c.estado <> 'Anulada' AND d.cantidad > 0
+            ORDER BY c.fecha DESC, d.id DESC
+            LIMIT {ULTIMAS_COMPRAS}
+        """, (pid,))
+        lineas = [{
+            "compra": r[0], "fecha": r[1].strftime("%d/%m/%Y"), "proveedor": r[2],
+            "comprobante": ("Factura " + r[4]) if r[3] else "Sin factura",
+            "cantidad": float(r[5]), "costo": float(r[6]), "descuento": float(r[7]),
+            "subtotal": float(r[8]), "neto": float(r[8]) / float(r[5]) if float(r[5]) else 0.0,
+        } for r in cur.fetchall()]
+    total_cant = sum(l["cantidad"] for l in lineas)
+    total_sub = sum(l["subtotal"] for l in lineas)
+    return jsonify(ok=True, producto=prod[0], unidad=prod[1], lineas=lineas, maximo=ULTIMAS_COMPRAS,
+                   total_cantidad=total_cant, total_subtotal=total_sub,
+                   promedio=(total_sub / total_cant) if total_cant else None)
+
+
 # ─────────────────────────────────────────────
 #  Guardar
 # ─────────────────────────────────────────────

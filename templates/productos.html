@@ -25,6 +25,22 @@
   .foto-vacia i { font-size:1.6rem; }
   .foto-cargando { background:rgba(255,255,255,.85); color:#3E6B22; }
   .foto-cargando.d-none { display:none !important; }
+  /* Historial de compras que respalda el costo promedio */
+  .hc-caja { background:#fff; border-radius:16px; width:100%; max-width:460px; max-height:88%; display:flex; flex-direction:column;
+             box-shadow:0 12px 32px rgba(0,0,0,.25); overflow:hidden; text-align:left; }
+  .hc-cab { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:14px 16px 10px; border-bottom:1px solid #EEF0EB; }
+  .hc-cab h6 { font-weight:800; margin:0; }
+  .hc-cab small { color:#6E6E69; }
+  .hc-cuerpo { overflow-y:auto; padding:4px 16px; }
+  .hc-lin { padding:9px 0; border-bottom:1px solid #F2F4EF; font-size:.86rem; }
+  .hc-lin:last-child { border-bottom:0; }
+  .hc-lin .r1 { display:flex; justify-content:space-between; gap:8px; font-weight:700; }
+  .hc-lin .r2 { color:#6E6E69; font-size:.78rem; }
+  .hc-lin a { color:#3E6B22; text-decoration:none; font-weight:600; }
+  .hc-pie { background:#F7FAF4; border-top:1px solid #D5E3CB; padding:10px 16px; font-size:.86rem; }
+  .hc-pie b { color:#2E5117; }
+  .hc-pie small { display:block; color:#6E6E69; margin-top:2px; }
+  .btn-hist { border:0; background:none; padding:0; color:#3E6B22; font-size:.78rem; font-weight:700; text-decoration:underline; }
   /* Confirmación para quitar la foto: ventanita encima del modal Editar */
   .foto-confirmar { position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center;
                     padding:20px; background:rgba(30,40,25,.45); border-radius:inherit; }
@@ -281,6 +297,7 @@
         <h5 class="modal-title fw-bold">Editar producto</h5>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
+      <div class="foto-confirmar d-none" id="histCompras"><div class="hc-caja" id="histContenido"></div></div>
       <div class="foto-confirmar d-none" id="fotoConfirmar">
         <div class="fc-caja">
           <div class="fc-icono"><i class="bi bi-trash"></i></div>
@@ -764,7 +781,8 @@
     var auto = caja.querySelector('.js-costo-auto'), inp = caja.querySelector('.js-costo');
     if (d.origen === 'compras') {
       caja.dataset.costoAuto = d.costo;
-      auto.innerHTML = colonesP(numP(d.costo)) + '<small>Promedio de las últimas compras</small>';
+      auto.innerHTML = colonesP(numP(d.costo)) + '<small>Promedio de las últimas compras · ' +
+        '<button type="button" class="btn-hist js-ver-hist" data-pid="' + d.id + '">Ver compras</button></small>';
       auto.classList.remove('d-none'); inp.classList.add('d-none'); inp.value = '';
     } else {
       delete caja.dataset.costoAuto;
@@ -786,6 +804,46 @@
     pintarPrecio(caja);
   });
 
+
+  // ── Últimas compras de un producto (respaldo del costo promedio) ──
+  function colH(n) { return '₡' + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  function cantH(n) { return (Math.round(n * 1000) / 1000).toString().replace('.', ','); }
+  function escH(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function cargarHistorial(pid, cont) {
+    cont.innerHTML = '<div class="p-4 text-center text-muted"><span class="spinner-border spinner-border-sm"></span> Cargando…</div>';
+    fetch('/inventario/compras/api/producto/' + pid + '/historial').then(function (r) { return r.json(); }).then(function (d) {
+      var u = d.unidad ? ' ' + escH(d.unidad) : '';
+      var html = '<div class="hc-cab"><div><h6>Últimas compras</h6><small>' + escH(d.producto) + '</small></div>' +
+                 '<button type="button" class="btn-close js-hc-cerrar"></button></div><div class="hc-cuerpo">';
+      if (!d.lineas || !d.lineas.length) {
+        html += '<div class="py-4 text-center text-muted">Este producto no tiene compras registradas.</div></div>';
+      } else {
+        d.lineas.forEach(function (l) {
+          html += '<div class="hc-lin"><div class="r1"><span>' + l.fecha + ' · ' + escH(l.proveedor) + '</span><span>' + colH(l.subtotal) + '</span></div>' +
+                  '<div class="r2">' + cantH(l.cantidad) + u + ' × ' + colH(l.costo) +
+                  (l.descuento ? ' − desc. ' + colH(l.descuento) : '') +
+                  ' · <b>' + colH(l.neto) + '/' + (d.unidad || 'unidad') + '</b> · ' + escH(l.comprobante) +
+                  ' · <a href="/inventario/compras/' + l.compra + '">#' + l.compra + '</a></div></div>';
+        });
+        html += '</div><div class="hc-pie">Costo promedio: ' + colH(d.total_subtotal) + ' ÷ ' + cantH(d.total_cantidad) + u +
+                ' = <b>' + colH(d.promedio) + '</b>' +
+                '<small>Se usan las últimas ' + d.maximo + ' compras, sin IVA y con el descuento ya rebajado.</small></div>';
+      }
+      cont.innerHTML = html;
+    }).catch(function () {
+      cont.innerHTML = '<div class="p-4 text-center text-danger">No se pudo cargar. <button type="button" class="btn btn-link js-hc-cerrar">Cerrar</button></div>';
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var ver = e.target.closest('.js-ver-hist');
+    if (ver) {
+      $('histCompras').classList.remove('d-none');
+      cargarHistorial(ver.getAttribute('data-pid'), $('histContenido'));
+      return;
+    }
+    if (e.target.closest('.js-hc-cerrar') || e.target.id === 'histCompras') $('histCompras').classList.add('d-none');
+  });
+
   // ===== Editar: llenar el modal único al hacer clic =====
   // Bootstrap abre el modal solo (data-bs-toggle). Aquí solo llenamos los datos.
   document.querySelectorAll('.btn-editar').forEach(function(btn) {
@@ -796,8 +854,9 @@
       ponerCosteo($('formEditar'), {
         precio: this.getAttribute('data-precio'), iva: this.getAttribute('data-iva'),
         margen: this.getAttribute('data-margen'), costo: this.getAttribute('data-costo'),
-        origen: this.getAttribute('data-costo-origen')
+        origen: this.getAttribute('data-costo-origen'), id: this.getAttribute('data-id')
       });
+      $('histCompras').classList.add('d-none');
       $('formEditar').action    = this.getAttribute('data-action');
       fotoProdId = this.getAttribute('data-id');
       $('fotoMsj').className = 'small text-muted';
