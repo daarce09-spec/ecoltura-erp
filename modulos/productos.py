@@ -16,6 +16,9 @@ def _asegurar_destacado():
         cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS destacado BOOLEAN DEFAULT FALSE")
         # Producto de agricultura regenerativa: lleva el sello en la foto de la tienda
         cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS regenerativo BOOLEAN DEFAULT FALSE")
+        # % de IVA de cada producto. El precio guardado YA incluye el IVA (subtotal = precio / (1 + iva/100)).
+        # Al crear la columna, todos los productos quedan en 13 %.
+        cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS iva_pct NUMERIC(5,2) NOT NULL DEFAULT 13")
         conn.commit()
         cur.close()
         conn.close()
@@ -23,6 +26,20 @@ def _asegurar_destacado():
         print("No se pudo asegurar la columna destacado:", ex)
 
 _asegurar_destacado()
+
+IVA_DEFECTO = 13.0
+
+
+def _leer_iva(form, sufijo=""):
+    """% de IVA del formulario: una de las tarifas de la lista, u "otro" con el número escrito."""
+    sel = (form.get("iva_sel" + sufijo) or "").strip()
+    valor = form.get("iva_otro" + sufijo) if sel == "otro" else sel
+    try:
+        iva = float(str(valor).replace(",", "."))
+    except (TypeError, ValueError):
+        return IVA_DEFECTO
+    return iva if 0 <= iva <= 100 else IVA_DEFECTO
+
 
 # Misma limpieza de categoría del lado de la base: sin espacios de más y sin distinguir mayúsculas
 SQL_CAT = "LOWER(REGEXP_REPLACE(TRIM(COALESCE(categoria, '')), '\\s+', ' ', 'g'))"
@@ -50,13 +67,14 @@ def productos():
         categoria = limpiar_categoria(request.form.get("categoria"))
         unidad    = request.form["unidad"]
         precio    = request.form["precio"]
+        iva       = _leer_iva(request.form)
 
         conn = obtener_conexion()
         cur  = conn.cursor()
         _asegurar_categoria(cur, categoria)
         cur.execute(
-            "INSERT INTO productos (nombre, categoria, unidad, precio) VALUES (%s, %s, %s, %s)",
-            (nombre, categoria, unidad, precio)
+            "INSERT INTO productos (nombre, categoria, unidad, precio, iva_pct) VALUES (%s, %s, %s, %s, %s)",
+            (nombre, categoria, unidad, precio, iva)
         )
         conn.commit()
         cur.close()
@@ -70,7 +88,7 @@ def productos():
     cur.execute(
         """SELECT id, nombre, categoria, unidad, precio, visible_web,
                   grupo_id, grupo_nombre, nombre_variante, COALESCE(destacado, FALSE),
-                  COALESCE(regenerativo, FALSE)
+                  COALESCE(regenerativo, FALSE), COALESCE(iva_pct, 13)
            FROM productos ORDER BY nombre ASC"""
     )
     lista = cur.fetchall()
@@ -152,13 +170,14 @@ def editar_producto(id):
     categoria = limpiar_categoria(request.form.get("categoria_edit"))
     unidad    = request.form["unidad_edit"]
     precio    = request.form["precio_edit"]
+    iva       = _leer_iva(request.form, "_edit")
 
     conn = obtener_conexion()
     cur  = conn.cursor()
     _asegurar_categoria(cur, categoria)
     cur.execute(
-        "UPDATE productos SET nombre=%s, categoria=%s, unidad=%s, precio=%s WHERE id=%s",
-        (nombre, categoria, unidad, precio, id)
+        "UPDATE productos SET nombre=%s, categoria=%s, unidad=%s, precio=%s, iva_pct=%s WHERE id=%s",
+        (nombre, categoria, unidad, precio, iva, id)
     )
     # Si el producto está en un grupo, el grupo completo queda en la misma categoría
     cur.execute("SELECT grupo_id FROM productos WHERE id = %s", (id,))

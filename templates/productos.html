@@ -4,6 +4,12 @@
 
 <style>
   .fila-grupo-badge { font-size:.72rem; }
+  .iva-desglose { background:#F7FAF4; border:1px solid #D5E3CB; border-radius:10px; padding:8px 12px; font-size:.88rem; }
+  .iva-desglose > div { display:flex; justify-content:space-between; padding:2px 0; color:#55574F; }
+  .iva-desglose > div b { color:#1A1C18; font-weight:600; }
+  .iva-desglose .tot { border-top:1px solid #D5E3CB; margin-top:3px; padding-top:5px; }
+  .iva-desglose .tot b, .iva-desglose .tot span { color:#2E5117; font-weight:800; }
+  .iva-pill { display:block; font-size:.68rem; font-weight:600; color:#8A8C84; }
   .foto-edit { display:flex; gap:14px; align-items:center; }
   .foto-marco { position:relative; width:96px; height:96px; flex-shrink:0; border-radius:12px; overflow:hidden;
                 background:#f1f4ee; border:1px solid #dfe6d8; }
@@ -158,7 +164,7 @@
             <td class="td-meta-movil d-none" style="grid-area:meta">
               <span class="badge bg-light text-dark border">{{ (p[2] or '—')|trim }}</span> · {{ p[3] }}
             </td>
-            <td class="text-end td-pre">₡{{ "{:,.0f}".format(p[4]) }}</td>
+            <td class="text-end td-pre">₡{{ "{:,.0f}".format(p[4]) }}<span class="iva-pill">IVA {{ "{:g}".format(p[11]|float) }} %</span></td>
 
             <!-- Toggle visible_web -->
             <td class="text-center td-web">
@@ -222,6 +228,7 @@
                       data-categoria="{{ (p[2] or '')|trim }}"
                       data-unidad="{{ p[3] }}"
                       data-precio="{{ p[4] }}"
+                      data-iva="{{ "{:g}".format(p[11]|float) }}"
                       data-action="{{ url_for('productos_bp.editar_producto', id=p[0]) }}">
                 <i class="bi bi-pencil"></i><span class="lbl-movil">Editar</span>
               </button>
@@ -304,10 +311,28 @@
             <label class="form-label fw-bold">Unidad</label>
             <input type="text" name="unidad_edit" id="edit_unidad" class="form-control" required>
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-bold">Precio (₡)</label>
-            <input type="number" name="precio_edit" id="edit_precio" class="form-control"
-                   step="any" min="0" required>
+          <div class="mb-2">
+            <label class="form-label fw-bold">Precio total (₡) <span class="fw-normal text-muted small">· IVA incluido</span></label>
+            <input type="number" name="precio_edit" id="edit_precio" class="form-control js-iva-precio" step="any" min="0" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label fw-bold">IVA</label>
+            <div class="d-flex gap-2">
+              <select name="iva_sel_edit" class="form-select js-iva-sel">
+                <option value="13" selected>13 %</option>
+                <option value="4">4 %</option>
+                <option value="2">2 %</option>
+                <option value="1">1 %</option>
+                <option value="0">Exento (0 %)</option>
+                <option value="otro">Otro…</option>
+              </select>
+              <input type="number" name="iva_otro_edit" class="form-control js-iva-otro d-none" step="0.01" min="0" max="100" placeholder="%" style="max-width:110px">
+            </div>
+          </div>
+          <div class="iva-desglose mb-3">
+            <div><span>Subtotal</span><b class="js-iva-sub">₡0</b></div>
+            <div><span class="js-iva-lbl">IVA (13 %)</span><b class="js-iva-monto">₡0</b></div>
+            <div class="tot"><span>Total</span><b class="js-iva-tot">₡0</b></div>
           </div>
         </div>
         <div class="modal-footer">
@@ -342,9 +367,28 @@
             <label class="form-label fw-bold">Unidad</label>
             <input type="text" name="unidad" class="form-control" placeholder="500 g, rollo, unidad..." required>
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-bold">Precio (₡)</label>
-            <input type="number" name="precio" class="form-control" step="any" min="0" required>
+          <div class="mb-2">
+            <label class="form-label fw-bold">Precio total (₡) <span class="fw-normal text-muted small">· IVA incluido</span></label>
+            <input type="number" name="precio" class="form-control js-iva-precio" step="any" min="0" required>
+          </div>
+          <div class="mb-2">
+            <label class="form-label fw-bold">IVA</label>
+            <div class="d-flex gap-2">
+              <select name="iva_sel" class="form-select js-iva-sel">
+                <option value="13" selected>13 %</option>
+                <option value="4">4 %</option>
+                <option value="2">2 %</option>
+                <option value="1">1 %</option>
+                <option value="0">Exento (0 %)</option>
+                <option value="otro">Otro…</option>
+              </select>
+              <input type="number" name="iva_otro" class="form-control js-iva-otro d-none" step="0.01" min="0" max="100" placeholder="%" style="max-width:110px">
+            </div>
+          </div>
+          <div class="iva-desglose mb-3">
+            <div><span>Subtotal</span><b class="js-iva-sub">₡0</b></div>
+            <div><span class="js-iva-lbl">IVA (13 %)</span><b class="js-iva-monto">₡0</b></div>
+            <div class="tot"><span>Total</span><b class="js-iva-tot">₡0</b></div>
           </div>
         </div>
         <div class="modal-footer">
@@ -620,6 +664,41 @@
     });
   });
 
+  // ===== IVA: el precio ya incluye el IVA; se muestra Subtotal + IVA = Total =====
+  function colonesIva(n) { return '₡' + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+  function pctIva(caja) {
+    var sel = caja.querySelector('.js-iva-sel');
+    var v = sel.value === 'otro' ? caja.querySelector('.js-iva-otro').value : sel.value;
+    v = parseFloat(String(v).replace(',', '.'));
+    return isFinite(v) && v >= 0 && v <= 100 ? v : 13;
+  }
+  function pintarIva(caja) {
+    var total = parseFloat(caja.querySelector('.js-iva-precio').value) || 0;
+    var pct = pctIva(caja);
+    var sub = total / (1 + pct / 100);
+    caja.querySelector('.js-iva-otro').classList.toggle('d-none', caja.querySelector('.js-iva-sel').value !== 'otro');
+    caja.querySelector('.js-iva-sub').textContent = colonesIva(sub);
+    caja.querySelector('.js-iva-monto').textContent = colonesIva(total - sub);
+    caja.querySelector('.js-iva-tot').textContent = colonesIva(total);
+    caja.querySelector('.js-iva-lbl').textContent = 'IVA (' + pct + ' %)';
+  }
+  function ponerIva(caja, pct) {
+    var sel = caja.querySelector('.js-iva-sel'), otro = caja.querySelector('.js-iva-otro');
+    var opcion = Array.prototype.some.call(sel.options, function (o) { return o.value === String(pct); });
+    sel.value = opcion ? String(pct) : 'otro';
+    otro.value = opcion ? '' : pct;
+    pintarIva(caja);
+  }
+  ['formEditar', 'modalNuevo'].forEach(function (id) {
+    var caja = document.getElementById(id);
+    if (!caja) return;
+    caja.querySelectorAll('.js-iva-precio, .js-iva-sel, .js-iva-otro').forEach(function (el) {
+      el.addEventListener('input', function () { pintarIva(caja); });
+      el.addEventListener('change', function () { pintarIva(caja); });
+    });
+    pintarIva(caja);
+  });
+
   // ===== Editar: llenar el modal único al hacer clic =====
   // Bootstrap abre el modal solo (data-bs-toggle). Aquí solo llenamos los datos.
   document.querySelectorAll('.btn-editar').forEach(function(btn) {
@@ -628,6 +707,7 @@
       llenarSelectCategoria($('edit_categoria'), this.getAttribute('data-categoria'));
       $('edit_unidad').value    = this.getAttribute('data-unidad');
       $('edit_precio').value    = this.getAttribute('data-precio');
+      ponerIva($('formEditar'), this.getAttribute('data-iva') || '13');
       $('formEditar').action    = this.getAttribute('data-action');
       fotoProdId = this.getAttribute('data-id');
       $('fotoMsj').className = 'small text-muted';
