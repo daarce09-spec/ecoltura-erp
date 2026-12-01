@@ -65,13 +65,12 @@
 
   <!-- Barra fija con totales -->
   <div class="cp-barra">
-    <div class="cp-totales">
-      <div><span>Subtotal</span><b id="tSub">₡0</b></div>
-      <div><span>Descuento</span><b id="tDesc">₡0</b></div>
-      <div><span>IVA</span><b id="tIva">₡0</b></div>
-      <div class="tot"><span>Total</span><b id="tTot">₡0</b></div>
+    <div class="cp-tot-izq">
+      <div class="cp-tot-lbl">Total</div>
+      <div class="cp-tot-val" id="tTot">₡0</div>
+      <div class="cp-tot-det">Subtotal <b id="tSub">₡0</b> · Desc. <b id="tDesc">₡0</b> · IVA <b id="tIva">₡0</b></div>
     </div>
-    <button type="button" id="btnGuardar" class="btn btn-success btn-lg fw-bold w-100 mt-2">Guardar compra</button>
+    <button type="button" id="btnGuardar" class="btn btn-success btn-lg fw-bold">Guardar compra</button>
   </div>
 </form>
 
@@ -116,13 +115,15 @@
   .cp-linea-tot { display:flex; justify-content:flex-end; gap:14px; font-size:.8rem; color:#6E6E69; margin-top:8px; flex-wrap:wrap; }
   .cp-linea-tot b { color:#3E6B22; font-size:.95rem; }
   @media (max-width: 520px) { .cp-campos { grid-template-columns:1fr 1fr; } }
-  .cp-form.buscando .cp-barra { display:none; }
+  .cp-form.escribiendo .cp-barra { display:none; }
   .cp-barra { position:sticky; bottom:0; z-index:20; background:#fff; border:1px solid #E6EAE2; border-radius:16px 16px 0 0;
-              box-shadow:0 -6px 18px rgba(0,0,0,.08); padding:10px 12px 12px; margin:0 -4px; }
-  .cp-totales { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; text-align:center; }
-  .cp-totales span { display:block; font-size:.7rem; color:#6E6E69; font-weight:600; text-transform:uppercase; letter-spacing:.4px; }
-  .cp-totales b { font-size:.98rem; }
-  .cp-totales .tot b { color:#3E6B22; font-size:1.15rem; font-weight:800; }
+              box-shadow:0 -6px 18px rgba(0,0,0,.08); padding:10px 12px; margin:0 -4px;
+              display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .cp-tot-lbl { font-size:.7rem; color:#6E6E69; font-weight:700; text-transform:uppercase; letter-spacing:.4px; }
+  .cp-tot-val { font-size:1.5rem; font-weight:800; color:#3E6B22; line-height:1.1; }
+  .cp-tot-det { font-size:.72rem; color:#6E6E69; }
+  .cp-tot-det b { color:#1A1C18; font-weight:600; }
+  .cp-barra .btn { flex-shrink:0; }
   .aviso-caja { border:none; border-radius:18px; padding:24px 22px 20px; text-align:center; }
   .aviso-icono { width:56px; height:56px; border-radius:50%; background:#FFF1C9; color:#7A5300; display:flex; align-items:center; justify-content:center; font-size:1.8rem; margin:0 auto 12px; }
   .aviso-icono.ok { background:#EFF5EA; color:#3E6B22; }
@@ -148,13 +149,14 @@
 
   fetch("{{ url_for('compras_bp.api_productos') }}").then(r => r.json()).then(d => { productos = d; });
 
-  // Mientras se busca, la barra de abajo se esconde para no tapar la lista
-  ["provBuscar", "prodBuscar"].forEach(id => {
-    $(id).addEventListener("focus", () => form.classList.add("buscando"));
-    $(id).addEventListener("blur", () => setTimeout(() => {
-      if (!["provBuscar", "prodBuscar"].includes(document.activeElement.id)) form.classList.remove("buscando");
-    }, 150));
-  });
+
+  // Con el teclado abierto (cualquier campo de texto) la barra de abajo se esconde:
+  // en el celular quedaba flotando encima de los campos que se están llenando.
+  const esCampo = el => el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !["radio", "checkbox", "date"].includes(el.type);
+  form.addEventListener("focusin", e => { if (esCampo(e.target)) form.classList.add("escribiendo"); });
+  form.addEventListener("focusout", () => setTimeout(() => {
+    if (!esCampo(document.activeElement) || !form.contains(document.activeElement)) form.classList.remove("escribiendo");
+  }, 150));
 
   // ── Proveedor ──
   let tProv;

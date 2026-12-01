@@ -154,7 +154,7 @@
     .vr-barra { position:sticky; bottom:0; z-index:20; background:#fff; border:1px solid #E6EAE2; border-radius:16px 16px 0 0;
                 box-shadow:0 -6px 18px rgba(0,0,0,.08); padding:10px 12px 12px; margin:0 -4px; }
     /* Mientras se busca (teclado abierto) la barra se esconde para no tapar la lista */
-    .vr-form.buscando .vr-barra { display:none; }
+    .vr-form.escribiendo .vr-barra { display:none; }
     .pago-caja { border:1px solid transparent; border-radius:12px; padding:4px; }
     .pago-caja.falta { border-color:#dc3545; box-shadow:0 0 0 3px rgba(220,53,69,.15); animation:sacudir .35s; }
     @keyframes sacudir { 25% { transform:translateX(-5px); } 75% { transform:translateX(5px); } }
@@ -201,12 +201,15 @@
 
     fetch("/productos/listar").then(r => r.json()).then(data => { todosLosProductos = data; });
 
-    [inputCliente, buscar].forEach(inp => {
-        inp.addEventListener("focus", () => form.classList.add("buscando"));
-        inp.addEventListener("blur", () => setTimeout(() => {
-            if (document.activeElement !== inputCliente && document.activeElement !== buscar) form.classList.remove("buscando");
-        }, 150));
-    });
+
+  // Con el teclado abierto (cualquier campo de texto) la barra de abajo se esconde:
+  // en el celular quedaba flotando encima de los campos que se están llenando.
+  const esCampo = el => el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !["radio", "checkbox", "date"].includes(el.type);
+  form.addEventListener("focusin", e => { if (esCampo(e.target)) form.classList.add("escribiendo"); });
+  form.addEventListener("focusout", () => setTimeout(() => {
+    if (!esCampo(document.activeElement) || !form.contains(document.activeElement)) form.classList.remove("escribiendo");
+  }, 150));
+
 
     // ── CLIENTE ──
     inputCliente.addEventListener("input", function () {
