@@ -252,6 +252,14 @@
         const inputProducto = fila.querySelector(".producto-input");
         const hiddenProductoId = fila.querySelector(".producto-id");
         const sugerencias = fila.querySelector(".producto-sugerencias");
+        // Se saca de la tabla (que tiene scroll horizontal y la recortaría) y se pone en el body
+        document.body.appendChild(sugerencias);
+        function ubicarSugerencias() {
+            const rect = inputProducto.getBoundingClientRect();
+            sugerencias.style.top = (rect.bottom + 2) + "px";
+            sugerencias.style.left = rect.left + "px";
+            sugerencias.style.width = rect.width + "px";
+        }
 
         inputProducto.addEventListener("input", function() {
             const texto = this.value.trim().toLowerCase();
@@ -265,12 +273,8 @@
             sugerencias.innerHTML = "";
             if (filtrados.length === 0) { sugerencias.style.display = "none"; return; }
 
-            // Posicionar el desplegable justo bajo el input (posición fija,
-            // para que el scroll horizontal de la tabla no lo recorte)
-            const rect = inputProducto.getBoundingClientRect();
-            sugerencias.style.top = (rect.bottom + 2) + "px";
-            sugerencias.style.left = rect.left + "px";
-            sugerencias.style.width = rect.width + "px";
+            // Posicionar el desplegable justo bajo el buscador
+            ubicarSugerencias();
 
             filtrados.forEach(p => {
                 const item = document.createElement("button");
@@ -294,6 +298,8 @@
                 sugerencias.appendChild(item);
             });
             sugerencias.style.display = "block";
+            // El teclado del celular puede mover la pantalla un instante después: se reacomoda
+            setTimeout(() => { if (sugerencias.style.display === "block") ubicarSugerencias(); }, 350);
         });
 
         // Cerrar sugerencias al hacer clic fuera
@@ -303,17 +309,18 @@
             }
         });
 
-        // Ocultar sugerencias al hacer scroll (horizontal de la tabla o de la página)
-        document.querySelector(".table-responsive").addEventListener("scroll", () => {
-            sugerencias.style.display = "none";
-        });
-        window.addEventListener("scroll", () => {
-            sugerencias.style.display = "none";
-        });
+        // Cualquier scroll (de la página, del contenedor o de la tabla) o el teclado: se reacomoda
+        const reacomodar = () => { if (sugerencias.style.display === "block") ubicarSugerencias(); };
+        document.addEventListener("scroll", reacomodar, true);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener("scroll", reacomodar);
+            window.visualViewport.addEventListener("resize", reacomodar);
+        }
 
         fila.querySelectorAll("input").forEach(i => i.oninput = () => validarFila(fila));
         fila.querySelector(".eliminar").onclick = () => {
             erroresStock.delete(fila);
+            sugerencias.remove();
             fila.remove();
             actualizarTotal();
             actualizarBotonGuardar();
