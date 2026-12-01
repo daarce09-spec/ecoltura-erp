@@ -225,6 +225,27 @@ def subir_foto_producto(id):
     return jsonify(ok=True, v=int(version))
 
 
+@productos_bp.route("/productos/<int:id>/foto/quitar", methods=["POST"])
+def quitar_foto_producto(id):
+    # Se guarda la foto vacía (no se borra la fila): así tampoco aparece la foto vieja
+    # que venía en los archivos del sitio.
+    conn = obtener_conexion()
+    cur  = conn.cursor()
+    cur.execute("""CREATE TABLE IF NOT EXISTS producto_fotos (
+                       producto_id INTEGER PRIMARY KEY,
+                       imagen      BYTEA NOT NULL,
+                       mime        TEXT NOT NULL DEFAULT 'image/jpeg',
+                       actualizado TIMESTAMP NOT NULL DEFAULT NOW())""")
+    cur.execute("""INSERT INTO producto_fotos (producto_id, imagen, actualizado)
+                   VALUES (%s, ''::bytea, clock_timestamp())
+                   ON CONFLICT (producto_id) DO UPDATE
+                   SET imagen = ''::bytea, actualizado = EXCLUDED.actualizado""", (id,))
+    conn.commit()
+    cur.close()
+    conn.close()
+    return jsonify(ok=True)
+
+
 # =====================================================
 # ELIMINAR PRODUCTO
 # =====================================================

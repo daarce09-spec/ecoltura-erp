@@ -58,6 +58,8 @@ def foto_producto(pid):
     except Exception:
         fila = None   # la tabla aún no existe: se usa la foto de siempre
     pedida = request.args.get("v", "")
+    if fila and not fila[0]:
+        abort(404)   # la foto se quitó desde el Admin
     if fila:
         version = str(fila[2])
         if request.if_none_match and version in request.if_none_match:

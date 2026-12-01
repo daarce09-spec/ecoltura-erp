@@ -252,7 +252,8 @@
           <!-- Foto: se guarda apenas se escoge (no hace falta tocar "Guardar cambios") -->
           <div class="foto-edit mb-3">
             <div class="foto-marco" id="fotoMarco">
-              <img id="fotoVista" alt="" onerror="this.style.display='none';document.getElementById('fotoVacia').style.display='flex'">
+              <img id="fotoVista" alt="" onload="document.getElementById('fotoQuitar').classList.remove('d-none')"
+                   onerror="this.style.display='none';document.getElementById('fotoVacia').style.display='flex';document.getElementById('fotoQuitar').classList.add('d-none')">
               <div class="foto-vacia" id="fotoVacia"><i class="bi bi-image"></i><span>Sin foto</span></div>
               <div class="foto-cargando d-none" id="fotoCargando"><div class="spinner-border spinner-border-sm"></div><span>Subiendo…</span></div>
             </div>
@@ -261,6 +262,9 @@
                 <i class="bi bi-camera me-1"></i>Cambiar foto
               </label>
               <input type="file" id="fotoArchivo" accept="image/*" class="d-none">
+              <button type="button" class="btn btn-sm btn-link text-danger p-0 mb-1 d-none" id="fotoQuitar">
+                <i class="bi bi-trash me-1"></i>Quitar foto
+              </button>
               <div class="small text-muted" id="fotoMsj">Tomala con el celular o escogé una de la galería. Se ve en la tienda al instante.</div>
             </div>
           </div>
@@ -535,6 +539,26 @@
       im.src = url;
     });
   }
+  $('fotoQuitar').addEventListener('click', function () {
+    if (!fotoProdId || !confirm('¿Quitar la foto de este producto? En la tienda saldrá sin foto.')) return;
+    var id = fotoProdId, msj = $('fotoMsj');
+    fetch('/productos/' + id + '/foto/quitar', { method: 'POST' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) throw 0;
+        $('fotoVista').style.display = 'none';
+        $('fotoVista').removeAttribute('src');
+        $('fotoVacia').style.display = 'flex';
+        $('fotoQuitar').classList.add('d-none');
+        msj.className = 'small text-success fw-bold';
+        msj.textContent = '✓ Foto quitada.';
+      })
+      .catch(function () {
+        msj.className = 'small text-danger';
+        msj.textContent = 'No se pudo quitar la foto. Probá de nuevo.';
+      });
+  });
+
   $('fotoArchivo').addEventListener('change', function () {
     var archivo = this.files && this.files[0];
     this.value = '';
@@ -578,6 +602,7 @@
       $('fotoMsj').className = 'small text-muted';
       $('fotoMsj').textContent = 'Tomala con el celular o escogé una de la galería. Se ve en la tienda al instante.';
       $('fotoCargando').classList.add('d-none');
+      $('fotoQuitar').classList.add('d-none');
       mostrarFoto(fotoProdId);
     });
   });
