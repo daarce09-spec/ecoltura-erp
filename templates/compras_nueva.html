@@ -23,7 +23,7 @@
     <div id="provNuevo" class="d-none">
       <div class="row g-2">
         <div class="col-md-6"><input type="text" id="nvNombre" class="form-control" placeholder="Nombre del proveedor"></div>
-        <div class="col-md-3"><input type="text" id="nvCedula" class="form-control" placeholder="Cédula" inputmode="numeric"></div>
+        <div class="col-md-3"><input type="text" id="nvCedula" class="form-control" placeholder="Cédula (si se sabe)" inputmode="numeric"></div>
         <div class="col-md-3"><input type="text" id="nvTelefono" class="form-control" placeholder="Teléfono (opcional)" inputmode="tel"></div>
       </div>
       <button type="button" class="btn btn-link px-0 text-secondary" id="provNuevoCancelar">Buscar uno existente</button>
@@ -290,6 +290,11 @@
     const nuevo = !$("provNuevo").classList.contains("d-none");
     const nombre = proveedor ? proveedor.nombre : (nuevo ? $("nvNombre").value.trim() : "");
     if (!nombre) return avisar("Falta el proveedor", "Busque el proveedor o agregue uno nuevo con su nombre y cédula.");
+    if (!proveedor) {
+      const ced = $("nvCedula").value.replace(/[^0-9a-zA-Z]/g, "");
+      if (ced && (ced.length < 9 || ced.length > 12))
+        return avisar("Revise la cédula", "La cédula debe tener de 9 a 12 dígitos. Si no la sabe, déjela en blanco.");
+    }
     const conFactura = $("cpFactura").checked;
     if (conFactura && !$("factura").value.trim())
       return avisar("Falta la factura", "Escriba el número de la factura electrónica, o marque «Sin factura (menudeo)».");

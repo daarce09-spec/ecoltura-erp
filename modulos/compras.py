@@ -94,6 +94,11 @@ def costos_promedio(cur, producto_ids=None):
     return {r[0]: float(r[1]) for r in cur.fetchall() if r[1] is not None}
 
 
+def cedula_valida(cedula):
+    """Cédula física (9), jurídica (10) o DIMEX (11-12): solo números y letras, sin guiones."""
+    return 9 <= len(cedula) <= 12
+
+
 def _num(v, defecto=0.0):
     try:
         x = float(str(v).replace(",", "."))
@@ -254,6 +259,9 @@ def compra_guardar():
                 cur.execute("UPDATE proveedores SET cedula = %s WHERE id = %s", (cedula, prov_id))
             cedula = cedula or fila[2]
         else:
+            # La cédula es opcional (no siempre se sabe), pero si se escribe debe ser válida
+            if cedula and not cedula_valida(cedula):
+                return jsonify(ok=False, error="La cédula debe tener de 9 a 12 dígitos (o déjela en blanco)."), 400
             cur.execute("INSERT INTO proveedores (nombre, telefono, cedula) VALUES (%s, %s, %s) RETURNING id",
                         (nombre, telefono or None, cedula or None))
             prov_id = cur.fetchone()[0]

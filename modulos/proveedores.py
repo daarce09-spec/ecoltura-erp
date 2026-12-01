@@ -86,14 +86,15 @@ def api_lista():
         cur.execute("""
             SELECT pv.id, pv.nombre, COALESCE(pv.telefono, ''),
                    COUNT(pp.producto_id)                       AS n_prod,
-                   COUNT(pp.producto_id) FILTER (WHERE pp.oficial) AS n_ofi
+                   COUNT(pp.producto_id) FILTER (WHERE pp.oficial) AS n_ofi,
+                   COALESCE(pv.cedula, '')
             FROM proveedores pv
             LEFT JOIN producto_proveedores pp ON pp.proveedor_id = pv.id
-            GROUP BY pv.id, pv.nombre, pv.telefono
+            GROUP BY pv.id, pv.nombre, pv.telefono, pv.cedula
             ORDER BY LOWER(pv.nombre)
         """)
         proveedores = [{"id": r[0], "nombre": r[1], "telefono": r[2],
-                        "n_productos": r[3], "n_oficiales": r[4]} for r in cur.fetchall()]
+                        "n_productos": r[3], "n_oficiales": r[4], "cedula": r[5]} for r in cur.fetchall()]
         # Productos visibles en la tienda que todavía no tienen proveedor oficial
         cur.execute("""
             SELECT COUNT(*) FROM productos p
@@ -113,8 +114,12 @@ def api_guardar():
     data = request.get_json(silent=True) or {}
     nombre = " ".join(str(data.get("nombre", "")).split())
     telefono = normalizar_telefono(data.get("telefono"))
+    cedula = "".join(c for c in str(data.get("cedula") or "") if c.isalnum())[:30]
     if not nombre:
         return jsonify(ok=False, error="Escribí el nombre del proveedor."), 400
+    # La cédula es opcional (no siempre se sabe), pero si se escribe debe ser válida
+    if cedula and not (9 <= len(cedula) <= 12):
+        return jsonify(ok=False, error="La cédula debe tener de 9 a 12 dígitos (o dejala en blanco)."), 400
     if telefono and len(telefono) != 8:
         return jsonify(ok=False, error="El teléfono debe tener 8 dígitos (sin el +506)."), 400
 
@@ -126,12 +131,18 @@ def api_guardar():
                     (nombre, pid, pid))
         if cur.fetchone():
             return jsonify(ok=False, error="Ya existe un proveedor con ese nombre."), 409
+        if cedula:
+            cur.execute("SELECT nombre FROM proveedores WHERE cedula = %s AND (%s IS NULL OR id <> %s)",
+                        (cedula, pid, pid))
+            otro = cur.fetchone()
+            if otro:
+                return jsonify(ok=False, error=f"Esa cédula ya es de {otro[0]}."), 409
         if pid:
-            cur.execute("UPDATE proveedores SET nombre=%s, telefono=%s WHERE id=%s RETURNING id",
-                        (nombre, telefono or None, pid))
+            cur.execute("""UPDATE proveedores SET nombre=%s, telefono=%s, cedula=COALESCE(%s, cedula)
+                           WHERE id=%s RETURNING id""", (nombre, telefono or None, cedula or None, pid))
         else:
-            cur.execute("INSERT INTO proveedores (nombre, telefono) VALUES (%s, %s) RETURNING id",
-                        (nombre, telefono or None))
+            cur.execute("INSERT INTO proveedores (nombre, telefono, cedula) VALUES (%s, %s, %s) RETURNING id",
+                        (nombre, telefono or None, cedula))
         row = cur.fetchone()
         conn.commit()
     if not row:

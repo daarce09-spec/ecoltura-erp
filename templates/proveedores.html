@@ -57,6 +57,8 @@
         <input type="hidden" id="fId">
         <label class="form-label small mb-1">Nombre</label>
         <input type="text" id="fNombre" class="form-control form-control-sm mb-2" maxlength="120">
+        <label class="form-label small mb-1">Cédula <span class="text-muted">(si se sabe)</span></label>
+        <input type="text" id="fCedula" class="form-control form-control-sm mb-2" maxlength="20" inputmode="numeric" placeholder="Física, jurídica o DIMEX">
         <label class="form-label small mb-1">Teléfono</label>
         <input type="tel" id="fTelefono" class="form-control form-control-sm mb-2" maxlength="14" inputmode="numeric" placeholder="8888-7777">
         <div id="fError" class="text-danger small mb-2" style="display:none"></div>
@@ -167,7 +169,8 @@
     $("vacioProd").style.display = "none";
     $("contenidoProd").style.display = "";
     $("tituloProv").textContent = sel.nombre;
-    $("subProv").textContent = sel.telefono ? "Tel. " + fmtTel(sel.telefono) : "Sin teléfono";
+    $("subProv").textContent = (sel.cedula ? "Cédula " + sel.cedula + " · " : "Sin cédula · ") +
+                               (sel.telefono ? "Tel. " + fmtTel(sel.telefono) : "Sin teléfono");
     await cargarProd();
     if (window.innerWidth < 992) $("panelProd").scrollIntoView({ behavior: "smooth", block: "start" });
   };
@@ -248,6 +251,7 @@
     $("formProv").style.display = "";
     $("fId").value = p ? p.id : "";
     $("fNombre").value = p ? p.nombre : "";
+    $("fCedula").value = p ? (p.cedula || "") : "";
     $("fTelefono").value = !p ? "" : (String(p.telefono || "").replace(/\D/g, "").length === 8 ? fmtTel(p.telefono) : (p.telefono || ""));
     $("fError").style.display = "none";
     $("btnEliminar").style.display = p ? "" : "none";
@@ -257,7 +261,7 @@
   window.editarSel = function () { if (sel) abrirForm(sel); };
 
   window.guardarProv = async function () {
-    const cuerpo = { id: $("fId").value || null, nombre: $("fNombre").value, telefono: $("fTelefono").value };
+    const cuerpo = { id: $("fId").value || null, nombre: $("fNombre").value, cedula: $("fCedula").value, telefono: $("fTelefono").value };
     try {
       const j = await api(BASE + "/guardar", cuerpo);
       cerrarForm();
