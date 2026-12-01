@@ -313,6 +313,10 @@
   </nav>
 
   <main id="main-content" class="container py-4">
+    {# Botón Atrás en todas las pantallas del Admin, menos en Inicio #}
+    {% if request.path not in ('/', '/menu', '/login') and not (ES_REPARTO and request.path == '/reparto') %}
+    <a href="#" class="btn-atras" onclick="return ecoAtras()"><i class="bi bi-chevron-left"></i>Atrás</a>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 
@@ -711,6 +715,46 @@
       ['htmx:responseError', 'htmx:sendError', 'htmx:timeout'].forEach(function (ev) {
         document.body.addEventListener(ev, rescate);
       });
+    })();
+  </script>
+  <style>
+    .btn-atras { display:inline-flex; align-items:center; gap:4px; margin:-6px 0 10px; padding:6px 12px 6px 8px;
+                 border:1px solid #E2E6DE; border-radius:999px; background:#fff; color:#3E6B22; font-weight:700;
+                 font-size:.88rem; text-decoration:none; }
+    .btn-atras:hover, .btn-atras:active { background:#F4F8F0; color:#2E5117; }
+    .btn-atras i { font-size:1rem; }
+    @media print { .btn-atras { display:none !important; } }
+  </style>
+  <script>
+    // Atrás: vuelve a la pantalla anterior; si se entró directo (sin historial), va a la sección "padre".
+    (function () {
+      function contar() {
+        try { sessionStorage.setItem('ecoNav', String((parseInt(sessionStorage.getItem('ecoNav') || '0', 10) || 0) + 1)); } catch (e) {}
+      }
+      contar();
+      document.body.addEventListener('htmx:pushedIntoHistory', contar);
+      var PADRES = [
+        [/^\/productos\/.+/, '/productos'],
+        [/^\/productos/, '/menu/inventario'],
+        [/^\/inventario\/compras\/.+/, '/inventario/compras'],
+        [/^\/inventario/, '/menu/inventario'],
+        [/^\/ventas/, '/menu/ventas'],
+        [/^\/admin\/pedidos\/.+/, '/admin/pedidos'],
+        [/^\/(clientes|recordatorios)/, '/menu/clientes'],
+        [/^\/contabilidad\/.+/, '/contabilidad'],
+        [/^\/reparto\/.+/, '/reparto']
+      ];
+      window.ecoAtras = function () {
+        var visitas = 0;
+        try { visitas = parseInt(sessionStorage.getItem('ecoNav') || '0', 10) || 0; } catch (e) {}
+        if (visitas > 1 && window.history.length > 1) { window.history.back(); return false; }
+        var inicio = {{ ('/reparto' if ES_REPARTO else '/menu')|tojson }};
+        var ruta = location.pathname, destino = inicio;
+        for (var i = 0; i < PADRES.length; i++) { if (PADRES[i][0].test(ruta)) { destino = PADRES[i][1]; break; } }
+        if (destino === ruta) destino = inicio;
+        location.href = destino;
+        return false;
+      };
     })();
   </script>
 </body>
