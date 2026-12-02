@@ -56,6 +56,44 @@ def es_gramo(unidad):
     return (unidad or "").strip().lower() in ("gramo", "gramos")
 
 
+UNIDADES_KG = ("kg", "kgs", "kilo", "kilos", "kilogramo", "kilogramos")
+
+
+def es_kg(unidad):
+    return (unidad or "").strip().lower().rstrip(".") in UNIDADES_KG
+
+
+def normalizar_peso(cur, pid=None):
+    """Productos con pesos (botones 500 g / 1 kg en la tienda) se venden POR GRAMO.
+    Si su unidad dice kg / kilo, el precio y el costo están por kg: se pasan a gramo (÷1000).
+    Devuelve cuántos productos convirtió."""
+    filtro = "AND p.id = %s" if pid else ""
+    cur.execute(f"""SELECT p.id, p.unidad FROM productos p
+                    WHERE EXISTS (SELECT 1 FROM producto_pesos w WHERE w.producto_id = p.id) {filtro}""",
+                (pid,) if pid else ())
+    ids = [r[0] for r in cur.fetchall() if es_kg(r[1])]
+    for i in ids:
+        cur.execute("""UPDATE productos SET unidad = 'gramo', precio = ROUND(precio / 1000.0, 4),
+                              costo_manual = costo_manual / 1000.0 WHERE id = %s""", (i,))
+    return len(ids)
+
+
+def _normalizar_al_arrancar():
+    """Una vez al arrancar: productos con pesos que quedaron con unidad kg/kilo pasan a gramo."""
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            n = normalizar_peso(cur)
+            conn.commit()
+            if n:
+                print(f"Productos por peso pasados de kg a gramo: {n}")
+    except Exception as ex:
+        print("No se pudieron revisar los productos por peso:", ex)
+
+
+_normalizar_al_arrancar()
+
+
 def factor_unidad(unidad):
     """En pantalla, los productos por gramo se muestran y se escriben por kg."""
     return 1000.0 if es_gramo(unidad) else 1.0
@@ -244,6 +282,9 @@ def editar_producto(id):
                   costo_manual=%s, margen_pct=%s WHERE id=%s""",
         (nombre, categoria, unidad, precio, iva, costo, margen, id)
     )
+    # Se vende por peso y se escribió por kg: queda guardado por gramo (la tienda lo muestra por kg)
+    if normalizar_peso(cur, id):
+        flash("Este producto se vende por peso: se guardó por gramo y en la tienda se ve por kg.", "success")
     # Si el producto está en un grupo, el grupo completo queda en la misma categoría
     cur.execute("SELECT grupo_id FROM productos WHERE id = %s", (id,))
     fila = cur.fetchone()
@@ -736,5 +777,6 @@ def pesos_guardar(pid):
         cur.execute("DELETE FROM producto_pesos WHERE producto_id = %s", (pid,))
         for g in gramos:
             cur.execute("INSERT INTO producto_pesos (producto_id, gramos) VALUES (%s, %s)", (pid, g))
+        normalizar_peso(cur, pid)   # si su unidad era kg, pasa a gramo
         conn.commit()
     return jsonify(ok=True)
