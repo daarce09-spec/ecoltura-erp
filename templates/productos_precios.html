@@ -127,13 +127,20 @@
   let pendientesIds = [];
 
   function paso() { return parseInt($("psRedondeo").value, 10) || 0; }
+  // Productos por gramo: todo se muestra por kg (×1000); lo guardado sigue siendo por gramo
+  function fac(p) { return p.gramo ? 1000 : 1; }
+  function xkg(p) { return p.gramo ? "/kg" : ""; }
   function costoDe(p) { return p.origen === "compras" ? p.costo : p.manual; }
-  function sugerido(p) {
+  function sugerido(p) {   // precio al cliente sugerido, en la unidad de pantalla (por kg si es por gramo)
     const c = costoDe(p);
     if (!c || p.margen === null || p.margen === undefined) return null;
-    const crudo = c * (1 + p.margen / 100) * (1 + p.iva / 100);
+    const crudo = c * fac(p) * (1 + p.margen / 100) * (1 + p.iva / 100);
     const s = paso();
     return s ? Math.round(crudo / s) * s : Math.round(crudo);
+  }
+  function actualHtml(p) {
+    const a = p.precio * fac(p);
+    return `<span class="ps-lbl">Actual</span>${colones(a)}${xkg(p)}<span class="ps-sub">sin IVA ${colones(a / (1 + p.iva / 100))}${xkg(p)}</span>`;
   }
 
   // Filas
@@ -141,15 +148,15 @@
     const f = document.createElement("div");
     f.className = "ps-fila";
     const costoHtml = p.origen === "compras"
-      ? `<div class="ps-costo-auto">${colones(p.costo)}<small class="ps-sub"><button type="button" class="btn-hist js-ver-hist" data-pid="${p.id}">ver compras</button></small></div>`
-      : `<input class="ps-in js-costo" inputmode="decimal" placeholder="₡ a mano" value="${p.manual ?? ""}">`;
+      ? `<div class="ps-costo-auto">${colones(p.costo * fac(p))}${xkg(p)}<small class="ps-sub"><button type="button" class="btn-hist js-ver-hist" data-pid="${p.id}">ver compras</button></small></div>`
+      : `<input class="ps-in js-costo" inputmode="decimal" placeholder="₡ a mano${xkg(p)}" value="${p.manual != null ? Math.round(p.manual * fac(p) * 100) / 100 : ""}">`;
     f.innerHTML = `
       <div class="c-chk"><input type="checkbox" class="form-check-input js-chk"></div>
       <div class="c-nom ps-nom"><b>${esc(p.nombre)}</b><small>${esc(p.unidad || "")}${p.categoria ? " · " + esc(p.categoria) : ""}</small></div>
       <div class="c-costo"><span class="ps-lbl">Costo</span>${costoHtml}</div>
       <div class="c-margen"><span class="ps-lbl">Margen %</span><input class="ps-in js-margen" inputmode="decimal" placeholder="%" value="${p.margen ?? ""}"></div>
       <div class="c-iva num">${p.iva} %</div>
-      <div class="c-act num"><span class="ps-lbl">Actual</span>${colones(p.precio)}<span class="ps-sub">sin IVA ${colones(p.precio / (1 + p.iva / 100))}</span></div>
+      <div class="c-act num">${actualHtml(p)}</div>
       <div class="c-sug num"><span class="ps-lbl">Sugerido</span><span class="ps-sug js-sug"></span><span class="ps-sub js-sug-sin"></span></div>
       <div class="c-dif num js-dif"></div>
       <div class="c-apl"><button type="button" class="btn btn-sm btn-outline-success js-uno">Aplicar</button></div>`;
@@ -170,7 +177,9 @@
     });
     const ic = f.querySelector(".js-costo");
     if (ic) ic.addEventListener("input", function () {
-      p.manual = num(this.value); pintar(p); contar(); guardar("costo_manual", this.value, this);
+      const v = num(this.value);
+      p.manual = v === null ? null : v / fac(p);
+      pintar(p); contar(); guardar("costo_manual", p.manual === null ? "" : p.manual, this);
     });
     f.querySelector(".js-chk").addEventListener("change", contar);
     f.querySelector(".js-uno").addEventListener("click", () => confirmar([p.id]));
@@ -187,9 +196,9 @@
       dif.innerHTML = ""; chk.checked = false; chk.disabled = true; uno.disabled = true;
       p.cambia = false; p.falta = true;
     } else {
-      sug.textContent = colones(s);
-      sin.textContent = "sin IVA " + colones(s / (1 + p.iva / 100));
-      const d = s - p.precio;
+      sug.textContent = colones(s) + xkg(p);
+      sin.textContent = "sin IVA " + colones(s / (1 + p.iva / 100)) + xkg(p);
+      const d = Math.round(s - p.precio * fac(p));
       dif.innerHTML = d === 0 ? '<span class="text-muted">igual</span>'
         : `<span class="${d > 0 ? "dif-sube" : "dif-baja"}">${d > 0 ? "+" : "−"}${colones(Math.abs(d))}</span>`;
       chk.disabled = d === 0; uno.disabled = d === 0;
@@ -267,7 +276,7 @@
         const p = datos.find(x => x.id === parseInt(id, 10));
         if (!p) return;
         p.precio = precio;
-        p.el.querySelector(".c-act").innerHTML = `<span class="ps-lbl">Actual</span>${colones(p.precio)}<span class="ps-sub">sin IVA ${colones(p.precio / (1 + p.iva / 100))}</span>`;
+        p.el.querySelector(".c-act").innerHTML = actualHtml(p);
         p.el.querySelector(".js-chk").checked = false;
         pintar(p);
       });
@@ -284,7 +293,8 @@
   function cargarHistorial(pid, cont) {
     cont.innerHTML = '<div class="p-4 text-center text-muted"><span class="spinner-border spinner-border-sm"></span> Cargando…</div>';
     fetch('/inventario/compras/api/producto/' + pid + '/historial').then(function (r) { return r.json(); }).then(function (d) {
-      var u = d.unidad ? ' ' + escH(d.unidad) : '';
+      var gr = /^gramos?$/i.test((d.unidad || '').trim()), fk = gr ? 1000 : 1;
+      var u = gr ? ' kg' : (d.unidad ? ' ' + escH(d.unidad) : '');
       var html = '<div class="hc-cab"><div><h6>Últimas compras</h6><small>' + escH(d.producto) + '</small></div>' +
                  '<button type="button" class="btn-close js-hc-cerrar"></button></div><div class="hc-cuerpo">';
       if (!d.lineas || !d.lineas.length) {
@@ -292,13 +302,13 @@
       } else {
         d.lineas.forEach(function (l) {
           html += '<div class="hc-lin"><div class="r1"><span>' + l.fecha + ' · ' + escH(l.proveedor) + '</span><span>' + colH(l.subtotal) + '</span></div>' +
-                  '<div class="r2">' + cantH(l.cantidad) + u + ' × ' + colH(l.costo) +
+                  '<div class="r2">' + cantH(l.cantidad / fk) + u + ' × ' + colH(l.costo * fk) +
                   (l.descuento ? ' − desc. ' + colH(l.descuento) : '') +
-                  ' · <b>' + colH(l.neto) + '/' + (d.unidad || 'unidad') + '</b> · ' + escH(l.comprobante) +
+                  ' · <b>' + colH(l.neto * fk) + '/' + (gr ? 'kg' : (d.unidad || 'unidad')) + '</b> · ' + escH(l.comprobante) +
                   ' · <a href="/inventario/compras/' + l.compra + '">#' + l.compra + '</a></div></div>';
         });
-        html += '</div><div class="hc-pie">Costo promedio: ' + colH(d.total_subtotal) + ' ÷ ' + cantH(d.total_cantidad) + u +
-                ' = <b>' + colH(d.promedio) + '</b>' +
+        html += '</div><div class="hc-pie">Costo promedio: ' + colH(d.total_subtotal) + ' ÷ ' + cantH(d.total_cantidad / fk) + u +
+                ' = <b>' + colH(d.promedio * fk) + (gr ? '/kg' : '') + '</b>' +
                 '<small>Se usan las últimas ' + d.maximo + ' compras, sin IVA y con el descuento ya rebajado.</small></div>';
       }
       cont.innerHTML = html;

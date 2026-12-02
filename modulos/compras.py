@@ -68,6 +68,7 @@ def asegurar_tablas():
             cur.execute("CREATE INDEX IF NOT EXISTS ix_compras_fecha ON compras (fecha)")
             cur.execute("CREATE INDEX IF NOT EXISTS ix_compras_detalle_prod ON compras_detalle (producto_id)")
             cur.execute("ALTER TABLE inventario_movimientos ADD COLUMN IF NOT EXISTS compra_id INTEGER")
+            cur.execute("ALTER TABLE compras_detalle ALTER COLUMN costo_unitario TYPE NUMERIC(14,4)")
             conn.commit()
     except Exception as ex:
         print("No se pudieron asegurar las tablas de compras:", ex)

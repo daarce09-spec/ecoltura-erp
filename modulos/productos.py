@@ -51,14 +51,28 @@ def _leer_iva(form, sufijo=""):
     return iva if iva is not None and 0 <= iva <= 100 else IVA_DEFECTO
 
 
-def _leer_costeo(form, sufijo=""):
-    """(precio con IVA, iva %, costo manual o None, margen % o None) del formulario."""
+def es_gramo(unidad):
+    """Productos por peso: su precio y su costo se guardan POR GRAMO (la tienda multiplica por los gramos)."""
+    return (unidad or "").strip().lower() in ("gramo", "gramos")
+
+
+def factor_unidad(unidad):
+    """En pantalla, los productos por gramo se muestran y se escriben por kg."""
+    return 1000.0 if es_gramo(unidad) else 1.0
+
+
+def _leer_costeo(form, sufijo="", unidad=""):
+    """(precio con IVA, iva %, costo manual o None, margen % o None) del formulario.
+    Para productos por gramo, lo escrito viene por kg y se guarda por gramo."""
+    f = factor_unidad(unidad)
     iva = _leer_iva(form, sufijo)
-    sin_iva = _numero(form.get("precio_siniva" + sufijo)) or 0.0
-    precio = float(round(max(sin_iva, 0) * (1 + iva / 100)))
+    sin_iva = max(_numero(form.get("precio_siniva" + sufijo)) or 0.0, 0) / f
+    con_iva = sin_iva * (1 + iva / 100)
+    precio = round(con_iva, 4) if f > 1 else float(round(con_iva))
     costo = _numero(form.get("costo_manual" + sufijo))
+    costo = costo / f if costo and costo > 0 else None
     margen = _numero(form.get("margen" + sufijo))
-    return precio, iva, (costo if costo and costo > 0 else None), margen
+    return precio, iva, costo, margen
 
 
 def redondear(valor, paso):
@@ -82,12 +96,13 @@ def costos_actuales(cur):
     return costos
 
 
-def precio_sugerido(costo, margen, iva, paso=50):
-    """(sin IVA, con IVA) sugeridos: costo + margen sobre el costo, más IVA, redondeado."""
+def precio_sugerido(costo, margen, iva, paso=50, factor=1.0):
+    """(sin IVA, con IVA) sugeridos: costo + margen sobre el costo, más IVA, redondeado.
+    factor=1000 en productos por gramo: se redondea el precio por kg y se devuelve por gramo."""
     if not costo or margen is None:
         return None, None
-    total = redondear(costo * (1 + margen / 100) * (1 + iva / 100), paso)
-    return total / (1 + iva / 100), total
+    total = redondear(costo * factor * (1 + margen / 100) * (1 + iva / 100), paso) / factor
+    return total / (1 + iva / 100), round(total, 4)
 
 
 # Misma limpieza de categoría del lado de la base: sin espacios de más y sin distinguir mayúsculas
@@ -115,7 +130,7 @@ def productos():
         nombre    = request.form["nombre"]
         categoria = limpiar_categoria(request.form.get("categoria"))
         unidad    = request.form["unidad"]
-        precio, iva, costo, margen = _leer_costeo(request.form)
+        precio, iva, costo, margen = _leer_costeo(request.form, "", unidad)
 
         conn = obtener_conexion()
         cur  = conn.cursor()
@@ -219,7 +234,7 @@ def editar_producto(id):
     nombre    = request.form["nombre_edit"]
     categoria = limpiar_categoria(request.form.get("categoria_edit"))
     unidad    = request.form["unidad_edit"]
-    precio, iva, costo, margen = _leer_costeo(request.form, "_edit")
+    precio, iva, costo, margen = _leer_costeo(request.form, "_edit", unidad)
 
     conn = obtener_conexion()
     cur  = conn.cursor()
@@ -336,6 +351,7 @@ def precios_sugeridos():
             "margen": float(margen) if margen is not None else None,
             "costo": costo, "origen": origen,
             "manual": float(manual) if manual is not None else None,
+            "gramo": es_gramo(unidad),
         })
     return render_template("productos_precios.html", productos=productos, redondeos=REDONDEOS)
 
@@ -376,10 +392,12 @@ def aplicar_precios():
     with obtener_conexion() as conn:
         cur = conn.cursor()
         costos = costos_actuales(cur)
-        cur.execute("SELECT id, COALESCE(iva_pct, 13), margen_pct FROM productos WHERE id = ANY(%s)", (ids,))
-        for pid, iva, margen in cur.fetchall():
+        cur.execute("""SELECT id, COALESCE(iva_pct, 13), margen_pct, unidad
+                       FROM productos WHERE id = ANY(%s)""", (ids,))
+        for pid, iva, margen, unidad in cur.fetchall():
             costo = costos.get(pid, (None, None))[0]
-            _, total = precio_sugerido(costo, float(margen) if margen is not None else None, float(iva), paso)
+            _, total = precio_sugerido(costo, float(margen) if margen is not None else None, float(iva), paso,
+                                       factor_unidad(unidad))
             if total and total > 0:
                 cur.execute("UPDATE productos SET precio = %s WHERE id = %s", (total, pid))
                 cambiados[pid] = total

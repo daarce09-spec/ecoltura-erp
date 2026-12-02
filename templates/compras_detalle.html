@@ -43,7 +43,11 @@
     <div class="cp-lin">
       <div class="d-flex justify-content-between gap-2"><b>{{ l[0] }}</b><b>{{ col(l[8]) }}</b></div>
       <div class="meta">
+        {% if (l[1] or '')|trim|lower in ('gramo', 'gramos') %}
+        {{ "{:g}".format(l[2]|float / 1000) }} kg × {{ col(l[3]|float * 1000) }}/kg
+        {% else %}
         {{ "{:g}".format(l[2]|float) }} {{ l[1] }} × {{ col(l[3]) }}
+        {% endif %}
         {% if l[4]|float %} · desc. {{ col(l[4]) }}{% endif %}
         · subtotal {{ col(l[6]) }} · IVA {{ "{:g}".format(l[5]|float) }} % {{ col(l[7]) }}
       </div>

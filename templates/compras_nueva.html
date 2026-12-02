@@ -227,7 +227,9 @@
 
   function agregar(p) {
     $("prodBuscar").value = ""; $("prodLista").style.display = "none"; $("prodBuscar").blur();
-    const it = { id: p.id, cant: 1, costo: p.ultimo_costo != null ? p.ultimo_costo : "", desc: 0,
+    // Productos por gramo: en pantalla se compran por kg (al guardar se pasa a gramos)
+    const f = /^gramos?$/i.test((p.unidad || "").trim()) ? 1000 : 1;
+    const it = { id: p.id, f: f, cant: 1, costo: p.ultimo_costo != null ? Math.round(p.ultimo_costo * f * 100) / 100 : "", desc: 0,
                  iva: TARIFAS.includes(Math.round(p.iva)) ? Math.round(p.iva) : 13 };
     it.el = document.createElement("div");
     it.el.className = "cp-item";
@@ -238,15 +240,16 @@
         <button type="button" class="cp-quitar" title="Quitar"><i class="bi bi-x-lg"></i></button>
       </div>
       <div class="cp-campos">
-        <div><label>Cantidad</label><input class="f-cant" inputmode="decimal"></div>
-        <div><label>Costo unit. sin IVA</label><input class="f-costo" inputmode="decimal" placeholder="₡"></div>
+        <div><label>${f > 1 ? "Cantidad (kg)" : "Cantidad"}</label><input class="f-cant" inputmode="decimal"></div>
+        <div><label>${f > 1 ? "Costo por kg sin IVA" : "Costo unit. sin IVA"}</label><input class="f-costo" inputmode="decimal" placeholder="₡"></div>
         <div><label>Descuento ₡</label><input class="f-desc" inputmode="decimal"></div>
         <div><label>IVA</label><select class="f-iva">${opciones}</select></div>
       </div>
       <div class="cp-linea-tot"><span>Subtotal <b class="l-sub">₡0</b></span><span>IVA <b class="l-iva">₡0</b></span><span>Total <b class="l-tot">₡0</b></span></div>`;
     it.el.querySelector(".cp-item-nom").textContent = p.nombre;
     it.el.querySelector(".cp-item-uni").textContent = (p.unidad ? "Unidad: " + p.unidad : "") +
-      (p.ultimo_costo != null ? "  · último costo " + colones(p.ultimo_costo) : "");
+      (f > 1 ? " (se compra por kg)" : "") +
+      (p.ultimo_costo != null ? "  · último costo " + colones(p.ultimo_costo * f) + (f > 1 ? "/kg" : "") : "");
     it.el.querySelector(".f-cant").value = it.cant;
     it.el.querySelector(".f-costo").value = it.costo;
     it.el.querySelector(".f-desc").value = it.desc;
@@ -313,7 +316,8 @@
       factura: $("factura").value,
       fecha: $("fecha").value,
       nota: $("nota").value,
-      lineas: items.map(it => ({ producto_id: it.id, cantidad: it.cant, costo: it.costo, descuento: it.desc, iva: it.iva }))
+      lineas: items.map(it => ({ producto_id: it.id, cantidad: num(it.cant) * it.f, costo: num(it.costo) / it.f,
+                                 descuento: it.desc, iva: it.iva }))
     };
     const btn = this;
     btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Guardando…';
