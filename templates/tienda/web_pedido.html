@@ -113,7 +113,12 @@ function pintar(d) {
     c1.appendChild(el('div', 'msj', 'Este pedido fue cancelado. Cuando quieras, podés hacer uno nuevo.'));
   } else {
     const pasos = el('div', 'pasos');
-    [['Recibido', true, false], ['Preparando', true, !entregado], ['Entregado', entregado, entregado]].forEach(([t, on, act], k) => {
+    // Recibido → Alistado (cuando se pasa a Reparto) → Entregado
+    const feria = d.entrega === 'feria';
+    const alistado = !!d.alistado || entregado;
+    [['Recibido', true, !alistado],
+     [feria ? 'Listo en la feria' : 'En camino', alistado, alistado && !entregado],
+     ['Entregado', entregado, entregado]].forEach(([t, on, act], k) => {
       const p = el('div', 'paso' + (on ? ' on' : '') + (act ? ' actual' : ''));
       p.appendChild(el('div', 'dot', on ? '✓' : String(k + 1)));
       p.appendChild(document.createTextNode(t));
@@ -122,7 +127,9 @@ function pintar(d) {
     c1.appendChild(pasos);
     c1.appendChild(el('div', 'msj', entregado
       ? '¡Tu pedido fue entregado! Gracias por apoyar productos locales.'
-      : 'Estamos preparando tu pedido. Te escribimos por WhatsApp para coordinar la entrega.'));
+      : alistado
+        ? (feria ? 'Tu pedido ya está listo. Te esperamos en la Feria San Ramón.' : 'Tu pedido ya está alistado y va en camino.')
+        : 'Recibimos tu pedido. Te avisamos cuando esté alistado para la entrega.'));
   }
   cont.appendChild(c1);
 

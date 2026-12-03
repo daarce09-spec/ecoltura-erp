@@ -818,14 +818,14 @@ def api_pedido_estado(token):
         cur = conn.cursor()
         cur.execute("""
             SELECT p.id, p.estado, p.nombre_contacto, p.total_estimado, p.creado, v.metodo_pago,
-                   COALESCE(p.entrega, 'domicilio'), p.lat, p.lng
+                   COALESCE(p.entrega, 'domicilio'), p.lat, p.lng, COALESCE(p.seguimiento, 'Preparando')
             FROM pedidos p LEFT JOIN ventas v ON v.id = p.venta_id
             WHERE p.token = %s
         """, (token,))
         fila = cur.fetchone()
         if not fila:
             return jsonify({"ok": False, "error": "No encontramos este pedido."}), 404
-        pid, estado, nombre, total, creado, metodo, entrega, lat, lng = fila
+        pid, estado, nombre, total, creado, metodo, entrega, lat, lng, seguimiento = fila
         cur.execute("""
             SELECT d.producto_id, pr.nombre, pr.unidad, d.cantidad, d.precio_unitario,
                    COALESCE(d.descuento_tipo, 'monto'), COALESCE(d.descuento_valor, 0)
@@ -844,6 +844,8 @@ def api_pedido_estado(token):
         "ok": True,
         "numero": pid,
         "estado": ESTADO_CLIENTE.get(estado, "Preparando"),
+        # Alistado = ya se pasó a Reparto (va en camino, o listo para recoger en la feria)
+        "alistado": estado == "Pendiente" and seguimiento in ("Alistado", "Listo"),
         "editable": estado == "Pendiente" and not _es_viernes(),
         "viernes": estado == "Pendiente" and _es_viernes(),
         "pagado": bool(metodo) and metodo != "Por cobrar",

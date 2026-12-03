@@ -2819,13 +2819,16 @@ function pintarMiPedido(d, token) {
   if (cancelado) caja.appendChild(_el("div", "Este pedido fue cancelado.", "font-size:.92rem;"));
   else {
     const pasos = _el("div", undefined, "display:flex;justify-content:center;gap:6px;flex-wrap:wrap;font-size:.82rem;margin-bottom:6px;");
-    [["Recibido", true], ["Preparando", !entregado], ["Entregado", entregado]].forEach(([t, on], k) => {
+    const feria = d.entrega === "feria", alistado = !!d.alistado || entregado;
+    [["Recibido", true], [feria ? "Listo en la feria" : "En camino", alistado], ["Entregado", entregado]].forEach(([t, on], k) => {
       const dot = _el("span", (on ? "✓ " : "○ ") + t,
         "padding:4px 10px;border-radius:99px;font-weight:600;" + (on ? "background:var(--verde);color:#fff;" : "background:#ECEAE3;color:var(--gris);"));
       pasos.appendChild(dot);
     });
     caja.appendChild(pasos);
-    caja.appendChild(_el("div", entregado ? "¡Tu pedido fue entregado! Gracias por apoyar productos locales." : "Estamos preparando tu pedido. Te escribimos por WhatsApp para coordinar la entrega.", "font-size:.88rem;"));
+    caja.appendChild(_el("div", entregado ? "¡Tu pedido fue entregado! Gracias por apoyar productos locales."
+      : alistado ? (feria ? "Tu pedido ya está listo. Te esperamos en la Feria San Ramón." : "Tu pedido ya está alistado y va en camino.")
+      : "Recibimos tu pedido. Te avisamos cuando esté alistado para la entrega.", "font-size:.88rem;"));
   }
   cuerpo.appendChild(caja);
 
