@@ -36,6 +36,7 @@ from modulos.recordatorios import recordatorios_bp
 # ── Contabilidad ──
 from modulos.contabilidad import contabilidad_bp
 from modulos.reparto import reparto_bp
+from modulos.whatsapp import whatsapp_bp
 
 app = Flask(__name__, template_folder="templates")
 # La llave que firma las sesiones se toma de la variable SECRET_KEY de Railway.
@@ -78,6 +79,7 @@ app.register_blueprint(push_bp)
 app.register_blueprint(recordatorios_bp)
 app.register_blueprint(contabilidad_bp)
 app.register_blueprint(reparto_bp)
+app.register_blueprint(whatsapp_bp)
 
 # ── Un solo link público ───────────────────────────────────────────
 # Dos servicios de Railway corren este mismo código. Se separan por variables:
@@ -90,6 +92,7 @@ RUTAS_PUBLICAS = (
     "/api/push/public-key", "/api/push/subscribe",
     "/api/recordatorios/marcar-leido/", "/api/recordatorios/pendiente",
     "/static/", "/sw.js", "/favicon.ico", "/foto/",
+    "/api/whatsapp/webhook",
 )
 
 # ── Dominio principal de la tienda ────────────────────────────────
