@@ -209,6 +209,25 @@
                            background: var(--crema); outline: none; }
     .buscador-wrap input:focus { border-color: var(--verde); }
 
+    /* Buscador grande: lo primero de la tienda y se queda fijo arriba al bajar */
+    .buscador-top { position: sticky; top: var(--alto-header, 66px); z-index: 40;
+                    background: #fff; padding: 10px 0 12px; margin-bottom: 8px; }
+    .buscador-top .caja { position: relative; }
+    .buscador-top svg { position: absolute; left: 18px; top: 50%; transform: translateY(-50%);
+                        width: 20px; height: 20px; color: var(--verde); pointer-events: none; }
+    .buscador-top input { width: 100%; height: 54px; padding: 0 48px 0 50px; border-radius: 999px;
+                          border: 2px solid var(--verde); background: #fff; font-family: 'Inter';
+                          font-size: 1rem; outline: none; box-shadow: 0 4px 14px rgba(62,107,34,.10);
+                          -webkit-appearance: none; appearance: none; }
+    .buscador-top input::-webkit-search-cancel-button { display: none; }
+    .buscador-top input:focus { box-shadow: 0 0 0 4px rgba(62,107,34,.15); }
+    .buscador-top .limpiar { position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+                             width: 34px; height: 34px; border: none; border-radius: 50%; background: #EFF2EC;
+                             color: #55574F; font-size: 1.1rem; line-height: 1; cursor: pointer; display: none; }
+    .buscador-top.con-texto .limpiar { display: block; }
+    .buscador-top .resultados { font-size: .82rem; color: var(--gris); margin: 6px 0 0 18px; display: none; }
+    .buscador-top.con-texto .resultados { display: block; }
+
     /* Barra de filtros: categorías + buscador en una línea */
     .barra-filtros { display: flex; justify-content: space-between; align-items: center;
                      gap: 16px; margin-bottom: 26px; border-bottom: 1px solid var(--borde);
@@ -889,6 +908,17 @@
 
   <div class="tienda">
     <div>
+      <!-- Buscador: lo primero que se ve (muchos clientes no encontraban el de abajo) -->
+      <div class="buscador-top" id="buscadorTop">
+        <div class="caja">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="buscar" placeholder="¿Qué está buscando? Ej: miel"
+                 oninput="buscarProducto()" autocomplete="off" enterkeyhint="search" aria-label="Buscar producto">
+          <button type="button" class="limpiar" onclick="limpiarBusqueda()" aria-label="Borrar búsqueda">✕</button>
+        </div>
+        <div class="resultados" id="buscarResultados"></div>
+      </div>
+
       <!-- Banner: activar notificaciones -->
       <div id="bannerNotif" style="display:none; background:var(--blanco);
            border:1.5px solid var(--borde); border-radius:16px; padding:16px 20px; margin-bottom:18px;
@@ -942,9 +972,6 @@
                 aria-pressed="false" title="Mostrar solo productos de agricultura regenerativa">
           <svg viewBox="0 0 24 24"><use href="#icoHojaReg"/></svg>Solo regenerativos<span class="sw"></span>
         </button>
-        <div class="buscador-wrap">
-          <input type="text" id="buscar" placeholder="🔍 Buscar producto" oninput="renderProductos()">
-        </div>
       </div>
       <div class="grid-prod" id="gridProductos">
         <div class="cargando-prod">Cargando productos...</div>
@@ -1781,16 +1808,44 @@ function renderTarjetaGrupo(g) {
   </div>`;
 }
 
+// Buscador de arriba: filtra y deja los resultados a la vista
+function buscarProducto() {
+  const caja = document.getElementById("buscadorTop");
+  const hay = document.getElementById("buscar").value.trim() !== "";
+  caja.classList.toggle("con-texto", hay);
+  renderProductos();
+  if (hay) {
+    const grid = document.getElementById("gridProductos");
+    const tope = caja.getBoundingClientRect().bottom;
+    const g = grid.getBoundingClientRect().top;
+    if (g < tope || g > window.innerHeight * 0.6) window.scrollBy({ top: g - tope - 70, behavior: "smooth" });
+  }
+}
+function limpiarBusqueda() {
+  const i = document.getElementById("buscar");
+  i.value = ""; buscarProducto(); i.focus();
+}
+// Alto real del encabezado fijo, para que el buscador quede justo debajo al bajar
+(function () {
+  function medir() {
+    const h = document.querySelector("header");
+    if (h) document.documentElement.style.setProperty("--alto-header", h.offsetHeight + "px");
+  }
+  window.addEventListener("resize", medir); window.addEventListener("load", medir); medir();
+})();
+
 function renderProductos() {
   renderRecompra();
   renderDestacados();
   const q = normalizarTexto(document.getElementById("buscar").value).trim();
   let lista = PRODUCTOS.filter(p =>
     p.id !== ID_EXPRESS &&
-    (filtroCat === "Todos" || p.categoria === filtroCat) &&
+    (q || filtroCat === "Todos" || p.categoria === filtroCat) &&
     (!soloRegen || p.regenerativo) &&
     (!q || normalizarTexto(p.nombre).includes(q))
   );
+  const res = document.getElementById("buscarResultados");
+  if (res) res.textContent = q ? (lista.length === 1 ? "1 producto encontrado" : lista.length + " productos encontrados") : "";
 
   // Si hay cliente reconocido, poner sus productos frecuentes arriba (por frecuencia).
   // El resto mantiene el orden original (categorías + alfabético de la consulta).
