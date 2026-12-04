@@ -118,6 +118,10 @@
     </div>
   </div>
 
+  {% if en_linea %}
+  {# Navegando dentro del Admin: las cifras ya vienen en esta misma respuesta #}
+  {% include "_inicio_datos.html" %}
+  {% else %}
   <!-- Las cifras se piden apenas abre la pantalla (mientras se ve la intro) -->
   <div id="inDatos" hx-get="/inicio/datos?periodo={{ periodo }}" hx-trigger="load" hx-target="this"
        hx-select="#inDatos" hx-swap="outerHTML" hx-push-url="false" hx-boost="false">
@@ -134,6 +138,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
 </div>
 <script>
   // Si las cifras no cargan (sin señal o error), se ofrece reintentar en vez de quedar en gris

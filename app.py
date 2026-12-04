@@ -302,9 +302,16 @@ MENU_GRUPOS = {
 @app.route("/menu")
 def menu():
     """Inicio del Admin: cifras, pendientes, pedidos recientes y reparto del día."""
-    # Se manda al instante (con la intro y el esqueleto); las cifras llegan en /inicio/datos
-    from modulos.inicio import encabezado
-    return render_template("inicio.html", **encabezado(request.args.get("periodo", "semana")))
+    # Al abrir la app (carga completa): se manda al instante con la intro y el esqueleto,
+    # y las cifras llegan después en /inicio/datos.
+    # Al moverse dentro del Admin (htmx): las cifras van ya incluidas, en un solo viaje.
+    from modulos.inicio import encabezado, datos_inicio
+    periodo = request.args.get("periodo", "semana")
+    datos = encabezado(periodo)
+    if request.headers.get("HX-Request") and not request.headers.get("HX-History-Restore-Request"):
+        datos.update(datos_inicio(periodo))
+        datos["en_linea"] = True
+    return render_template("inicio.html", **datos)
 
 @app.route("/inicio/datos")
 def inicio_datos():
