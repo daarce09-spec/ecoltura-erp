@@ -96,21 +96,57 @@ class _Conexion:
             pass
 
 
-def _sana(conn, desde):
-    """True si la conexión sirve. Solo se prueba si estuvo quieta un rato."""
-    if conn.closed:
-        return False
-    if time.time() - desde < _PING_SI_INACTIVA_SEG:
-        return True
+# La base está en otro proyecto de Railway y se llega por su dirección pública (proxy).
+# Algunas conexiones quedan por un camino lento: CADA consulta tarda ~150 ms en vez de ~5 ms
+# (el Inicio pasaba de 0,1 s a casi 2 s). Por eso cada conexión nueva se mide y, si salió
+# lenta, se descarta y se abre otra; y las que vuelven a usarse tras estar quietas se re-miden.
+_LENTA_SEG = 0.06       # una consulta mínima de más de 60 ms = conexión por camino lento
+_INTENTOS = 4
+
+
+def _medir(conn):
+    """Segundos que tarda un SELECT 1 (o None si la conexión no sirve)."""
     try:
+        t0 = time.perf_counter()
         cur = conn.cursor()
         cur.execute("SELECT 1")
         cur.fetchone()
         cur.close()
         conn.rollback()
-        return True
+        return time.perf_counter() - t0
     except Exception:
+        return None
+
+
+def _conectar():
+    """Abre una conexión rápida: si la nueva sale lenta, la cierra y prueba otra."""
+    ultima = None
+    for intento in range(_INTENTOS):
+        conn = psycopg2.connect(**_parametros())
+        dt = _medir(conn)
+        if dt is not None and dt < _LENTA_SEG:
+            return conn
+        if intento < _INTENTOS - 1:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        else:
+            ultima = conn
+    if ultima is not None and _medir(ultima) is not None:
+        print("Conexión a la base: no se logró una rápida, se usa la última", flush=True)
+        return ultima
+    return psycopg2.connect(**_parametros())
+
+
+def _sana(conn, desde):
+    """True si la conexión sirve (y es rápida). Solo se prueba si estuvo quieta un rato."""
+    if conn.closed:
         return False
+    if time.time() - desde < _PING_SI_INACTIVA_SEG:
+        return True
+    dt = _medir(conn)
+    return dt is not None and dt < _LENTA_SEG
 
 
 def obtener_conexion():
@@ -126,4 +162,4 @@ def obtener_conexion():
             real.close()
         except Exception:
             pass
-    return _Conexion(psycopg2.connect(**_parametros()), del_pool=True)
+    return _Conexion(_conectar(), del_pool=True)
