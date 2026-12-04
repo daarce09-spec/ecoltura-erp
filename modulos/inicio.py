@@ -11,6 +11,7 @@ Todo es de SOLO LECTURA. Cada bloque va en su propio try: si una consulta falla,
 el inicio igual carga (con ese bloque vacío) y nunca bloquea el Admin.
 La base guarda la hora de Costa Rica, así que NOW() ya es hora local.
 """
+import time
 from db.conexion import obtener_conexion
 
 PERIODOS = {
@@ -221,16 +222,27 @@ def datos_inicio(periodo):
         periodo = "semana"
     datos = {"periodo": periodo, "periodo_txt": PERIODOS[periodo][2], "comparado": PERIODOS[periodo][3],
              "cifras": None, "tareas": [], "recientes": [], "reparto": None, "hora": 12, "fecha": ""}
+    # Tiempos de cada parte (salen en los Deploy Logs de Railway como "Inicio tiempos")
+    t0 = time.perf_counter(); tiempos = []
+    def marca(nombre):
+        tiempos.append(f"{nombre}={round((time.perf_counter() - t0) * 1000)}ms")
     with obtener_conexion() as conn:
+        marca("conexion")
         cur = conn.cursor()
         ahora = _seguro(cur, conn, lambda c: (c.execute("SELECT LOCALTIMESTAMP"), c.fetchone()[0])[1], None)
+        marca("primera_consulta")
         if ahora:
             datos["hora"] = ahora.hour
             datos["fecha"] = f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month - 1]}"
         datos["cifras"] = _seguro(cur, conn, lambda c: _cifras(c, periodo), None)
+        marca("cifras")
         datos["tareas"] = _seguro(cur, conn, _por_hacer, [])
+        marca("por_hacer")
         datos["recientes"] = _seguro(cur, conn, _recientes, [])
+        marca("recientes")
         datos["reparto"] = _seguro(cur, conn, _reparto, None)
+        marca("reparto")
+    print("Inicio tiempos:", " ".join(tiempos), flush=True)
     h = datos["hora"]
     datos["saludo"] = "Buenos días" if h < 12 else ("Buenas tardes" if h < 19 else "Buenas noches")
     return datos
