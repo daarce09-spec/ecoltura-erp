@@ -491,7 +491,8 @@
 </script>
 <script>
   // "Marcar alistado": primero pregunta con un modal. Al confirmar, marca el pedido
-  // y abre WhatsApp con el aviso para el cliente (pedido alistado, link y SINPE).
+  // y, solo en pedidos de feria o sin ubicación, abre WhatsApp con el aviso manual.
+  // A domicilio el aviso "va en camino" sale automático desde el servidor.
   // WhatsApp se abre en el mismo toque de "Sí" para que el celular no lo bloquee.
   (function () {
     if (window.__alModal) return;
@@ -520,7 +521,7 @@
           el('alTexto').textContent = 'Se abre WhatsApp con el aviso para el cliente: pedido alistado, link del pedido y datos de SINPE.';
           el('alSi').innerHTML = '<i class="bi bi-whatsapp me-1"></i>Sí, pasar y avisar';
         } else {
-          el('alTexto').textContent = 'Este pedido no tiene un celular válido, así que no se puede avisar por WhatsApp.';
+          el('alTexto').textContent = 'El cliente recibe automático por WhatsApp el aviso de que su pedido va en camino.';
           el('alSi').textContent = 'Sí, pasar a Reparto';
         }
         m.classList.add('abierto');

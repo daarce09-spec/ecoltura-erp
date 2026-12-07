@@ -227,8 +227,11 @@ def bandeja_pedidos():
             "directa": entrega == "directa",
             "proximo_viernes": bool(corte_hoy and estado == "Pendiente" and creado and creado >= corte_hoy),
             "falta_ubicacion": estado == "Pendiente" and entrega != "feria" and bool(sin_punto),
+            # El aviso manual solo queda para la feria y para pedir la ubicación que falta.
+            # A domicilio el cliente recibe solo el aviso automático "va en camino".
             "wa_alistado": link_whatsapp_alistado(celular, nombre, total, token, entrega,
-                                                  entrega != "feria" and bool(sin_punto)) if estado == "Pendiente" else "",
+                                                  entrega != "feria" and bool(sin_punto))
+                           if estado == "Pendiente" and (entrega == "feria" or sin_punto) else "",
         }
         if estado == "Pendiente":
             por_entregar += float(total_est or 0)
@@ -281,7 +284,11 @@ def pedido_seguimiento(id):
         cur = conn.cursor()
         cur.execute("UPDATE pedidos SET seguimiento = %s, orden_reparto = NULL WHERE id = %s AND estado = 'Pendiente'",
                     (valor, id))
+        cambiado = cur.rowcount
         conn.commit()
+    if valor == "Alistado" and cambiado:
+        from modulos.whatsapp_avisos import avisar
+        avisar(id, "pedido_en_camino")   # solo a domicilio y una sola vez por pedido
     flash(f"Pedido #{id}: {valor.lower()}.", "success")
     if request.form.get("volver") == "detalle":
         return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
@@ -1213,6 +1220,8 @@ def avisar_entrega(celular, id):
         notificar_cliente(celular, "ECOLTURA", "Tu pedido fue entregado. ¡Gracias por apoyar productos locales! 🌱", "/")
     except Exception as ex:
         print(f"No se pudo avisar al cliente del pedido #{id}: {ex}")
+    from modulos.whatsapp_avisos import avisar
+    avisar(id, "pedido_entregado")
 
 
 @pedidos_bp.route("/admin/pedidos/<int:id>/convertir", methods=["POST"])
@@ -1276,7 +1285,11 @@ def pedido_rechazar(id):
             UPDATE pedidos SET estado='Rechazado', gestionado=NOW()
             WHERE id=%s AND estado='Pendiente'
         """, (id,))
+        cambiado = cur.rowcount
         conn.commit()
+    if cambiado and request.form.get("avisar") != "no":
+        from modulos.whatsapp_avisos import avisar
+        avisar(id, "pedido_cancelado")
 
     flash(f"Pedido #{id} rechazado.", "danger")
     return redirect(url_for("pedidos_bp.bandeja_pedidos"))
