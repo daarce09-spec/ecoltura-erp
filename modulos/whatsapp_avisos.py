@@ -1,0 +1,177 @@
+# -*- coding: utf-8 -*-
+"""
+Avisos automáticos por WhatsApp al cliente (plantillas aprobadas por Meta, vía Dualhook).
+
+  pedido_recibido     → pedido nuevo desde la tienda           (nombre, total, botón al pedido)
+  pedido_actualizado  → el cliente cambió o sumó a su pedido   (nombre, total, botón al pedido)
+  pedido_cancelado    → se canceló el pedido                   (nombre)
+  pedido_en_camino    → la oficina lo marca Alistado (domicilio) (nombre, botón al pedido)
+  pedido_entregado    → se entregó                             (nombre)
+
+Variables en Railway (Admin y tienda):
+  DUALHOOK_API_KEY   → clave de Dualhook (sin ella no se manda nada)
+  WHATSAPP_PHONE_ID  → identificador del número en Meta
+  WHATSAPP_IDIOMA    → opcional, código del idioma de las plantillas (por defecto es_CR)
+  WHATSAPP_SOLO_A    → opcional, celulares (8 dígitos, separados por coma) a los que SÍ se manda.
+                       En pruebas (ENTORNO=pruebas) sin esta variable no se manda a nadie.
+
+Todo corre en segundo plano: si WhatsApp falla, el pedido sigue normal y el error
+queda anotado en la tabla whatsapp_mensajes.
+"""
+import os
+import json
+import threading
+import urllib.request
+import urllib.error
+
+from db.conexion import obtener_conexion
+import modulos.whatsapp  # noqa: F401  (crea la tabla whatsapp_mensajes)
+
+API = "https://api.dualhook.com/v25.0/{}/messages"
+UNA_VEZ = ("pedido_recibido", "pedido_cancelado", "pedido_en_camino", "pedido_entregado")
+CON_BOTON = ("pedido_recibido", "pedido_actualizado", "pedido_en_camino")
+CON_TOTAL = ("pedido_recibido", "pedido_actualizado")
+
+
+def _asegurar_columnas():
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("""ALTER TABLE whatsapp_mensajes
+                           ADD COLUMN IF NOT EXISTS pedido_id INTEGER,
+                           ADD COLUMN IF NOT EXISTS plantilla VARCHAR(60)""")
+            cur.execute("CREATE INDEX IF NOT EXISTS ix_wa_pedido ON whatsapp_mensajes (pedido_id, plantilla)")
+            conn.commit()
+    except Exception as ex:
+        print("No se pudieron asegurar las columnas de avisos WhatsApp:", ex)
+
+
+_asegurar_columnas()
+
+
+def _cel8(celular):
+    d = "".join(c for c in str(celular or "") if c.isdigit())
+    if len(d) > 8 and d.startswith("506"):
+        d = d[3:]
+    return d if len(d) == 8 else ""
+
+
+def _permitido(cel8):
+    solo = [_cel8(x) for x in (os.environ.get("WHATSAPP_SOLO_A") or "").split(",") if _cel8(x)]
+    if solo:
+        return cel8 in solo
+    return os.environ.get("ENTORNO", "").lower() != "pruebas"
+
+
+def _primer_nombre(nombre):
+    p = (nombre or "").strip().split(" ")[0].capitalize()
+    return p or "cliente"
+
+
+def _colones(x):
+    return f"{float(x or 0):,.0f}".replace(",", ".")
+
+
+def _cuerpo(cel8, plantilla, idioma, nombre, total, token):
+    params = [{"type": "text", "text": _primer_nombre(nombre)}]
+    if plantilla in CON_TOTAL:
+        params.append({"type": "text", "text": _colones(total)})
+    comps = [{"type": "body", "parameters": params}]
+    if plantilla in CON_BOTON:
+        comps.append({"type": "button", "sub_type": "url", "index": "0",
+                      "parameters": [{"type": "text", "text": token or ""}]})
+    return {"messaging_product": "whatsapp", "to": "506" + cel8, "type": "template",
+            "template": {"name": plantilla, "language": {"code": idioma}, "components": comps}}
+
+
+def _post(cuerpo):
+    req = urllib.request.Request(
+        API.format(os.environ.get("WHATSAPP_PHONE_ID", "").strip()),
+        data=json.dumps(cuerpo).encode("utf-8"), method="POST",
+        headers={"Authorization": "Bearer " + os.environ.get("DUALHOOK_API_KEY", "").strip(),
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return True, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return False, json.loads(e.read() or b"{}")
+        except ValueError:
+            return False, {"error": {"message": f"HTTP {e.code}"}}
+    except Exception as e:
+        return False, {"error": {"message": str(e)}}
+
+
+def _anotar(pedido_id, plantilla, cel8, wamid, estado, datos):
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("""INSERT INTO whatsapp_mensajes
+                             (wamid, direccion, telefono, tipo, texto, estado, datos, pedido_id, plantilla)
+                           VALUES (%s, 'saliente', %s, 'plantilla', %s, %s, %s, %s, %s)
+                           ON CONFLICT (wamid) DO NOTHING""",
+                        (wamid, "506" + cel8, plantilla, estado[:30], json.dumps(datos)[:20000],
+                         pedido_id, plantilla))
+            conn.commit()
+    except Exception as ex:
+        print("No se pudo anotar el aviso WhatsApp:", ex)
+
+
+def _ya_enviado(pedido_id, plantilla):
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("""SELECT 1 FROM whatsapp_mensajes
+                           WHERE pedido_id = %s AND plantilla = %s AND wamid IS NOT NULL LIMIT 1""",
+                        (pedido_id, plantilla))
+            return cur.fetchone() is not None
+    except Exception:
+        return False
+
+
+def _enviar(pedido_id, plantilla):
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("""SELECT celular, nombre_contacto, total_estimado, token, COALESCE(entrega, 'domicilio')
+                           FROM pedidos WHERE id = %s""", (pedido_id,))
+            fila = cur.fetchone()
+        if not fila:
+            return
+        celular, nombre, total, token, entrega = fila
+        if entrega == "directa":
+            return
+        if plantilla == "pedido_en_camino" and entrega != "domicilio":
+            return
+        cel8 = _cel8(celular)
+        if not cel8 or not _permitido(cel8):
+            return
+        if plantilla in UNA_VEZ and _ya_enviado(pedido_id, plantilla):
+            return
+        idiomas = [os.environ.get("WHATSAPP_IDIOMA", "").strip() or "es_CR"]
+        idiomas += [i for i in ("es_CR", "es") if i not in idiomas]
+        for idioma in idiomas:
+            ok, resp = _post(_cuerpo(cel8, plantilla, idioma, nombre, total, token))
+            if ok:
+                wamid = ((resp.get("messages") or [{}])[0]).get("id")
+                _anotar(pedido_id, plantilla, cel8, wamid, "enviado", resp)
+                print(f"WhatsApp {plantilla} → pedido #{pedido_id} enviado ({idioma}).")
+                return
+            err = resp.get("error") or {}
+            # 132001 = esa plantilla no existe en ese idioma: se prueba el siguiente código
+            if err.get("code") != 132001:
+                break
+        _anotar(pedido_id, plantilla, cel8, None, "error", resp)
+        print(f"WhatsApp {plantilla} → pedido #{pedido_id} falló: {err.get('message') or resp}")
+    except Exception as ex:
+        print(f"WhatsApp {plantilla} → pedido #{pedido_id} error: {ex}")
+
+
+def avisar(pedido_id, plantilla):
+    """Manda el aviso en segundo plano. Nunca frena ni rompe lo que lo llama."""
+    if not pedido_id or not os.environ.get("DUALHOOK_API_KEY") or not os.environ.get("WHATSAPP_PHONE_ID"):
+        return
+    try:
+        threading.Thread(target=_enviar, args=(pedido_id, plantilla), daemon=True).start()
+    except Exception as ex:
+        print("No se pudo iniciar el aviso WhatsApp:", ex)

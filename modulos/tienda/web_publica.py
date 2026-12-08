@@ -13,6 +13,7 @@ from db.conexion import obtener_conexion
 from modulos.push import notificar_admins, vincular_suscripciones_huerfanas
 from modulos.categorias import asegurar_categorias
 from modulos.correo import correo_valido, enviar_confirmacion_pedido
+from modulos.whatsapp_avisos import avisar as avisar_whatsapp
 from datetime import datetime, timedelta
 
 
@@ -678,6 +679,9 @@ def api_pedidos():
     except Exception as ex:
         print(f"No se pudo preparar el correo del pedido #{pedido_id}: {ex}")
 
+    # Aviso por WhatsApp al cliente (en segundo plano)
+    avisar_whatsapp(pedido_id, "pedido_actualizado" if unido else "pedido_recibido")
+
     return jsonify({"ok": True, "pedido_id": pedido_id, "token": token, "unido": unido,
                     "proximo_viernes": _es_viernes() and not unido,
                     "correo": correo if os.environ.get("RESEND_API_KEY") else ""})
@@ -949,6 +953,7 @@ def api_pedido_editar(token):
         enviar_confirmacion_pedido(correo, token, _base_tienda(), "editado")
     except Exception as ex:
         print(f"No se pudo preparar el correo del pedido #{pedido_id}: {ex}")
+    avisar_whatsapp(pedido_id, "pedido_actualizado")
     return jsonify({"ok": True, "pedido_id": pedido_id, "total": total,
                     "correo": correo if os.environ.get("RESEND_API_KEY") else ""})
 
@@ -980,6 +985,7 @@ def api_pedido_cancelar(token):
         enviar_confirmacion_pedido(correo, token, _base_tienda(), "cancelado")
     except Exception as ex:
         print(f"No se pudo preparar el correo de cancelación del pedido #{pedido_id}: {ex}")
+    avisar_whatsapp(pedido_id, "pedido_cancelado")
     return jsonify({"ok": True})
 
 
