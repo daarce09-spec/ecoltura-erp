@@ -60,6 +60,16 @@
 
   details.rech summary { cursor:pointer; font-weight:700; color:#842029; font-size:.9rem; }
 
+  /* Arrastrar tarjetas (solo en computadora): siempre hacia adelante */
+  @media (min-width: 992px) and (hover: hover) and (pointer: fine) {
+    .kb-card[data-etapa] { cursor:grab; }
+  }
+  .kb-card.arrastrando { opacity:.45; transform:rotate(1.5deg); }
+  .kb-col.destino-ok { outline:2.5px dashed #3E6B22; outline-offset:-4px; background:#EAF2E3; }
+  .kb-col.destino-ok .kb-col-head::after { content:"Soltá aquí"; font-size:.72rem; font-weight:700; color:#3E6B22;
+                                           background:white; border-radius:999px; padding:1px 10px; }
+  .kb-col.destino-no { opacity:.55; }
+
   @media (max-width: 991px) {
     .kb-tabs { display:flex; }
     .kb-board { display:block; }
@@ -132,7 +142,8 @@
 
 {% macro tarjeta(p, tipo) %}
 <div class="kb-card {{ 'por-cobrar' if tipo == 'entregados' and p.por_cobrar }}"
-     {% if tipo == 'entregados' %}data-estado="{{ 'cobrar' if p.por_cobrar else 'cobrado' }}"{% endif %}>
+     {% if tipo == 'entregados' %}data-estado="{{ 'cobrar' if p.por_cobrar else 'cobrado' }}"
+     {% else %}data-etapa="{{ 'reparto' if p.seguimiento == 'Alistado' else 'pendientes' }}"{% endif %}>
   <div class="d-flex justify-content-between align-items-start gap-2">
     <div style="min-width:0">
       <div class="nom">#{{ p.id }} · {{ p.nombre }}{% if p.modificado %}<span class="marca-mod">Modificado</span>{% endif %}</div>
@@ -429,6 +440,50 @@
     pagoSi.checked = false; pagoSinpe.checked = false; pagoNo.checked = false; actualizarVender();
     bootstrap.Modal.getOrCreateInstance(mVender).show();
   }));
+
+  // ── Arrastrar tarjetas entre columnas (solo computadora) ──
+  // Solo hacia adelante: Pendientes → Reparto → Entregados. Al soltar se usa el mismo
+  // botón de siempre ("Pasar a Reparto" o "Pasar a venta"), con su ventana de confirmación.
+  const tablero = document.getElementById('kbBoard');
+  const SIGUIENTE = { pendientes: 'reparto', reparto: 'entregados' };
+  const puedeArrastrar = window.matchMedia('(min-width: 992px) and (hover: hover) and (pointer: fine)').matches;
+  if (tablero && puedeArrastrar) {
+    let arrastrada = null;
+    tablero.querySelectorAll('.kb-card[data-etapa]').forEach(card => {
+      card.setAttribute('draggable', 'true');
+      card.addEventListener('dragstart', e => {
+        if (e.target.closest('a, button, input, form') && e.target !== card) { e.preventDefault(); return; }
+        arrastrada = card;
+        card.classList.add('arrastrando');
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', ''); } catch (err) {}
+        const destino = SIGUIENTE[card.dataset.etapa];
+        cols.forEach(c => {
+          if (c.dataset.col === destino) c.classList.add('destino-ok');
+          else if (c.dataset.col !== card.dataset.etapa) c.classList.add('destino-no');
+        });
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('arrastrando');
+        cols.forEach(c => c.classList.remove('destino-ok', 'destino-no'));
+        arrastrada = null;
+      });
+    });
+    cols.forEach(col => {
+      col.addEventListener('dragover', e => {
+        if (arrastrada && SIGUIENTE[arrastrada.dataset.etapa] === col.dataset.col) {
+          e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+        }
+      });
+      col.addEventListener('drop', e => {
+        if (!arrastrada || SIGUIENTE[arrastrada.dataset.etapa] !== col.dataset.col) return;
+        e.preventDefault();
+        const card = arrastrada;
+        const boton = col.dataset.col === 'reparto' ? card.querySelector('.js-alistar') : card.querySelector('.js-vender');
+        if (boton) boton.click();
+      });
+    });
+  }
 
   // ── Modal: marcar pagado ──
   const mPagar = document.getElementById('modalPagar');
