@@ -82,6 +82,17 @@
   .rp-modal.alerta .si { background:#b3261e; border-color:#b3261e !important; }
   @keyframes rpFondo { from { opacity:0 } to { opacity:1 } }
   @keyframes rpSube { from { transform:translateY(24px); opacity:0 } to { transform:none; opacity:1 } }
+  /* Arrastrar paradas para cambiar el orden (mouse o dedo, desde la manija bajo el número) */
+  .rp-izq { display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .rp-asa { width:36px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:8px;
+            color:#9AA39A; font-size:1.25rem; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .rp-asa:hover { background:#F4F4F2; color:#3E6B22; }
+  .rp-card.levantada { z-index:2500; box-shadow:0 14px 34px rgba(26,28,24,.22); transition:none;
+                       border-color:#3E6B22; }
+  .rp-card.levantada .rp-asa { cursor:grabbing; color:#3E6B22; }
+  .rp-hueco { border:2px dashed #3E6B22; border-radius:16px; background:#EFF5EA; margin-bottom:12px; }
+  body.rp-arrastrando { user-select:none; -webkit-user-select:none; }
+  .rp-guardando { opacity:.6; pointer-events:none; }
   .rp-vacio { text-align:center; color:#8a948a; padding:40px 16px; background:#f6f8f6; border-radius:16px; }
 </style>
 
@@ -123,9 +134,13 @@
 
 {% for e in ruta %}
 {% set es_sig = loop.first %}
-<div class="rp-card {{ 'siguiente' if es_sig }} {{ 'fallida' if e.fallida }}">
+{% set movible = not e.fallida and ruta|length > 1 %}
+<div class="rp-card {{ 'siguiente' if es_sig }} {{ 'fallida' if e.fallida }}" {% if movible %}data-id="{{ e.id }}"{% endif %}>
   <div class="rp-top">
-    <div class="rp-num">{{ loop.index }}</div>
+    <div class="rp-izq">
+      <div class="rp-num">{{ loop.index }}</div>
+      {% if movible %}<div class="rp-asa" title="Arrastrá para cambiar el orden"><i class="bi bi-grip-horizontal"></i></div>{% endif %}
+    </div>
     <div class="rp-info">
       <div class="rp-nombre">{{ e.nombre }}</div>
       {% if e.direccion %}<div class="rp-dir"><i class="bi bi-geo-alt me-1"></i>{{ e.direccion }}</div>{% endif %}
@@ -244,6 +259,87 @@
     </div>
   </div>
 </div>
+<script>
+  // Arrastrar paradas para cambiar el orden de la ruta. Se agarra desde la manija
+  // (debajo del número) con el mouse o el dedo; al soltar se guarda el orden nuevo.
+  (function () {
+    var tarjetas = Array.prototype.slice.call(document.querySelectorAll('.rp-card[data-id]'));
+    if (tarjetas.length < 2) return;
+    var activa = null, hueco = null, inicioY = 0, topInicial = 0, idPuntero = null, scrollTimer = null, ultimaY = 0;
+
+    function movibles() { return Array.prototype.slice.call(document.querySelectorAll('.rp-card[data-id]')); }
+
+    function acomodar(y) {
+      var lista = movibles().filter(function (c) { return c !== activa; });
+      var antes = null;
+      for (var i = 0; i < lista.length; i++) {
+        var r = lista[i].getBoundingClientRect();
+        if (y < r.top + r.height / 2) { antes = lista[i]; break; }
+      }
+      if (antes) { if (hueco.nextSibling !== antes) antes.parentNode.insertBefore(hueco, antes); }
+      else {
+        var ultima = lista[lista.length - 1];
+        if (ultima && ultima.nextSibling !== hueco) ultima.parentNode.insertBefore(hueco, ultima.nextSibling);
+      }
+    }
+    function mover(y) {
+      ultimaY = y;
+      activa.style.top = (topInicial + y - inicioY) + 'px';
+      acomodar(y);
+    }
+    function autoScroll() {
+      if (!activa) return;
+      var margen = 80, vel = 0;
+      if (ultimaY < margen) vel = -12; else if (ultimaY > window.innerHeight - margen) vel = 12;
+      if (vel) { window.scrollBy(0, vel); mover(ultimaY); }
+      scrollTimer = requestAnimationFrame(autoScroll);
+    }
+    function soltar() {
+      if (!activa) return;
+      cancelAnimationFrame(scrollTimer);
+      var c = activa; activa = null;
+      document.body.classList.remove('rp-arrastrando');
+      hueco.parentNode.insertBefore(c, hueco); hueco.remove(); hueco = null;
+      c.classList.remove('levantada');
+      ['position', 'top', 'left', 'width', 'margin'].forEach(function (p) { c.style[p] = ''; });
+      var ids = movibles().map(function (x) { return parseInt(x.dataset.id, 10); });
+      if (ids.join(',') === c.dataset.ordenAntes) return;     // quedó igual
+      movibles().forEach(function (x) { x.classList.add('rp-guardando'); });
+      fetch('/reparto/ordenar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ ids: ids }) })
+        .then(function () { window.location.reload(); })
+        .catch(function () { window.location.reload(); });
+    }
+
+    tarjetas.forEach(function (card) {
+      var asa = card.querySelector('.rp-asa');
+      if (!asa) return;
+      asa.addEventListener('pointerdown', function (e) {
+        if (activa || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        e.preventDefault();
+        activa = card; idPuntero = e.pointerId;
+        card.dataset.ordenAntes = movibles().map(function (x) { return x.dataset.id; }).join(',');
+        var r = card.getBoundingClientRect();
+        hueco = document.createElement('div');
+        hueco.className = 'rp-hueco';
+        hueco.style.height = r.height + 'px';
+        card.parentNode.insertBefore(hueco, card.nextSibling);
+        inicioY = e.clientY; topInicial = r.top;
+        card.style.position = 'fixed'; card.style.top = r.top + 'px'; card.style.left = r.left + 'px';
+        card.style.width = r.width + 'px'; card.style.margin = '0';
+        card.classList.add('levantada');
+        document.body.classList.add('rp-arrastrando');
+        try { asa.setPointerCapture(idPuntero); } catch (err) {}
+        if (navigator.vibrate) { try { navigator.vibrate(15); } catch (err) {} }
+        ultimaY = e.clientY;
+        scrollTimer = requestAnimationFrame(autoScroll);
+      });
+      asa.addEventListener('pointermove', function (e) { if (activa === card && e.pointerId === idPuntero) mover(e.clientY); });
+      asa.addEventListener('pointerup', soltar);
+      asa.addEventListener('pointercancel', soltar);
+    });
+  })();
+</script>
 <script>
   // Cambia la alerta gris del navegador por un modal propio en las acciones de Reparto.
   // Se registra una sola vez aunque htmx vuelva a cargar esta pantalla.

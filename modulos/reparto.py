@@ -27,7 +27,7 @@ import os
 import time
 import urllib.request
 from datetime import datetime, timedelta
-from flask import Blueprint, render_template, request, redirect, url_for, flash
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify
 from db.conexion import obtener_conexion
 from modulos.pedidos import convertir_en_venta, avisar_entrega, METODOS_PAGO
 
@@ -335,6 +335,27 @@ def mover(id):
                     cur.execute("UPDATE pedidos SET orden_reparto = %s WHERE id = %s", (pos, pid))
                 conn.commit()
     return redirect(url_for("reparto_bp.reparto"))
+
+
+@reparto_bp.route("/reparto/ordenar", methods=["POST"])
+def ordenar():
+    """Guarda el orden de la ruta tal como lo dejó el repartidor al arrastrar las tarjetas."""
+    datos = request.get_json(silent=True) or {}
+    try:
+        nuevos = [int(x) for x in datos.get("ids", [])]
+    except (TypeError, ValueError):
+        return jsonify({"ok": False}), 400
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        ruta, _ = armar_ruta(cur, permitir_api=False)
+        actuales = [e["id"] for e in ruta if not e["fallida"]]
+        # Solo se acepta si trae exactamente las mismas paradas (pudo cambiar mientras tanto)
+        if sorted(nuevos) != sorted(actuales):
+            return jsonify({"ok": False, "recargar": True}), 409
+        for pos, pid in enumerate(nuevos, start=1):
+            cur.execute("UPDATE pedidos SET orden_reparto = %s WHERE id = %s", (pos, pid))
+        conn.commit()
+    return jsonify({"ok": True})
 
 
 @reparto_bp.route("/reparto/recalcular", methods=["POST"])
