@@ -84,8 +84,10 @@
   @keyframes rpSube { from { transform:translateY(24px); opacity:0 } to { transform:none; opacity:1 } }
   /* Arrastrar paradas para cambiar el orden (mouse o dedo, desde la manija bajo el número) */
   .rp-izq { display:flex; flex-direction:column; align-items:center; gap:4px; }
+  @media (hover: hover) and (pointer: fine) { .rp-card[data-id] { cursor:grab; } }
+  .rp-card[data-id] .rp-num { cursor:grab; touch-action:none; }
   .rp-asa { width:36px; height:28px; display:flex; align-items:center; justify-content:center; border-radius:8px;
-            color:#9AA39A; font-size:1.25rem; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+            color:#6E6E69; font-size:1.35rem; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
   .rp-asa:hover { background:#F4F4F2; color:#3E6B22; }
   .rp-card.levantada { z-index:2500; box-shadow:0 14px 34px rgba(26,28,24,.22); transition:none;
                        border-color:#3E6B22; }
@@ -260,12 +262,16 @@
   </div>
 </div>
 <script>
-  // Arrastrar paradas para cambiar el orden de la ruta. Se agarra desde la manija
-  // (debajo del número) con el mouse o el dedo; al soltar se guarda el orden nuevo.
+  // Arrastrar paradas para cambiar el orden de la ruta.
+  //  · Computadora: se agarra la tarjeta desde cualquier parte que no sea un botón.
+  //  · Celular: se mantiene presionada la tarjeta (o se agarra de la manija ⠿ al instante).
+  // Al soltar se guarda el orden nuevo.
   (function () {
     var tarjetas = Array.prototype.slice.call(document.querySelectorAll('.rp-card[data-id]'));
     if (tarjetas.length < 2) return;
     var activa = null, hueco = null, inicioY = 0, topInicial = 0, idPuntero = null, scrollTimer = null, ultimaY = 0;
+    var espera = null;   // presión larga pendiente (celular) o mouse que todavía no se movió
+    var INTERACTIVO = 'a, button, input, select, textarea, label, summary, details, form';
 
     function movibles() { return Array.prototype.slice.call(document.querySelectorAll('.rp-card[data-id]')); }
 
@@ -289,12 +295,31 @@
     }
     function autoScroll() {
       if (!activa) return;
-      var margen = 80, vel = 0;
-      if (ultimaY < margen) vel = -12; else if (ultimaY > window.innerHeight - margen) vel = 12;
+      var margen = 90, vel = 0;
+      if (ultimaY < margen) vel = -14; else if (ultimaY > window.innerHeight - margen) vel = 14;
       if (vel) { window.scrollBy(0, vel); mover(ultimaY); }
       scrollTimer = requestAnimationFrame(autoScroll);
     }
+    function levantar(card, y) {
+      espera = null;
+      activa = card;
+      card.dataset.ordenAntes = movibles().map(function (x) { return x.dataset.id; }).join(',');
+      var r = card.getBoundingClientRect();
+      hueco = document.createElement('div');
+      hueco.className = 'rp-hueco';
+      hueco.style.height = r.height + 'px';
+      card.parentNode.insertBefore(hueco, card.nextSibling);
+      inicioY = y; topInicial = r.top;
+      card.style.position = 'fixed'; card.style.top = r.top + 'px'; card.style.left = r.left + 'px';
+      card.style.width = r.width + 'px'; card.style.margin = '0';
+      card.classList.add('levantada');
+      document.body.classList.add('rp-arrastrando');
+      if (navigator.vibrate) { try { navigator.vibrate(20); } catch (err) {} }
+      ultimaY = y;
+      scrollTimer = requestAnimationFrame(autoScroll);
+    }
     function soltar() {
+      if (espera) { clearTimeout(espera.timer); espera = null; }
       if (!activa) return;
       cancelAnimationFrame(scrollTimer);
       var c = activa; activa = null;
@@ -311,32 +336,50 @@
         .catch(function () { window.location.reload(); });
     }
 
+    // Con una tarjeta levantada, el dedo no mueve la página (la mueve el auto-scroll)
+    document.addEventListener('touchmove', function (e) { if (activa) e.preventDefault(); }, { passive: false });
+
     tarjetas.forEach(function (card) {
-      var asa = card.querySelector('.rp-asa');
-      if (!asa) return;
-      asa.addEventListener('pointerdown', function (e) {
+      card.addEventListener('pointerdown', function (e) {
         if (activa || (e.pointerType === 'mouse' && e.button !== 0)) return;
-        e.preventDefault();
-        activa = card; idPuntero = e.pointerId;
-        card.dataset.ordenAntes = movibles().map(function (x) { return x.dataset.id; }).join(',');
-        var r = card.getBoundingClientRect();
-        hueco = document.createElement('div');
-        hueco.className = 'rp-hueco';
-        hueco.style.height = r.height + 'px';
-        card.parentNode.insertBefore(hueco, card.nextSibling);
-        inicioY = e.clientY; topInicial = r.top;
-        card.style.position = 'fixed'; card.style.top = r.top + 'px'; card.style.left = r.left + 'px';
-        card.style.width = r.width + 'px'; card.style.margin = '0';
-        card.classList.add('levantada');
-        document.body.classList.add('rp-arrastrando');
-        try { asa.setPointerCapture(idPuntero); } catch (err) {}
-        if (navigator.vibrate) { try { navigator.vibrate(15); } catch (err) {} }
-        ultimaY = e.clientY;
-        scrollTimer = requestAnimationFrame(autoScroll);
+        var enAsa = e.target.closest('.rp-asa, .rp-num');
+        if (!enAsa && e.target.closest(INTERACTIVO)) return;
+        idPuntero = e.pointerId;
+        if (enAsa) {
+          e.preventDefault();
+          try { card.setPointerCapture(idPuntero); } catch (err) {}
+          levantar(card, e.clientY);
+          return;
+        }
+        // Resto de la tarjeta: mouse → al moverse un poco; dedo → al mantener presionado
+        espera = { card: card, x: e.clientX, y: e.clientY, raton: e.pointerType === 'mouse', timer: null };
+        if (!espera.raton) {
+          espera.timer = setTimeout(function () {
+            if (espera && espera.card === card) {
+              try { card.setPointerCapture(idPuntero); } catch (err) {}
+              levantar(card, espera.y);
+            }
+          }, 400);
+        }
       });
-      asa.addEventListener('pointermove', function (e) { if (activa === card && e.pointerId === idPuntero) mover(e.clientY); });
-      asa.addEventListener('pointerup', soltar);
-      asa.addEventListener('pointercancel', soltar);
+      card.addEventListener('pointermove', function (e) {
+        if (e.pointerId !== idPuntero) return;
+        if (activa === card) { mover(e.clientY); return; }
+        if (espera && espera.card === card) {
+          var dist = Math.abs(e.clientX - espera.x) + Math.abs(e.clientY - espera.y);
+          if (espera.raton && dist > 6) {
+            e.preventDefault();
+            try { card.setPointerCapture(idPuntero); } catch (err) {}
+            var y0 = espera.y; levantar(card, y0); mover(e.clientY);
+          } else if (!espera.raton && dist > 10) {
+            clearTimeout(espera.timer); espera = null;     // se está moviendo la página
+          }
+        }
+      });
+      card.addEventListener('pointerup', soltar);
+      card.addEventListener('pointercancel', soltar);
+      // Evita el menú de "copiar texto" al mantener presionado en el celular
+      card.addEventListener('contextmenu', function (e) { if (activa || espera) e.preventDefault(); });
     });
   })();
 </script>
