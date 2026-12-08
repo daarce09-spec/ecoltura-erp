@@ -209,6 +209,25 @@
   form.addEventListener("focusout", () => setTimeout(() => {
     if (!esCampo(document.activeElement) || !form.contains(document.activeElement)) form.classList.remove("escribiendo");
   }, 150));
+  // Si se cierra el teclado con "atrás" o "Ir", el campo sigue marcado y la barra
+  // (con "Guardar venta") no volvía. Ahora se detecta que el teclado se cerró.
+  form.addEventListener("keydown", e => {
+    if (e.key === "Enter" && esCampo(e.target) && e.target.tagName !== "TEXTAREA" && e.target !== inputCliente && e.target !== buscar) {
+      e.preventDefault(); e.target.blur();
+    }
+  });
+  if (window.visualViewport) {
+    let altoMax = window.visualViewport.height;
+    window.visualViewport.addEventListener("resize", function alCambiar() {
+      if (!document.body.contains(form)) { window.visualViewport.removeEventListener("resize", alCambiar); return; }
+      const alto = window.visualViewport.height;
+      if (alto > altoMax) altoMax = alto;
+      if (altoMax - alto < 120 && form.classList.contains("escribiendo")) {
+        form.classList.remove("escribiendo");
+        if (esCampo(document.activeElement) && document.activeElement !== inputCliente && document.activeElement !== buscar) document.activeElement.blur();
+      }
+    });
+  }
 
 
     // ── CLIENTE ──
