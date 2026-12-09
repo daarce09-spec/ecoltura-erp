@@ -52,6 +52,7 @@
 <script>
 (function () {
   var pk = window.ecoPk, destino = {{ destino|tojson }};
+  pk.marcarAbierto();      // ya entró con usuario y contraseña
   function seguir() { window.location.replace(destino); }
   // Sin soporte, o ya activado en este aparato: no se pregunta
   var forzar = /[?&]forzar=1/.test(location.search);

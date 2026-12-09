@@ -72,7 +72,9 @@ window.ecoPk = (function () {
     try { localStorage.setItem('eco_pk', '1'); } catch (e) {}
     return d;
   }
+  // La app quedó abierta en esta pestaña/app (se borra sola al cerrarla)
+  function marcarAbierto() { try { sessionStorage.setItem('eco_abierto', '1'); } catch (e) {} }
   function tiene() { try { return localStorage.getItem('eco_pk') === '1'; } catch (e) { return false; } }
-  return { soportado: soportado, nombreMetodo: nombreMetodo, registrar: registrar, entrar: entrar, tiene: tiene };
+  return { marcarAbierto: marcarAbierto, soportado: soportado, nombreMetodo: nombreMetodo, registrar: registrar, entrar: entrar, tiene: tiene };
 })();
 </script>

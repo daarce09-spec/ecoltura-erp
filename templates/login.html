@@ -102,6 +102,7 @@
     boton.classList.add('cargando');
     try {
       var d = await pk.entrar(siguiente);
+      pk.marcarAbierto();
       window.location.replace(d.destino || '/menu');
     } catch (e) {
       boton.classList.remove('cargando');

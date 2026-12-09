@@ -2,6 +2,19 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  {% if LOGIN_ACTIVO %}
+  <script>
+    // Como la app del banco: al ABRIR el Admin (app o pestaña nueva) se pide Face ID o
+    // contraseña. Si solo se cambió de app y se volvió, sigue abierto.
+    (function () {
+      var abierto = false;
+      try { abierto = sessionStorage.getItem('eco_abierto') === '1'; } catch (e) { abierto = true; }
+      if (abierto) return;
+      document.documentElement.style.visibility = 'hidden';
+      location.replace('/passkey/bloquear?next=' + encodeURIComponent(location.pathname + location.search));
+    })();
+  </script>
+  {% endif %}
   <title>{% block title %}ECOLTURA | Administración{% endblock %}</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 

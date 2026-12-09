@@ -212,7 +212,8 @@ def exigir_login():
         # y puede activar Face ID o huella en su celular.
         if ruta == "/reparto" or ruta.startswith("/reparto/") or ruta == "/logout":
             return None
-        if ruta.startswith(("/passkey/activar", "/passkey/registro/", "/passkey/latido", "/passkey/estado")):
+        if ruta.startswith(("/passkey/activar", "/passkey/registro/", "/passkey/latido", "/passkey/estado",
+                            "/passkey/bloquear")):
             return None
         if ruta.startswith("/api/") or "/api/" in ruta or request.method != "GET":
             return jsonify({"error": "No autorizado"}), 403

@@ -247,6 +247,16 @@ def latido():
     return ("", 204)
 
 
+@passkeys_bp.route("/passkey/bloquear")
+def bloquear():
+    """Se abrió el Admin de nuevo (app o pestaña nueva): se cierra la sesión y se pide
+    Face ID o contraseña, como la app del banco. Es una navegación (no un fetch) para que
+    la página vieja no alcance a mandar nada más que vuelva a dejar la sesión abierta."""
+    session.clear()
+    destino = _destino_seguro(request.args.get("next"), "/menu")
+    return redirect(url_for("login", next=destino, bloqueo=1))
+
+
 @passkeys_bp.route("/passkey/estado")
 def estado():
     return jsonify({"ok": bool(rol_actual())})
