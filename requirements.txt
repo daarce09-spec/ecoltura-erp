@@ -4,3 +4,4 @@ gunicorn==21.2.0
 pywebpush==2.0.0
 
 reportlab==4.2.5
+webauthn>=2.2,<3

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ecoltura</title>
+<meta name="theme-color" content="#3E6B22">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+       background:#f1f5ee;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2d1f}
+  .caja{width:100%;max-width:380px;margin:16px;background:#fff;border-radius:16px;
+        padding:28px 24px;box-shadow:0 6px 24px rgba(0,0,0,.08);text-align:center}
+  .icono{width:84px;height:84px;margin:0 auto 12px;border-radius:50%;background:#EFF5EA;
+         display:flex;align-items:center;justify-content:center}
+  .icono svg{width:44px;height:44px;stroke:#3E6B22}
+  h1{font-size:20px;margin:4px 0 8px}
+  p{color:#55604f;font-size:15px;line-height:1.4;margin:0 0 16px}
+  label{display:block;text-align:left;font-size:13px;font-weight:600;margin:12px 0 4px}
+  input{width:100%;padding:12px;font-size:16px;border:1px solid #cfd8c8;border-radius:10px}
+  button{width:100%;margin-top:18px;padding:13px;font-size:16px;font-weight:700;color:#fff;
+         background:#3f7d32;border:0;border-radius:10px;cursor:pointer}
+  button:disabled{opacity:.6}
+  .ahora-no{background:none;color:#55604f;font-weight:600;margin-top:8px}
+  .error{background:#fdecea;color:#b3261e;border-radius:8px;padding:10px;font-size:14px;margin-top:12px;display:none}
+  .listo{display:none}
+</style>
+</head>
+<body>
+<div class="caja">
+  <div class="icono">
+    <svg viewBox="0 0 48 48" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 16V10a4 4 0 0 1 4-4h6M32 6h6a4 4 0 0 1 4 4v6M42 32v6a4 4 0 0 1-4 4h-6M16 42h-6a4 4 0 0 1-4-4v-6"/>
+      <path d="M17 18v3M31 18v3M24 18v9h-2M18 32c3.5 3 8.5 3 12 0"/>
+    </svg>
+  </div>
+  <div id="paso1">
+    <h1>¿Entrar con <span class="pk-metodo">Face ID</span>?</h1>
+    <p>La próxima vez entrás a {{ 'Reparto' if rol == 'reparto' else 'Ecoltura' }} con <span class="pk-metodo">Face ID</span>, sin escribir la contraseña. Se activa solo en este aparato.</p>
+    <label for="nombre">Nombre de este aparato</label>
+    <input id="nombre" value="{{ nombre_sugerido }}" maxlength="80" placeholder="Ej: iPhone de Sando">
+    <button type="button" id="activar">Activar <span class="pk-metodo">Face ID</span></button>
+    <button type="button" class="ahora-no" id="ahoraNo">Ahora no</button>
+    <div class="error" id="error"></div>
+  </div>
+  <div class="listo" id="listo">
+    <h1>¡Listo! ✅</h1>
+    <p>Desde ahora podés entrar con <span class="pk-metodo">Face ID</span> en este aparato.</p>
+  </div>
+</div>
+
+{% include "_passkey_js.html" %}
+<script>
+(function () {
+  var pk = window.ecoPk, destino = {{ destino|tojson }};
+  function seguir() { window.location.replace(destino); }
+  // Sin soporte, o ya activado en este aparato: no se pregunta
+  var forzar = /[?&]forzar=1/.test(location.search);
+  if (!pk.soportado() || (pk.tiene() && !forzar)) { seguir(); return; }
+  try { if (!forzar && sessionStorage.getItem('eco_pk_ahora_no') === '1') { seguir(); return; } } catch (e) {}
+  document.querySelectorAll('.pk-metodo').forEach(function (s) { s.textContent = pk.nombreMetodo(); });
+
+  document.getElementById('ahoraNo').addEventListener('click', function () {
+    try { sessionStorage.setItem('eco_pk_ahora_no', '1'); } catch (e) {}
+    seguir();
+  });
+  var btn = document.getElementById('activar'), err = document.getElementById('error');
+  btn.addEventListener('click', async function () {
+    err.style.display = 'none';
+    btn.disabled = true;
+    try {
+      await pk.registrar(document.getElementById('nombre').value);
+      document.getElementById('paso1').style.display = 'none';
+      document.getElementById('listo').style.display = 'block';
+      setTimeout(seguir, 1200);
+    } catch (e) {
+      btn.disabled = false;
+      if (e && e.name === 'NotAllowedError') return;          // la persona canceló
+      if (e && e.name === 'InvalidStateError') {               // este aparato ya estaba activado
+        try { localStorage.setItem('eco_pk', '1'); } catch (x) {}
+        seguir(); return;
+      }
+      err.textContent = (e && e.message) || 'No se pudo activar.';
+      err.style.display = 'block';
+    }
+  });
+})();
+</script>
+</body>
+</html>

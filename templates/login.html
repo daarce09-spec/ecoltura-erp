@@ -26,23 +26,98 @@
   button{width:100%;margin-top:18px;padding:13px;font-size:16px;font-weight:700;color:#fff;
          background:#3f7d32;border:0;border-radius:10px;cursor:pointer}
   .error{background:#fdecea;color:#b3261e;border-radius:8px;padding:10px;font-size:14px;margin-bottom:6px}
+  .aviso{background:#EFF5EA;color:#2E5117;border-radius:8px;padding:10px;font-size:14px;margin-bottom:6px}
   small{display:block;margin-top:14px;color:#6b7a66}
+
+  /* Entrar con Face ID / huella (como la app del banco) */
+  .pk{display:none}
+  .pk .titulo{font-size:18px;font-weight:600;color:#55604f;margin:6px 0 16px}
+  .pk-boton{width:104px;height:104px;margin:0 auto;border-radius:50%;background:#EFF5EA;border:0;padding:0;
+            display:flex;align-items:center;justify-content:center;cursor:pointer;
+            box-shadow:0 4px 14px rgba(62,107,34,.18);transition:transform .12s}
+  .pk-boton:active{transform:scale(.95)}
+  .pk-boton svg{width:52px;height:52px;stroke:#3E6B22}
+  .pk-boton.cargando{opacity:.55;pointer-events:none}
+  .enlace{display:inline-block;margin-top:20px;color:#2E6FB5;font-weight:600;font-size:16px;
+          background:none;border:0;width:auto;padding:4px;cursor:pointer}
+  .enlace.chico{font-size:14px;margin-top:14px}
+  #pkError{margin-top:14px}
 </style>
 </head>
 <body>
 {% if ENTORNO_PRUEBAS %}<div style="position:fixed;top:0;left:0;right:0;background:#e67e00;color:#fff;font:700 12px/22px sans-serif;text-align:center">ENTORNO DE PRUEBAS — los datos no son reales</div>{% endif %}
 {% with intro_inicio = False %}{% include "_intro.html" %}{% endwith %}
-<form class="caja" method="post" action="/login" hx-boost="false">
+<div class="caja">
   <img src="/static/img/icon-512.png" alt="Ecoltura">
   <h1>Ecoltura · Admin</h1>
+  {% if bloqueo and not error %}<div class="aviso">Por seguridad, confirmá que sos vos para seguir.</div>{% endif %}
   {% if error %}<div class="error">{{ error }}</div>{% endif %}
-  <input type="hidden" name="next" value="{{ next }}">
-  <label for="usuario">Usuario</label>
-  <input id="usuario" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" required autofocus>
-  <label for="clave">Contraseña</label>
-  <input id="clave" name="clave" type="password" autocomplete="current-password" required>
-  <button type="submit">Entrar</button>
-  <small>Este dispositivo recordará tu sesión por 90 días.</small>
-</form>
+
+  <!-- Entrar con la llave del aparato -->
+  <div class="pk" id="pkVista">
+    <div class="titulo">Ingresar con <span class="pk-metodo">Face ID</span></div>
+    <button type="button" class="pk-boton" id="pkBoton" aria-label="Ingresar con Face ID">
+      <svg viewBox="0 0 48 48" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 16V10a4 4 0 0 1 4-4h6M32 6h6a4 4 0 0 1 4 4v6M42 32v6a4 4 0 0 1-4 4h-6M16 42h-6a4 4 0 0 1-4-4v-6"/>
+        <path d="M17 18v3M31 18v3M24 18v9h-2M18 32c3.5 3 8.5 3 12 0"/>
+      </svg>
+    </button>
+    <div id="pkError" class="error" style="display:none"></div>
+    <button type="button" class="enlace" id="verClave">o ingrese con contraseña</button>
+  </div>
+
+  <!-- Usuario y contraseña (respaldo) -->
+  <form method="post" action="/login" hx-boost="false" id="formClave">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label for="usuario">Usuario</label>
+    <input id="usuario" name="usuario" autocomplete="username" autocapitalize="none" autocorrect="off" required>
+    <label for="clave">Contraseña</label>
+    <input id="clave" name="clave" type="password" autocomplete="current-password" required>
+    <button type="submit">Entrar</button>
+    <button type="button" class="enlace chico" id="verPk" style="display:none">Ingresar con <span class="pk-metodo">Face ID</span></button>
+    <small>Este dispositivo recordará tu sesión.</small>
+  </form>
+</div>
+
+{% include "_passkey_js.html" %}
+<script>
+(function () {
+  var pk = window.ecoPk, siguiente = {{ next|tojson }};
+  var vista = document.getElementById('pkVista'), form = document.getElementById('formClave');
+  var boton = document.getElementById('pkBoton'), err = document.getElementById('pkError');
+  function mostrarPk() { vista.style.display = 'block'; form.style.display = 'none'; }
+  function mostrarClave() {
+    vista.style.display = 'none'; form.style.display = 'block';
+    document.getElementById('usuario').focus();
+  }
+  if (!pk.soportado()) { form.style.display = 'block'; return; }
+  document.querySelectorAll('.pk-metodo').forEach(function (s) { s.textContent = pk.nombreMetodo(); });
+  boton.setAttribute('aria-label', 'Ingresar con ' + pk.nombreMetodo());
+  document.getElementById('verPk').style.display = '';
+  document.getElementById('verClave').addEventListener('click', mostrarClave);
+  document.getElementById('verPk').addEventListener('click', function () { mostrarPk(); entrar(); });
+
+  async function entrar() {
+    err.style.display = 'none';
+    boton.classList.add('cargando');
+    try {
+      var d = await pk.entrar(siguiente);
+      window.location.replace(d.destino || '/menu');
+    } catch (e) {
+      boton.classList.remove('cargando');
+      if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) return;   // la persona canceló
+      err.textContent = (e && e.message) || 'No se pudo entrar.';
+      err.style.display = 'block';
+      if (!pk.tiene()) mostrarClave();
+    }
+  }
+  boton.addEventListener('click', entrar);
+
+  // Si este aparato ya tiene Face ID activado, se muestra primero (como el banco)
+  {% if error %}form.style.display = 'block';{% else %}
+  if (pk.tiene()) { mostrarPk(); } else { form.style.display = 'block'; }
+  {% endif %}
+})();
+</script>
 </body>
 </html>

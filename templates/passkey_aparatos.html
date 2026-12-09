@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Face ID y huella{% endblock %}
+{% block content %}
+<style>
+  .pa-card { background:#fff; border:1px solid #E6E6E2; border-radius:14px; padding:12px 16px; margin-bottom:10px;
+             display:flex; align-items:center; gap:12px; }
+  .pa-ico { width:42px; height:42px; border-radius:50%; background:#EFF5EA; color:#3E6B22; display:flex;
+            align-items:center; justify-content:center; font-size:1.3rem; flex:0 0 42px; }
+  .pa-info { flex:1; min-width:0; }
+  .pa-nombre { font-weight:700; color:#1A1C18; }
+  .pa-meta { font-size:.8rem; color:#6E6E69; }
+  .pa-rol { display:inline-block; border-radius:999px; padding:1px 9px; font-size:.7rem; font-weight:700;
+            background:#EEF1F3; color:#444; margin-left:6px; }
+</style>
+
+<h2 class="fw-bold mb-1" style="color:#3E6B22"><i class="bi bi-fingerprint me-2"></i>Face ID y huella</h2>
+<p class="text-muted mb-3">Aparatos que pueden entrar sin contraseña. Si se pierde un celular, quitale el acceso aquí.</p>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% for cat, msg in messages %}
+    <div class="alert alert-{{ cat }} alert-dismissible fade show">{{ msg }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+  {% endfor %}
+{% endwith %}
+
+{% for a in aparatos %}
+<div class="pa-card">
+  <div class="pa-ico"><i class="bi {{ 'bi-truck' if a.rol == 'reparto' else 'bi-phone' }}"></i></div>
+  <div class="pa-info">
+    <div class="pa-nombre">{{ a.nombre }}<span class="pa-rol">{{ 'Repartidor' if a.rol == 'reparto' else 'Admin' }}</span></div>
+    <div class="pa-meta">
+      Activado {{ a.creado.strftime('%d/%m/%Y') }}
+      · {% if a.ultimo_uso %}último uso {{ a.ultimo_uso.strftime('%d/%m/%Y %I:%M %p') }}{% else %}sin usar todavía{% endif %}
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('passkeys_bp.borrar', id=a.id) }}"
+        hx-confirm="¿Quitarle el acceso a «{{ a.nombre }}»? Va a tener que entrar con contraseña.">
+    <button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i> Quitar</button>
+  </form>
+</div>
+{% else %}
+<div class="text-center text-muted p-4" style="background:#f6f8f6;border-radius:14px">
+  Ningún aparato activado todavía.<br>
+  <small>Al entrar con usuario y contraseña, cada aparato ofrece activar Face ID o huella.</small>
+</div>
+{% endfor %}
+
+<a href="/passkey/activar?forzar=1&next=/passkey/aparatos" class="btn btn-success mt-2" hx-boost="false">
+  <i class="bi bi-plus-lg me-1"></i>Activar en este aparato
+</a>
+{% endblock %}

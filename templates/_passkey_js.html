@@ -1,0 +1,78 @@
+<script>
+// Ayudas para las llaves de acceso (Face ID, huella, Windows Hello).
+window.ecoPk = (function () {
+  function aBytes(b64url) {
+    var b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    var bin = atob(b64), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  }
+  function aB64(buf) {
+    var bytes = new Uint8Array(buf), bin = '';
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function soportado() {
+    return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+  }
+  // Nombre que entiende cada persona según su aparato
+  function nombreMetodo() {
+    var ua = navigator.userAgent || '';
+    if (/iPhone|iPad|Macintosh/.test(ua)) return 'Face ID';
+    if (/Android/.test(ua)) return 'huella';
+    if (/Windows/.test(ua)) return 'Windows Hello';
+    return 'Face ID o huella';
+  }
+  async function postJson(url, cuerpo) {
+    var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                               credentials: 'same-origin', body: JSON.stringify(cuerpo || {}) });
+    var d = {};
+    try { d = await r.json(); } catch (e) {}
+    if (!r.ok && d.ok === undefined) d.ok = false;
+    return d;
+  }
+  async function registrar(nombre) {
+    var op = await postJson('/passkey/registro/opciones');
+    if (op.ok === false) throw new Error(op.error || 'No se pudo iniciar.');
+    op.challenge = aBytes(op.challenge);
+    op.user.id = aBytes(op.user.id);
+    (op.excludeCredentials || []).forEach(function (c) { c.id = aBytes(c.id); });
+    var cred = await navigator.credentials.create({ publicKey: op });
+    var r = cred.response;
+    var cuerpo = {
+      id: cred.id, rawId: aB64(cred.rawId), type: cred.type,
+      response: { clientDataJSON: aB64(r.clientDataJSON), attestationObject: aB64(r.attestationObject),
+                  transports: r.getTransports ? r.getTransports() : [] },
+      clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+      authenticatorAttachment: cred.authenticatorAttachment || null
+    };
+    var d = await postJson('/passkey/registro/verificar', { credencial: cuerpo, nombre: nombre });
+    if (!d.ok) throw new Error(d.error || 'No se pudo activar.');
+    try { localStorage.setItem('eco_pk', '1'); } catch (e) {}
+    return d;
+  }
+  async function entrar(next) {
+    var op = await postJson('/passkey/login/opciones');
+    if (op.ok === false) throw new Error(op.error || 'No se pudo iniciar.');
+    op.challenge = aBytes(op.challenge);
+    (op.allowCredentials || []).forEach(function (c) { c.id = aBytes(c.id); });
+    var cred = await navigator.credentials.get({ publicKey: op });
+    var r = cred.response;
+    var cuerpo = {
+      id: cred.id, rawId: aB64(cred.rawId), type: cred.type,
+      response: { clientDataJSON: aB64(r.clientDataJSON), authenticatorData: aB64(r.authenticatorData),
+                  signature: aB64(r.signature), userHandle: r.userHandle ? aB64(r.userHandle) : null },
+      clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
+      authenticatorAttachment: cred.authenticatorAttachment || null
+    };
+    var d = await postJson('/passkey/login/verificar', { credencial: cuerpo, next: next });
+    if (d.borrada) { try { localStorage.removeItem('eco_pk'); } catch (e) {} }
+    if (!d.ok) throw new Error(d.error || 'No se pudo entrar.');
+    try { localStorage.setItem('eco_pk', '1'); } catch (e) {}
+    return d;
+  }
+  function tiene() { try { return localStorage.getItem('eco_pk') === '1'; } catch (e) { return false; } }
+  return { soportado: soportado, nombreMetodo: nombreMetodo, registrar: registrar, entrar: entrar, tiene: tiene };
+})();
+</script>

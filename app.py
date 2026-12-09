@@ -38,6 +38,9 @@ from modulos.contabilidad import contabilidad_bp
 from modulos.reparto import reparto_bp
 from modulos.whatsapp import whatsapp_bp
 
+# ── Entrar con Face ID / huella (llaves de acceso) ──
+from modulos.passkeys import passkeys_bp
+
 app = Flask(__name__, template_folder="templates")
 # La llave que firma las sesiones se toma de la variable SECRET_KEY de Railway.
 # Si falta, NO se usa una llave escrita en el código (cualquiera que la conozca podría
@@ -80,6 +83,7 @@ app.register_blueprint(recordatorios_bp)
 app.register_blueprint(contabilidad_bp)
 app.register_blueprint(reparto_bp)
 app.register_blueprint(whatsapp_bp)
+app.register_blueprint(passkeys_bp)
 
 # ── Un solo link público ───────────────────────────────────────────
 # Dos servicios de Railway corren este mismo código. Se separan por variables:
@@ -140,6 +144,29 @@ _INTENTOS = {}            # ip -> [fallos, hora_del_bloqueo]
 _MAX_FALLOS = 5
 _BLOQUEO_SEG = 300
 
+# Cada vez que se abre el Admin se pide Face ID (o la contraseña) otra vez:
+# si pasaron más de DESBLOQUEO_MIN minutos sin usarlo (10 por defecto), la sesión
+# se cierra y al volver se entra de nuevo. DESBLOQUEO_MIN=0 lo apaga.
+# No cuentan como uso las consultas automáticas de fondo (contadores, versión, etc.).
+_SONDEOS = ("/api/", "/admin/api/", "/passkey/estado")
+
+def _minutos_desbloqueo():
+    try:
+        return max(0, int(os.environ.get("DESBLOQUEO_MIN", "10")))
+    except ValueError:
+        return 10
+
+def _ir_a_login(ruta, bloqueo=False):
+    destino = url_for("login", next=ruta, **({"bloqueo": 1} if bloqueo else {}))
+    if ruta.startswith(_SONDEOS) or "/api/" in ruta or request.method != "GET":
+        return jsonify({"ok": False, "error": "No autorizado", "login": destino}), 401
+    if request.headers.get("HX-Request"):
+        # Navegación dentro del Admin (htmx): se cambia la página completa al login
+        resp = app.response_class("", status=200)
+        resp.headers["HX-Redirect"] = destino
+        return resp
+    return redirect(destino)
+
 def _ip():
     """IP real de quien intenta entrar.
     Railway agrega la IP verdadera AL FINAL de X-Forwarded-For; lo que viene antes lo
@@ -167,20 +194,32 @@ def exigir_login():
     if not clave or os.environ.get("SOLO_TIENDA") == "1":
         return None
     ruta = request.path
-    if ruta == "/" or ruta == "/login" or ruta.startswith(RUTAS_PUBLICAS):
+    if ruta == "/" or ruta == "/login" or ruta.startswith(RUTAS_PUBLICAS) or ruta.startswith("/passkey/login/"):
         return None
+    if session.get("admin_ok") or session.get("reparto_ok"):
+        # ¿Estuvo mucho rato sin usarse? Entonces se pide Face ID (o la contraseña) otra vez
+        minutos = _minutos_desbloqueo()
+        visto = session.get("visto")
+        if minutos and visto and time.time() - float(visto) > minutos * 60:
+            session.clear()
+            return _ir_a_login(ruta, bloqueo=True)
+        if not ruta.startswith(_SONDEOS):
+            session["visto"] = time.time()
     if session.get("admin_ok"):
         return None
     if session.get("reparto_ok"):
         # El repartidor solo ve Reparto (lista, entregar, no entregado y cierre)
+        # y puede activar Face ID o huella en su celular.
         if ruta == "/reparto" or ruta.startswith("/reparto/") or ruta == "/logout":
+            return None
+        if ruta.startswith(("/passkey/activar", "/passkey/registro/", "/passkey/latido", "/passkey/estado")):
             return None
         if ruta.startswith("/api/") or "/api/" in ruta or request.method != "GET":
             return jsonify({"error": "No autorizado"}), 403
         return redirect("/reparto")
-    if ruta.startswith("/api/") or "/api/" in ruta or request.method != "GET":
-        return jsonify({"error": "No autorizado"}), 401
-    return redirect(url_for("login", next=ruta))
+    if ruta == "/passkey/estado":
+        return jsonify({"ok": False})
+    return _ir_a_login(ruta)
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -213,20 +252,24 @@ def login():
                 _INTENTOS.pop(ip, None)
                 session.clear()
                 session["admin_ok"] = True
+                session["visto"] = time.time()
                 session.permanent = True
-                return redirect(destino)
+                # Ofrece activar Face ID / huella en este aparato (si ya lo tiene, sigue de largo)
+                return redirect(url_for("passkeys_bp.activar", next=destino))
             if ok_rep:
                 _INTENTOS.pop(ip, None)
                 session.clear()
                 session["reparto_ok"] = True
+                session["visto"] = time.time()
                 session.permanent = True
-                return redirect(destino if destino.startswith("/reparto") else "/reparto")
+                return redirect(url_for("passkeys_bp.activar",
+                                        next=destino if destino.startswith("/reparto") else "/reparto"))
             reg = _INTENTOS.setdefault(ip, [0, 0])
             reg[0] += 1
             reg[1] = time.time()
             time.sleep(1)   # cada intento fallido tarda: probar muchas claves se vuelve lento
             error = "Usuario o contraseña incorrectos."
-    return render_template("login.html", error=error, next=destino)
+    return render_template("login.html", error=error, next=destino, bloqueo=bool(request.args.get("bloqueo")))
 
 @app.route("/logout")
 def logout():
@@ -296,6 +339,7 @@ MENU_GRUPOS = {
         {"href": "/menu/inventario", "icono": "bi-box-seam",       "nombre": "Inventario",   "tag": "Productos, proveedores y cosecha"},
         {"href": "/contabilidad",    "icono": "bi-journal-text",   "nombre": "Contabilidad", "tag": "Cuentas, movimientos y resultados"},
         {"href": "/menu/ventas",     "icono": "bi-receipt-cutoff", "nombre": "Ventas",       "tag": "Registrar, anular e historial"},
+        {"href": "/passkey/aparatos", "icono": "bi-fingerprint",   "nombre": "Face ID y huella", "tag": "Aparatos que entran sin contraseña"},
     ]),
 }
 

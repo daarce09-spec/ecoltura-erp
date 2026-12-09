@@ -758,5 +758,34 @@
       };
     })();
   </script>
+  {% if LOGIN_ACTIVO %}
+  <script>
+    // Face ID cada vez que se abre: el servidor cierra la sesión tras un rato sin uso.
+    // Mientras la persona toca la pantalla se avisa que se está usando (para no cortarla
+    // a la mitad de una venta), y al volver a la app se revisa si hay que entrar de nuevo.
+    (function () {
+      if (window.__ecoLatido) return;
+      window.__ecoLatido = true;
+      var ultimo = 0;
+      function latido() {
+        var ahora = Date.now();
+        if (ahora - ultimo < 60000) return;
+        ultimo = ahora;
+        fetch('/passkey/latido', { method: 'POST', credentials: 'same-origin' }).catch(function () {});
+      }
+      ['pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, latido, { passive: true }); });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState !== 'visible') return;
+        fetch('/passkey/estado', { credentials: 'same-origin' })
+          .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+          .then(function (d) {
+            if (d && d.ok === false) {
+              location.href = '/login?bloqueo=1&next=' + encodeURIComponent(location.pathname + location.search);
+            }
+          }).catch(function () {});
+      });
+    })();
+  </script>
+  {% endif %}
 </body>
 </html>
