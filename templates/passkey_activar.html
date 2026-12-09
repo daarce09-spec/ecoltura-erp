@@ -38,8 +38,6 @@
   <div id="paso1">
     <h1>¿Entrar con <span class="pk-metodo">Face ID</span>?</h1>
     <p>La próxima vez entrás a {{ 'Reparto' if rol == 'reparto' else 'Ecoltura' }} con <span class="pk-metodo">Face ID</span>, sin escribir la contraseña. Se activa solo en este aparato.</p>
-    <label for="nombre">Nombre de este aparato</label>
-    <input id="nombre" value="{{ nombre_sugerido }}" maxlength="80" placeholder="Ej: iPhone de Sando">
     <button type="button" id="activar">Activar <span class="pk-metodo">Face ID</span></button>
     <button type="button" class="ahora-no" id="ahoraNo">Ahora no</button>
     <div class="error" id="error"></div>
@@ -70,7 +68,7 @@
     err.style.display = 'none';
     btn.disabled = true;
     try {
-      await pk.registrar(document.getElementById('nombre').value);
+      await pk.registrar('');
       document.getElementById('paso1').style.display = 'none';
       document.getElementById('listo').style.display = 'block';
       setTimeout(seguir, 1200);

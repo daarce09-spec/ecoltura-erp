@@ -171,7 +171,9 @@ def registro_verificar():
     except Exception as ex:
         print("Registro de llave rechazado:", ex)
         return jsonify({"ok": False, "error": "No se pudo activar en este aparato."}), 400
-    nombre = " ".join((datos.get("nombre") or "").split())[:80] or _nombre_aparato(request.headers.get("User-Agent"))
+    # El nombre se arma solo con el tipo de aparato y la fecha (ej. "iPhone · 09/12/2026")
+    nombre = " ".join((datos.get("nombre") or "").split())[:80] or \
+        f"{_nombre_aparato(request.headers.get('User-Agent'))} · {time.strftime('%d/%m/%Y')}"
     with obtener_conexion() as conn:
         cur = conn.cursor()
         cur.execute("""INSERT INTO passkeys (credential_id, public_key, sign_count, rol, nombre)
