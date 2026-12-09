@@ -14,43 +14,51 @@
 <meta name="theme-color" content="#3E6B22">
 <style>
   *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-       background:#f1f5ee;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2d1f}
-  .caja{width:100%;max-width:360px;margin:16px;background:#fff;border-radius:16px;
-        padding:28px 24px;box-shadow:0 6px 24px rgba(0,0,0,.08);text-align:center}
-  .caja img{width:84px;height:84px;border-radius:18px;margin-bottom:8px}
-  h1{font-size:20px;margin:4px 0 18px}
-  label{display:block;text-align:left;font-size:13px;font-weight:600;margin:12px 0 4px}
-  input{width:100%;padding:12px;font-size:16px;border:1px solid #cfd8c8;border-radius:10px}
+  body{margin:0;min-height:100vh;background:#F2F3EF;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2d1f}
+  /* Franja verde de arriba con el logo (como la franja roja del banco) */
+  .franja{background:linear-gradient(160deg,#4A7D2A 0%,#3E6B22 55%,#2F5419 100%);height:300px;
+          display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:70px;
+          padding-top:env(safe-area-inset-top)}
+  .franja .logo{width:116px;height:116px;border-radius:28px;background:#fff;padding:8px;
+                box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .franja .marca{color:#fff;font-weight:800;letter-spacing:3px;font-size:15px;margin-top:14px;opacity:.95}
+  .contenido{max-width:420px;margin:-80px auto 0;padding:0 16px 32px}
+  .caja{background:#fff;border-radius:20px;padding:22px 22px 26px;box-shadow:0 10px 30px rgba(26,40,20,.10)}
+  .saludo{display:flex;align-items:center;gap:10px;color:#6E7468;font-size:19px;margin-bottom:6px}
+  .saludo .ico{font-size:26px;line-height:1}
+  label{display:block;text-align:left;font-size:13px;font-weight:700;color:#1f2d1f;margin:14px 0 6px}
+  input{width:100%;padding:13px 14px;font-size:16px;border:1px solid #D7DCD2;border-radius:12px;background:#fff}
   input:focus{outline:2px solid #4c8a3c;border-color:#4c8a3c}
-  button{width:100%;margin-top:18px;padding:13px;font-size:16px;font-weight:700;color:#fff;
-         background:#3f7d32;border:0;border-radius:10px;cursor:pointer}
-  .error{background:#fdecea;color:#b3261e;border-radius:8px;padding:10px;font-size:14px;margin-bottom:6px}
-  .aviso{background:#EFF5EA;color:#2E5117;border-radius:8px;padding:10px;font-size:14px;margin-bottom:6px}
-  small{display:block;margin-top:14px;color:#6b7a66}
+  button{width:100%;margin-top:20px;padding:14px;font-size:16px;font-weight:700;color:#fff;
+         background:#3E6B22;border:0;border-radius:12px;cursor:pointer}
+  .error{background:#fdecea;color:#b3261e;border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0 4px;text-align:left}
+  small{display:block;margin-top:14px;color:#8A9184;text-align:center;font-size:12.5px}
+  .pie{text-align:center;color:#9AA095;font-size:12px;margin-top:18px;letter-spacing:.3px}
 
-  /* Entrar con Face ID / huella (como la app del banco) */
-  .pk{display:none}
-  .pk .titulo{font-size:18px;font-weight:600;color:#55604f;margin:6px 0 16px}
-  .pk-boton{width:104px;height:104px;margin:0 auto;border-radius:50%;background:#EFF5EA;border:0;padding:0;
+  /* Entrar con Face ID / huella */
+  .pk{display:none;text-align:center;padding-top:10px}
+  .pk .titulo{font-size:19px;font-weight:600;color:#55604f;margin:10px 0 18px}
+  .pk-boton{width:108px;height:108px;margin:0 auto;border-radius:50%;background:#EAF2E3;border:0;padding:0;
             display:flex;align-items:center;justify-content:center;cursor:pointer;
-            box-shadow:0 4px 14px rgba(62,107,34,.18);transition:transform .12s}
-  .pk-boton:active{transform:scale(.95)}
-  .pk-boton svg{width:52px;height:52px;stroke:#3E6B22}
+            box-shadow:0 6px 18px rgba(62,107,34,.20), inset 0 0 0 1px rgba(62,107,34,.08);transition:transform .12s}
+  .pk-boton:active{transform:scale(.94)}
+  .pk-boton svg{width:54px;height:54px;stroke:#3E6B22}
   .pk-boton.cargando{opacity:.55;pointer-events:none}
-  .enlace{display:inline-block;margin-top:20px;color:#2E6FB5;font-weight:600;font-size:16px;
+  .enlace{display:inline-block;margin-top:22px;color:#2E6FB5;font-weight:600;font-size:16px;
           background:none;border:0;width:auto;padding:4px;cursor:pointer}
-  .enlace.chico{font-size:14px;margin-top:14px}
-  #pkError{margin-top:14px}
+  .enlace.chico{display:block;margin:16px auto 0;font-size:15px}
+  #pkError{margin-top:16px}
 </style>
 </head>
 <body>
 {% if ENTORNO_PRUEBAS %}<div style="position:fixed;top:0;left:0;right:0;background:#e67e00;color:#fff;font:700 12px/22px sans-serif;text-align:center">ENTORNO DE PRUEBAS — los datos no son reales</div>{% endif %}
 {% with intro_inicio = False %}{% include "_intro.html" %}{% endwith %}
+<div class="franja">
+  <img class="logo" src="/static/img/icon-512.png" alt="Ecoltura">
+</div>
+<div class="contenido">
 <div class="caja">
-  <img src="/static/img/icon-512.png" alt="Ecoltura">
-  <h1>Ecoltura · Admin</h1>
-  {% if bloqueo and not error %}<div class="aviso">Por seguridad, confirmá que sos vos para seguir.</div>{% endif %}
+  <div class="saludo"><span class="ico" id="saludoIco">🌤️</span><span id="saludoTxt">Hola</span></div>
   {% if error %}<div class="error">{{ error }}</div>{% endif %}
 
   <!-- Entrar con la llave del aparato -->
@@ -75,12 +83,20 @@
     <input id="clave" name="clave" type="password" autocomplete="current-password" required>
     <button type="submit">Entrar</button>
     <button type="button" class="enlace chico" id="verPk" style="display:none">Ingresar con <span class="pk-metodo">Face ID</span></button>
-    <small>Este dispositivo recordará tu sesión.</small>
   </form>
+</div>
+<div class="pie">Ecoltura · Admin</div>
 </div>
 
 {% include "_passkey_js.html" %}
 <script>
+(function () {
+  // Saludo según la hora del aparato
+  var h = new Date().getHours();
+  var s = h < 12 ? ['☀️', 'Buenos días'] : h < 19 ? ['🌤️', 'Buenas tardes'] : ['🌙', 'Buenas noches'];
+  document.getElementById('saludoIco').textContent = s[0];
+  document.getElementById('saludoTxt').textContent = s[1];
+})();
 (function () {
   var pk = window.ecoPk, siguiente = {{ next|tojson }};
   var vista = document.getElementById('pkVista'), form = document.getElementById('formClave');
