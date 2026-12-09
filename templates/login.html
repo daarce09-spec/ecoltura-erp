@@ -12,10 +12,13 @@
 <link rel="icon" href="/static/img/icon-512.png">
 <link rel="manifest" href="/static/manifest-admin.json">
 <meta name="theme-color" content="#3E6B22">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;min-height:100%}
-  body{display:flex;flex-direction:column;min-height:100vh;background:#EFEFEC;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#1A1C18;
+  body{display:flex;flex-direction:column;min-height:100vh;background:#EFEFEC;font-family:"Montserrat",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#1A1C18;
        -webkit-font-smoothing:antialiased}
   /* Franja de marca (como la franja roja del banco), con el logo blanco */
   .franja{background:#3E6B22;height:calc(236px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top);
@@ -23,7 +26,7 @@
   .franja .logo{height:96px;width:auto}
   .contenido{width:100%;max-width:460px;margin:-66px auto 0;padding:0 18px 32px}
   .caja{background:#fff;padding:20px 20px 30px;box-shadow:0 1px 3px rgba(0,0,0,.06),0 6px 18px rgba(0,0,0,.06)}
-  .saludo{display:flex;align-items:center;gap:16px;color:#8A8C87;font-size:19px;font-weight:400;letter-spacing:.2px;margin-bottom:24px}
+  .saludo{display:flex;align-items:center;gap:14px;color:#4A4D46;font-size:18px;font-weight:600;letter-spacing:0;margin-bottom:24px}
   .saludo .ico{width:26px;height:26px;display:flex}
   .saludo .ico svg{width:26px;height:26px}
   label{display:block;font-size:15px;font-weight:700;margin:0 0 8px}
@@ -38,7 +41,7 @@
 
   /* Entrar con Face ID / huella */
   .pk{display:none;text-align:center}
-  .pk .titulo{font-size:17px;font-weight:500;color:#76786F;letter-spacing:.2px;margin:30px 0 16px}
+  .pk .titulo{font-size:16px;font-weight:500;color:#5F625B;letter-spacing:.2px;margin:30px 0 16px}
   .pk-boton{position:relative;width:64px;height:64px;margin:14px auto 12px;border-radius:50%;background:#E3EDDA;border:0;padding:0;
             display:flex;align-items:center;justify-content:center;cursor:pointer;
             box-shadow:0 0 0 10px #F4F8F1, 0 4px 10px 10px rgba(0,0,0,.05);transition:transform .12s}
@@ -54,6 +57,7 @@
   .ayuda .bi{font-size:20px;color:#3E6B22}
   .ayuda .flecha{margin-left:auto;color:#8A8D86;font-size:20px}
   .version{margin-top:auto;text-align:center;color:#A3A69E;font-size:12px;padding:24px 0 calc(18px + env(safe-area-inset-bottom))}
+  button,input{font-family:inherit}
 </style>
 </head>
 <body>
