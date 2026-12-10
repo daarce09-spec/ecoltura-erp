@@ -75,7 +75,7 @@ asegurar_tabla()
 
 
 # ── Correos ────────────────────────────────────────────────────────
-def _mandar_correo(destino, asunto, titulo, texto, boton, enlace):
+def _mandar_correo(destino, asunto, titulo, texto, boton, enlace, pie="Si no fuiste vos, podés ignorar este correo."):
     key = os.environ.get("RESEND_API_KEY", "").strip()
     if not key:
         print("Cuenta: falta RESEND_API_KEY; no se mandó el correo.")
@@ -88,12 +88,12 @@ def _mandar_correo(destino, asunto, titulo, texto, boton, enlace):
 <tr><td style="padding:8px 32px 0;{F}font-size:22px;font-weight:bold;color:#2B2B2B;text-align:center;">{escape(titulo)}</td></tr>
 <tr><td style="padding:12px 32px 0;{F}font-size:15px;line-height:1.6;color:#4A4A45;text-align:center;">{escape(texto)}</td></tr>
 <tr><td align="center" style="padding:24px 32px 8px;"><a href="{enlace}" style="display:inline-block;background:#3E6B22;color:#ffffff;{F}font-size:16px;font-weight:bold;text-decoration:none;padding:14px 28px;border-radius:10px;">{escape(boton)}</a></td></tr>
-<tr><td style="padding:12px 32px 28px;{F}font-size:12px;line-height:1.5;color:#8A8A84;text-align:center;">Si no fuiste vos, podés ignorar este correo.</td></tr>
+<tr><td style="padding:12px 32px 28px;{F}font-size:12px;line-height:1.5;color:#8A8A84;text-align:center;">{escape(pie)}</td></tr>
 </table></td></tr></table></body></html>"""
     cuerpo = {
         "from": os.environ.get("CORREO_REMITENTE", "ECOLTURA <pedidos@ecoltura.com>"),
         "to": [destino], "subject": asunto, "html": html,
-        "text": f"{titulo}\n\n{texto}\n\n{boton}: {enlace}\n\nSi no fuiste vos, podés ignorar este correo.",
+        "text": f"{titulo}\n\n{texto}\n\n{boton}: {enlace}\n\n{pie}",
     }
     respuesta = os.environ.get("CORREO_RESPUESTA", "").strip()
     if respuesta:
@@ -122,6 +122,16 @@ def _mandar_verificacion(correo, nombre, token):
                    f"¡Hola{(' ' + primer) if primer else ''}! 🌱",
                    "Gracias por crear tu cuenta en Ecoltura. Tocá el botón para confirmar tu correo y empezar a usarla.",
                    "Confirmar mi cuenta", f"{_base()}/cuenta/verificar/{token}")
+
+
+def _mandar_bienvenida(correo, nombre):
+    primer = (nombre or "").strip().split(" ")[0]
+    _mandar_correo(correo, "¡Tu cuenta de Ecoltura está lista! 🌱",
+                   f"¡Bienvenido{(' ' + primer) if primer else ''}! 🌱",
+                   "Tu cuenta quedó confirmada. Cuando entrés a la tienda con tu correo y contraseña, "
+                   "tus datos aparecen solos al hacer el pedido. ¡Gracias por elegir lo que cultivamos!",
+                   "Ir a la tienda", f"{_base()}/",
+                   pie="Ecoltura · Agricultura regenerativa · San Ramón, Costa Rica")
 
 
 def _mandar_restablecer(correo, nombre, token):
@@ -225,12 +235,13 @@ def verificar(token):
         cur.execute("""UPDATE cuentas_clientes SET verificada = TRUE, token_verificar = NULL, token_verificar_hasta = NULL,
                               ultimo_ingreso = NOW()
                        WHERE token_verificar = %s AND token_verificar_hasta > NOW() AND activa
-                       RETURNING id""", (token,))
+                       RETURNING id, correo, nombre""", (token,))
         fila = cur.fetchone()
         conn.commit()
     if not fila:
         return redirect("/?cuenta=enlace-vencido")
     _iniciar(fila[0])
+    _mandar_bienvenida(fila[1], fila[2])
     return redirect("/?cuenta=confirmada")
 
 
