@@ -146,6 +146,22 @@
            color: #888; transition: color .15s, border-color .15s; }
     .tab:hover  { color: #3E6B22; }
     .tab.activa { color: #3E6B22; border-bottom-color: #3E6B22; }
+    /* Cuenta del cliente (arriba a la derecha) */
+    .tab-cuenta { display: inline-flex; align-items: center; gap: 6px; color: #3E6B22; max-width: 170px; }
+    .tab-cuenta svg { width: 17px; height: 17px; flex: 0 0 17px; }
+    .tab-cuenta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #overlayCuenta .vista { display: none; }
+    #overlayCuenta .vista.activa { display: block; }
+    #overlayCuenta .sub-cuenta { color: var(--gris); font-size: .92rem; margin: -6px 0 18px; }
+    #overlayCuenta .enlace-cuenta { background: none; border: none; color: var(--verde); font: 600 .92rem 'Inter', sans-serif;
+                                    cursor: pointer; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
+    #overlayCuenta .pie-cuenta { text-align: center; margin-top: 16px; color: var(--gris); font-size: .9rem; }
+    #overlayCuenta .msj-cuenta { display: none; margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; font-size: .9rem; }
+    #overlayCuenta .msj-cuenta.error { display: block; background: #FDECEA; color: #A8261B; }
+    #overlayCuenta .msj-cuenta.ok { display: block; background: #EAF2E3; color: #2E5117; }
+    #overlayCuenta .icono-grande { font-size: 2.4rem; text-align: center; margin-bottom: 6px; }
+    #overlayCuenta .dato-cuenta { padding: 12px 14px; background: var(--crema); border-radius: 10px; margin-bottom: 8px; font-size: .95rem; }
+    #overlayCuenta .dato-cuenta b { display: block; font-size: .72rem; letter-spacing: 1px; text-transform: uppercase; color: var(--gris); font-weight: 600; }
     @media (max-width: 600px) { header { padding: 10px 16px; } .tabs { gap: 16px; } }
 
     /* ── PÁGINAS ── */
@@ -834,6 +850,11 @@
     <!-- Oculta: los avisos al cliente ahora llegan por WhatsApp -->
     <button id="btnNotifHeader" onclick="activarNotificacionesCliente()" title="Activar notificaciones"
       style="display:none; background:none; border:none; font-size:1.2rem; cursor:pointer; padding:0 4px;">🔔</button>
+    <!-- Cuenta del cliente: "Ingresar" o "Hola, nombre" -->
+    <button id="btnCuenta" class="tab tab-cuenta" type="button" onclick="abrirCuenta()" aria-label="Mi cuenta">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+      <span id="txtCuenta">Ingresar</span>
+    </button>
   </div>
 </header>
 
@@ -1162,6 +1183,68 @@
     <button class="modal-cerrar" onclick="cerrarModal('overlayMiPedido')">✕</button>
     <div class="modal-titulo" id="miPedidoTitulo">Mi pedido</div>
     <div id="miPedidoCuerpo" style="color:var(--gris);font-size:.9rem;">Cargando…</div>
+  </div>
+</div>
+
+<!-- Cuenta del cliente: ingresar, crear cuenta, olvidé mi contraseña -->
+<div class="overlay" id="overlayCuenta">
+  <div class="modal">
+    <button class="modal-cerrar" onclick="cerrarModal('overlayCuenta')">✕</button>
+    <div class="msj-cuenta" id="msjCuenta"></div>
+
+    <div class="vista" id="vIngresar">
+      <div class="modal-titulo">Ingresar</div>
+      <p class="sub-cuenta">Entrá con tu correo y contraseña.</p>
+      <div class="campo"><label for="inCorreo">Correo</label>
+        <input type="email" id="inCorreo" autocomplete="email" inputmode="email" maxlength="120" placeholder="tu@correo.com"></div>
+      <div class="campo"><label for="inClave">Contraseña</label>
+        <input type="password" id="inClave" autocomplete="current-password" maxlength="200"></div>
+      <button class="btn-confirmar" style="width:100%" id="btnIngresar" onclick="cuentaIngresar()">Ingresar</button>
+      <div class="pie-cuenta"><button class="enlace-cuenta" onclick="vistaCuenta('vOlvide')">Olvidé mi contraseña</button></div>
+      <div class="pie-cuenta">¿No tenés cuenta? <button class="enlace-cuenta" onclick="vistaCuenta('vCrear')">Crear cuenta</button></div>
+    </div>
+
+    <div class="vista" id="vCrear">
+      <div class="modal-titulo">Crear cuenta</div>
+      <p class="sub-cuenta">Tus datos quedan guardados para tus próximos pedidos. Comprar sin cuenta sigue siendo igual de fácil.</p>
+      <div class="campo"><label for="crNombre">Nombre</label>
+        <input type="text" id="crNombre" autocomplete="name" maxlength="120"></div>
+      <div class="campo"><label for="crCelular">Celular</label>
+        <input type="tel" id="crCelular" inputmode="numeric" maxlength="12" placeholder="8888-8888"></div>
+      <div class="campo"><label for="crCorreo">Correo</label>
+        <input type="email" id="crCorreo" autocomplete="email" inputmode="email" maxlength="120" placeholder="tu@correo.com"></div>
+      <div class="campo"><label for="crClave">Contraseña <span class="opc">(mínimo 8 caracteres)</span></label>
+        <input type="password" id="crClave" autocomplete="new-password" maxlength="200"></div>
+      <div id="tsCuenta" style="margin-bottom:10px"></div>
+      <button class="btn-confirmar" style="width:100%" id="btnCrear" onclick="cuentaCrear()">Crear cuenta</button>
+      <div class="pie-cuenta">¿Ya tenés cuenta? <button class="enlace-cuenta" onclick="vistaCuenta('vIngresar')">Ingresar</button></div>
+    </div>
+
+    <div class="vista" id="vOlvide">
+      <div class="modal-titulo">Olvidé mi contraseña</div>
+      <p class="sub-cuenta">Escribí tu correo y te mandamos un enlace para poner una contraseña nueva.</p>
+      <div class="campo"><label for="olCorreo">Correo</label>
+        <input type="email" id="olCorreo" autocomplete="email" inputmode="email" maxlength="120" placeholder="tu@correo.com"></div>
+      <button class="btn-confirmar" style="width:100%" id="btnOlvide" onclick="cuentaOlvide()">Mandar enlace</button>
+      <div class="pie-cuenta"><button class="enlace-cuenta" onclick="vistaCuenta('vIngresar')">Volver a Ingresar</button></div>
+    </div>
+
+    <div class="vista" id="vRevisar">
+      <div class="icono-grande">📬</div>
+      <div class="modal-titulo" style="text-align:center">Revisá tu correo</div>
+      <p class="sub-cuenta" style="text-align:center" id="txtRevisar"></p>
+      <p class="sub-cuenta" style="text-align:center">¿No lo ves? Revisá en Spam o Correo no deseado.</p>
+      <button class="btn-confirmar" style="width:100%" onclick="cerrarModal('overlayCuenta')">Entendido</button>
+      <div class="pie-cuenta" id="pieReenviar"><button class="enlace-cuenta" onclick="cuentaReenviar()">Mandar el correo otra vez</button></div>
+    </div>
+
+    <div class="vista" id="vMiCuenta">
+      <div class="modal-titulo">Mi cuenta</div>
+      <div class="dato-cuenta"><b>Nombre</b><span id="mcNombre"></span></div>
+      <div class="dato-cuenta"><b>Correo</b><span id="mcCorreo"></span></div>
+      <div class="dato-cuenta"><b>Celular</b><span id="mcCelular"></span></div>
+      <button class="btn-cancelar" style="width:100%;margin-top:14px" onclick="cuentaSalir()">Cerrar sesión</button>
+    </div>
   </div>
 </div>
 
@@ -3587,6 +3670,190 @@ if (celularRecordado && celularRecordado.length >= 8) {
       if (ov.classList.contains('visible') && (e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); cerrar(); }
     }, true);
   })();
+</script>
+<script>
+// ── Cuenta del cliente ───────────────────────────────────────────────
+let cuentaDatos = null, correoPendiente = "", tsCuentaWidget = null, tsCuentaToken = null;
+
+function msjCuenta(texto, tipo) {
+  const m = document.getElementById("msjCuenta");
+  m.textContent = texto || ""; m.className = "msj-cuenta" + (texto ? " " + (tipo || "error") : "");
+}
+function vistaCuenta(id) {
+  msjCuenta("");
+  document.querySelectorAll("#overlayCuenta .vista").forEach(v => v.classList.toggle("activa", v.id === id));
+  if (id === "vCrear") {
+    // Precarga con lo que la tienda ya recuerda de este cliente
+    const n = document.getElementById("pedNombre"), c = document.getElementById("pedCelular"), e = document.getElementById("pedCorreo");
+    if (n && !document.getElementById("crNombre").value) document.getElementById("crNombre").value = n.value;
+    if (c && !document.getElementById("crCelular").value) document.getElementById("crCelular").value = c.value;
+    if (e && !document.getElementById("crCorreo").value) document.getElementById("crCorreo").value = e.value;
+    prepararTsCuenta();
+  }
+  if (id === "vOlvide") document.getElementById("olCorreo").value = document.getElementById("inCorreo").value;
+}
+function abrirCuenta() {
+  if (cuentaDatos) {
+    document.getElementById("mcNombre").textContent = cuentaDatos.nombre || "—";
+    document.getElementById("mcCorreo").textContent = cuentaDatos.correo || "—";
+    document.getElementById("mcCelular").textContent = cuentaDatos.celular ? formatearCelular(cuentaDatos.celular) : "—";
+    vistaCuenta("vMiCuenta");
+  } else {
+    vistaCuenta("vIngresar");
+  }
+  abrirModal("overlayCuenta");
+}
+function pintarCuenta() {
+  const t = document.getElementById("txtCuenta");
+  if (cuentaDatos) {
+    const primer = (cuentaDatos.nombre || "").trim().split(" ")[0];
+    t.textContent = primer ? "Hola, " + primer : "Mi cuenta";
+  } else {
+    t.textContent = "Ingresar";
+  }
+}
+// Con sesión iniciada, los datos del pedido salen de la cuenta
+function aplicarCuentaAlPedido() {
+  if (!cuentaDatos) return;
+  const pon = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+  pon("pedNombre", cuentaDatos.nombre);
+  pon("pedCelular", cuentaDatos.celular ? formatearCelular(cuentaDatos.celular) : "");
+  pon("pedCorreo", cuentaDatos.correo);
+  try {
+    const g = JSON.parse(localStorage.getItem("ecoltura_cliente") || "{}");
+    g.nombre = cuentaDatos.nombre; g.celular = cuentaDatos.celular; g.correo = cuentaDatos.correo;
+    localStorage.setItem("ecoltura_cliente", JSON.stringify(g));
+  } catch (e) {}
+}
+async function cargarCuenta() {
+  try {
+    const d = await (await fetch("/api/cuenta/yo", { credentials: "same-origin" })).json();
+    cuentaDatos = d.ok ? d : null;
+  } catch (e) { cuentaDatos = null; }
+  pintarCuenta(); aplicarCuentaAlPedido();
+}
+async function postCuenta(url, cuerpo) {
+  const r = await fetch(url, { method: "POST", credentials: "same-origin",
+                               headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo || {}) });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  return d;
+}
+function ocupado(id, si, texto) { const b = document.getElementById(id); b.disabled = si; if (texto) b.textContent = texto; }
+
+async function cuentaIngresar() {
+  const correo = document.getElementById("inCorreo").value.trim(), clave = document.getElementById("inClave").value;
+  if (!correo || !clave) { msjCuenta("Escribí tu correo y tu contraseña."); return; }
+  ocupado("btnIngresar", true, "Ingresando...");
+  const d = await postCuenta("/api/cuenta/ingresar", { correo, clave });
+  ocupado("btnIngresar", false, "Ingresar");
+  if (d.ok) {
+    cuentaDatos = d; pintarCuenta(); aplicarCuentaAlPedido();
+    document.getElementById("inClave").value = "";
+    cerrarModal("overlayCuenta");
+  } else if (d.sin_confirmar) {
+    correoPendiente = correo;
+    await postCuenta("/api/cuenta/reenviar", { correo });
+    document.getElementById("txtRevisar").textContent = "Todavía no confirmaste tu correo. Te mandamos el enlace otra vez a " + correo + ".";
+    document.getElementById("pieReenviar").style.display = "";
+    vistaCuenta("vRevisar");
+  } else {
+    msjCuenta(d.error || "No se pudo ingresar.");
+  }
+}
+
+function prepararTsCuenta() {
+  if (typeof TS_KEY === "undefined" || !TS_KEY) return;
+  if (!window.turnstile) { setTimeout(prepararTsCuenta, 400); return; }
+  if (tsCuentaWidget !== null) return;
+  try {
+    tsCuentaWidget = turnstile.render("#tsCuenta", {
+      sitekey: TS_KEY, appearance: "interaction-only", language: "es",
+      callback: function (t) { tsCuentaToken = t; },
+      "expired-callback": function () { tsCuentaToken = null; },
+      "error-callback": function () { tsCuentaToken = null; }
+    });
+  } catch (e) { tsCuentaWidget = null; }
+}
+async function cuentaCrear() {
+  const datos = {
+    nombre: document.getElementById("crNombre").value.trim(),
+    celular: document.getElementById("crCelular").value.trim(),
+    correo: document.getElementById("crCorreo").value.trim(),
+    clave: document.getElementById("crClave").value
+  };
+  if (!datos.nombre || !datos.celular || !datos.correo || !datos.clave) { msjCuenta("Completá todos los datos."); return; }
+  if (datos.clave.length < 8) { msjCuenta("La contraseña debe tener al menos 8 caracteres."); return; }
+  ocupado("btnCrear", true, "Creando...");
+  if (typeof TS_KEY !== "undefined" && TS_KEY && window.turnstile) {
+    const fin = Date.now() + 8000;
+    while (!tsCuentaToken && Date.now() < fin) await new Promise(r => setTimeout(r, 200));
+  }
+  datos.turnstile = tsCuentaToken;
+  const d = await postCuenta("/api/cuenta/registro", datos);
+  tsCuentaToken = null;
+  try { if (window.turnstile && tsCuentaWidget !== null) turnstile.reset(tsCuentaWidget); } catch (e) {}
+  ocupado("btnCrear", false, "Crear cuenta");
+  if (d.ok) {
+    correoPendiente = d.correo || datos.correo;
+    document.getElementById("crClave").value = "";
+    document.getElementById("txtRevisar").textContent =
+      "Te mandamos un correo a " + correoPendiente + ". Tocá el botón «Confirmar mi cuenta» y listo.";
+    document.getElementById("pieReenviar").style.display = "";
+    vistaCuenta("vRevisar");
+  } else {
+    msjCuenta(d.error || "No se pudo crear la cuenta.");
+  }
+}
+async function cuentaReenviar() {
+  if (!correoPendiente) return;
+  await postCuenta("/api/cuenta/reenviar", { correo: correoPendiente });
+  msjCuenta("Listo, te lo mandamos otra vez.", "ok");
+}
+async function cuentaOlvide() {
+  const correo = document.getElementById("olCorreo").value.trim();
+  if (!correo) { msjCuenta("Escribí tu correo."); return; }
+  ocupado("btnOlvide", true, "Mandando...");
+  await postCuenta("/api/cuenta/olvide", { correo });
+  ocupado("btnOlvide", false, "Mandar enlace");
+  correoPendiente = "";
+  document.getElementById("txtRevisar").textContent =
+    "Si " + correo + " tiene una cuenta, te llega un enlace para poner una contraseña nueva. Sirve durante 1 hora.";
+  document.getElementById("pieReenviar").style.display = "none";
+  vistaCuenta("vRevisar");
+}
+async function cuentaSalir() {
+  await postCuenta("/api/cuenta/salir");
+  cuentaDatos = null; pintarCuenta();
+  cerrarModal("overlayCuenta");
+}
+document.getElementById("overlayCuenta").addEventListener("keydown", function (e) {
+  if (e.key !== "Enter") return;
+  const v = document.querySelector("#overlayCuenta .vista.activa");
+  if (!v) return;
+  e.preventDefault();
+  if (v.id === "vIngresar") cuentaIngresar();
+  else if (v.id === "vCrear") cuentaCrear();
+  else if (v.id === "vOlvide") cuentaOlvide();
+});
+activarFormatoCelular(document.getElementById("crCelular"));
+
+// Vuelta desde el correo de confirmación
+(function () {
+  const params = new URLSearchParams(location.search);
+  const estado = params.get("cuenta");
+  cargarCuenta().then(function () {
+    if (!estado) return;
+    params.delete("cuenta");
+    history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params : "") + location.hash);
+    if (estado === "confirmada" && cuentaDatos) {
+      abrirCuenta();
+      msjCuenta("¡Tu cuenta quedó confirmada! Ya tenés la sesión iniciada.", "ok");
+    } else if (estado === "enlace-vencido") {
+      vistaCuenta("vIngresar"); abrirModal("overlayCuenta");
+      msjCuenta("El enlace ya venció o ya se usó. Ingresá, o creá la cuenta de nuevo para recibir otro.");
+    }
+  });
+})();
 </script>
 {% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>{% endif %}
 </body>

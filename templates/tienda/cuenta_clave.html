@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contraseña nueva · Ecoltura</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="/static/img/icon-512.png?v=3">
+  <meta name="theme-color" content="#3E6B22">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root { --crema:#F4F1EA; --borde:#E2E0DA; --texto:#55554F; --gris:#8C8C85; --verde:#3E6B22; --verde-os:#2E5117; }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Inter',sans-serif; background:var(--crema); color:var(--texto); line-height:1.55;
+           font-size:15px; -webkit-font-smoothing:antialiased; }
+    .wrap { max-width:420px; margin:0 auto; padding:32px 16px 40px; }
+    .logo { text-align:center; margin-bottom:16px; }
+    .logo img { height:56px; width:auto; }
+    .card { background:#fff; border:1px solid var(--borde); border-radius:16px; padding:24px 20px; }
+    h1 { font-family:'Fraunces',serif; font-weight:600; color:var(--verde-os); font-size:1.4rem; text-align:center; margin-bottom:6px; }
+    p { text-align:center; color:var(--gris); font-size:.92rem; margin-bottom:16px; }
+    label { display:block; font-size:.82rem; font-weight:600; color:var(--texto); margin:12px 0 6px; }
+    input { width:100%; padding:13px 14px; font-size:16px; border:1px solid var(--borde); border-radius:10px; font-family:inherit; }
+    input:focus { outline:2px solid var(--verde); border-color:var(--verde); }
+    button, .boton { display:block; width:100%; margin-top:20px; padding:14px; font-size:16px; font-weight:600; color:#fff;
+             background:var(--verde); border:0; border-radius:10px; cursor:pointer; text-align:center; text-decoration:none; font-family:inherit; }
+    .error { background:#FBE9E7; color:#B3261E; border-radius:8px; padding:10px 12px; font-size:.88rem; margin-bottom:6px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo"><a href="/"><img src="/static/img/ecoltura-logo.png" alt="ECOLTURA"></a></div>
+  <div class="card">
+  {% if estado == "form" %}
+    <h1>Contraseña nueva</h1>
+    <p>Escribí la contraseña que vas a usar para entrar a tu cuenta.</p>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <form method="post">
+      <label for="clave">Contraseña nueva</label>
+      <input id="clave" name="clave" type="password" autocomplete="new-password" minlength="8" required>
+      <label for="clave2">Repetila</label>
+      <input id="clave2" name="clave2" type="password" autocomplete="new-password" minlength="8" required>
+      <button type="submit">Guardar contraseña</button>
+    </form>
+  {% elif estado == "listo" %}
+    <h1>¡Listo! ✅</h1>
+    <p>Ya cambiamos tu contraseña y quedaste con la sesión iniciada.</p>
+    <a class="boton" href="/">Ir a la tienda</a>
+  {% else %}
+    <h1>El enlace venció</h1>
+    <p>Por seguridad, el enlace sirve una sola vez y durante 1 hora. Pedí otro desde la tienda con «Olvidé mi contraseña».</p>
+    <a class="boton" href="/">Ir a la tienda</a>
+  {% endif %}
+  </div>
+</div>
+</body>
+</html>
