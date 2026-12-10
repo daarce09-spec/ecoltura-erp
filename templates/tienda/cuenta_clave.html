@@ -44,9 +44,12 @@
       <button type="submit">Guardar contraseña</button>
     </form>
   {% elif estado == "confirmar" %}
-    <h1>Confirmá tu cuenta</h1>
-    <p>Tocá el botón para confirmar tu correo y empezar a usar tu cuenta de Ecoltura.</p>
-    <form method="post"><button type="submit">Confirmar mi cuenta</button></form>
+    <h1>Confirmando tu cuenta…</h1>
+    <p>Un momento, ya te llevamos a la tienda.</p>
+    <!-- Se confirma sola al abrir (un solo toque para el cliente). Los filtros de seguridad
+         de los correos solo leen el enlace y no ejecutan esto, así no confirman por él. -->
+    <form method="post" id="formConfirmar"><noscript><button type="submit">Confirmar mi cuenta</button></noscript></form>
+    <script>document.getElementById("formConfirmar").submit();</script>
   {% elif estado == "vencido_verificar" %}
     <h1>El enlace venció</h1>
     <p>Este enlace ya se usó o venció. Si ya confirmaste tu cuenta, ingresá desde la tienda. Si no, intentá ingresar y te mandamos otro.</p>
