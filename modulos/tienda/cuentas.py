@@ -228,8 +228,17 @@ def registro():
     return jsonify({"ok": True, "correo": correo})
 
 
-@cuentas_bp.route("/cuenta/verificar/<token>")
+@cuentas_bp.route("/cuenta/verificar/<token>", methods=["GET", "POST"])
 def verificar(token):
+    # Al abrir el enlace solo se muestra el botón. Se confirma al tocarlo (POST): los filtros
+    # de seguridad de los correos abren los enlaces solos y así no confirman por el cliente.
+    if request.method == "GET":
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("""SELECT 1 FROM cuentas_clientes
+                           WHERE token_verificar = %s AND token_verificar_hasta > NOW() AND activa""", (token,))
+            valido = cur.fetchone() is not None
+        return render_template("tienda/cuenta_clave.html", estado="confirmar" if valido else "vencido_verificar")
     with obtener_conexion() as conn:
         cur = conn.cursor()
         cur.execute("""UPDATE cuentas_clientes SET verificada = TRUE, token_verificar = NULL, token_verificar_hasta = NULL,

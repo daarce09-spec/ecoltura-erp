@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Contraseña nueva · Ecoltura</title>
+  <title>Mi cuenta · Ecoltura</title>
   <meta name="robots" content="noindex">
   <link rel="icon" type="image/png" href="/static/img/icon-512.png?v=3">
   <meta name="theme-color" content="#3E6B22">
@@ -43,6 +43,14 @@
       <input id="clave2" name="clave2" type="password" autocomplete="new-password" minlength="8" required>
       <button type="submit">Guardar contraseña</button>
     </form>
+  {% elif estado == "confirmar" %}
+    <h1>Confirmá tu cuenta</h1>
+    <p>Tocá el botón para confirmar tu correo y empezar a usar tu cuenta de Ecoltura.</p>
+    <form method="post"><button type="submit">Confirmar mi cuenta</button></form>
+  {% elif estado == "vencido_verificar" %}
+    <h1>El enlace venció</h1>
+    <p>Este enlace ya se usó o venció. Si ya confirmaste tu cuenta, ingresá desde la tienda. Si no, intentá ingresar y te mandamos otro.</p>
+    <a class="boton" href="/">Ir a la tienda</a>
   {% elif estado == "listo" %}
     <h1>¡Listo! ✅</h1>
     <p>Ya cambiamos tu contraseña y quedaste con la sesión iniciada.</p>
