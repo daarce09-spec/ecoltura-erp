@@ -3750,6 +3750,7 @@ async function cuentaIngresar() {
     cuentaDatos = d; pintarCuenta(); aplicarCuentaAlPedido();
     document.getElementById("inClave").value = "";
     cerrarModal("overlayCuenta");
+    recargarPrecios();
   } else if (d.sin_confirmar) {
     correoPendiente = correo;
     await postCuenta("/api/cuenta/reenviar", { correo });
@@ -3825,6 +3826,12 @@ async function cuentaSalir() {
   await postCuenta("/api/cuenta/salir");
   cuentaDatos = null; pintarCuenta();
   cerrarModal("overlayCuenta");
+  recargarPrecios();
+}
+// Al entrar o salir de la cuenta los precios pueden cambiar (clientes con lista de precios)
+async function recargarPrecios() {
+  await cargarProductos();
+  try { renderResumen(); } catch (e) {}
 }
 document.getElementById("overlayCuenta").addEventListener("keydown", function (e) {
   if (e.key !== "Enter") return;

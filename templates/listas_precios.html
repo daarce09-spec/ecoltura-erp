@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}ECOLTURA | Listas de precios{% endblock %}
+{% block content %}
+<style>
+  .lp-wrap { max-width:900px; margin:0 auto; }
+  .lp-card { display:block; background:#fff; border:1px solid #E6EAE2; border-radius:14px; padding:14px 16px; margin-bottom:10px;
+             color:inherit; text-decoration:none; box-shadow:0 2px 8px rgba(0,0,0,.03); }
+  @media (hover:hover) { .lp-card:hover { border-color:#B9CFA8; } }
+  .lp-card.apagada { opacity:.6; }
+  .lp-nom { font-weight:800; font-size:1.05rem; color:#2E5117; }
+  .lp-meta { color:#6E6E69; font-size:.85rem; margin-top:2px; }
+  .lp-tag { display:inline-block; border-radius:999px; padding:2px 10px; font-size:.72rem; font-weight:800; margin-right:4px; }
+  .lp-tag.pct { background:#EFF5EA; color:#2E5117; }
+  .lp-tag.fijos { background:#FDF0E6; color:#A4501A; }
+  .lp-tag.off { background:#EEF1F3; color:#555; }
+  .lp-vacio { background:#fff; border:1px dashed #CBD5C2; border-radius:14px; padding:28px 20px; text-align:center; color:#6E6E69; }
+</style>
+
+<div class="lp-wrap">
+  <div class="d-flex justify-content-between align-items-center mb-1 gap-2 flex-wrap">
+    <h2 class="fw-bold text-success mb-0"><i class="bi bi-tags me-2"></i>Listas de precios</h2>
+    <button class="btn btn-success fw-bold" data-bs-toggle="modal" data-bs-target="#modalNueva">
+      <i class="bi bi-plus-lg me-1"></i>Nueva lista</button>
+  </div>
+  <p class="text-muted small mb-3">
+    Precios especiales para ciertos clientes (ej. restaurantes). Cada lista tiene un % de descuento general
+    y/o precios fijos por producto, y se le asigna a uno o varios clientes.
+  </p>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="alert alert-{{ 'success' if cat=='success' else ('warning' if cat=='warning' else 'danger') }} py-2">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  {% for l in listas %}
+  <a class="lp-card {{ '' if l.vigente else 'apagada' }}" href="{{ url_for('listas_bp.editar', lid=l.id) }}">
+    <div class="d-flex justify-content-between align-items-start gap-2">
+      <div style="min-width:0">
+        <div class="lp-nom">{{ l.nombre }}</div>
+        <div class="lp-meta">
+          {{ l.n_clientes }} cliente{{ '' if l.n_clientes == 1 else 's' }}{% if l.clientes %}: {{ l.clientes }}{% if l.n_clientes > 4 %}…{% endif %}{% endif %}
+        </div>
+      </div>
+      <i class="bi bi-chevron-right text-muted"></i>
+    </div>
+    <div class="mt-2">
+      {% if l.pct > 0 %}<span class="lp-tag pct">−{{ '%g' % l.pct }}% en todo</span>{% endif %}
+      {% if l.n_precios %}<span class="lp-tag fijos">{{ l.n_precios }} precio{{ '' if l.n_precios == 1 else 's' }} fijo{{ '' if l.n_precios == 1 else 's' }}</span>{% endif %}
+      {% if not l.activa %}<span class="lp-tag off">Apagada</span>
+      {% elif not l.vigente %}<span class="lp-tag off">Fuera de fecha</span>{% endif %}
+      {% if l.desde or l.hasta %}<span class="lp-meta d-inline">
+        {% if l.desde %}desde {{ l.desde.strftime('%d/%m/%Y') }}{% endif %}
+        {% if l.hasta %}hasta {{ l.hasta.strftime('%d/%m/%Y') }}{% endif %}</span>{% endif %}
+    </div>
+  </a>
+  {% else %}
+  <div class="lp-vacio">
+    <i class="bi bi-tags" style="font-size:2rem;color:#7CB342"></i>
+    <div class="fw-bold mt-2">Todavía no hay listas</div>
+    <small>Creá una, por ejemplo "Restaurantes", y después asignale los clientes.</small>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="modal fade" id="modalNueva" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:400px">
+    <div class="modal-content" style="border:none;border-radius:16px">
+      <form method="post" action="{{ url_for('listas_bp.nueva') }}">
+        <div class="modal-body p-4">
+          <h5 class="fw-bold mb-3">Nueva lista de precios</h5>
+          <label class="form-label small fw-bold">NOMBRE</label>
+          <input type="text" name="nombre" class="form-control mb-3" maxlength="80" required placeholder="Ej: Restaurantes">
+          <label class="form-label small fw-bold">DESCUENTO GENERAL % <span class="text-muted fw-normal">(opcional)</span></label>
+          <input type="text" inputmode="decimal" name="pct" class="form-control" placeholder="0">
+          <small class="text-muted">Se aplica a todos los productos que no tengan precio fijo en la lista.</small>
+        </div>
+        <div class="modal-footer border-0 pt-0 px-4 pb-4">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button>
+          <button class="btn btn-success fw-bold">Crear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

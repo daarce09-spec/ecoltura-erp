@@ -44,6 +44,9 @@ from modulos.passkeys import passkeys_bp
 # ── Cuentas de clientes en la tienda ──
 from modulos.tienda.cuentas import cuentas_bp
 
+# ── Listas de precios por cliente ──
+from modulos.listas_precios import listas_bp
+
 app = Flask(__name__, template_folder="templates")
 # La llave que firma las sesiones se toma de la variable SECRET_KEY de Railway.
 # Si falta, NO se usa una llave escrita en el código (cualquiera que la conozca podría
@@ -88,6 +91,7 @@ app.register_blueprint(reparto_bp)
 app.register_blueprint(whatsapp_bp)
 app.register_blueprint(passkeys_bp)
 app.register_blueprint(cuentas_bp)
+app.register_blueprint(listas_bp)
 
 # ── Un solo link público ───────────────────────────────────────────
 # Dos servicios de Railway corren este mismo código. Se separan por variables:
@@ -329,6 +333,7 @@ MENU_GRUPOS = {
     ]),
     "inventario": ("Inventario", [
         {"href": "/productos",              "icono": "bi-basket3",        "nombre": "Productos",         "tag": "Catálogo"},
+        {"href": "/inventario/listas-precios", "icono": "bi-tags",        "nombre": "Listas de precios", "tag": "Precios por cliente"},
         {"href": "/inventario/compras",     "icono": "bi-truck",          "nombre": "Compras",           "tag": "Facturas y costos"},
         {"href": "/inventario/proveedores", "icono": "bi-shop",           "nombre": "Proveedores",       "tag": "Contactos"},
         {"href": "/inventario/registrar",   "icono": "bi-journal-plus",   "nombre": "Registrar cosecha", "tag": "Semanal"},
@@ -342,7 +347,7 @@ MENU_GRUPOS = {
     # "Más" de la barra de abajo en el celular
     "mas": ("Más", [
         {"href": "/menu/clientes",   "icono": "bi-people",         "nombre": "Clientes",     "tag": "Clientes y recordatorios"},
-        {"href": "/menu/inventario", "icono": "bi-box-seam",       "nombre": "Inventario",   "tag": "Productos, proveedores y cosecha"},
+        {"href": "/menu/inventario", "icono": "bi-box-seam",       "nombre": "Inventario",   "tag": "Productos, precios, proveedores y cosecha"},
         {"href": "/contabilidad",    "icono": "bi-journal-text",   "nombre": "Contabilidad", "tag": "Cuentas, movimientos y resultados"},
         {"href": "/menu/ventas",     "icono": "bi-receipt-cutoff", "nombre": "Ventas",       "tag": "Registrar, anular e historial"},
         {"href": "/passkey/aparatos", "icono": "bi-fingerprint",   "nombre": "Face ID y huella", "tag": "Aparatos que entran sin contraseña"},

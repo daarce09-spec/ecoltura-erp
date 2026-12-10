@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% block title %}ECOLTURA | {{ lista.nombre }}{% endblock %}
+{% block content %}
+<style>
+  .le-wrap { max-width:1000px; margin:0 auto; }
+  .le-card { background:#fff; border:1px solid #E6EAE2; border-radius:14px; padding:16px; margin-bottom:14px; }
+  .le-tit { font-weight:800; color:#2E5117; font-size:1rem; margin-bottom:10px; }
+  .le-lbl { font-size:.7rem; font-weight:700; color:#6E6E69; text-transform:uppercase; letter-spacing:.3px; }
+  .chip-cli { display:inline-flex; align-items:center; gap:6px; background:#EFF5EA; color:#2E5117; border-radius:999px;
+              padding:4px 6px 4px 12px; font-weight:700; font-size:.85rem; margin:0 6px 6px 0; }
+  .chip-cli small { color:#6E6E69; font-weight:500; }
+  .chip-cli button { border:0; background:#fff; color:#b3261e; width:22px; height:22px; border-radius:50%; line-height:1; padding:0; }
+  .le-sug { position:absolute; left:0; right:0; top:100%; z-index:20; background:#fff; border:1px solid #DDE2D8; border-radius:10px;
+            box-shadow:0 8px 20px rgba(0,0,0,.1); display:none; max-height:260px; overflow-y:auto; }
+  .le-sug button { display:block; width:100%; text-align:left; border:0; background:none; padding:9px 12px; }
+  .le-sug button:hover { background:#F4F8F0; }
+  .le-sug small { color:#8A8C84; }
+  .le-barra { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+  .le-barra .buscar { flex:1 1 200px; height:40px; }
+  .le-fila { display:grid; grid-template-columns:minmax(150px,1.6fr) 120px 150px 120px; gap:10px; align-items:center;
+             padding:9px 4px; border-bottom:1px solid #F0F2EE; font-size:.9rem; }
+  .le-fila:last-child { border-bottom:0; }
+  .le-cab { font-size:.7rem; font-weight:700; color:#6E6E69; text-transform:uppercase; }
+  .le-fila.fijo { background:#FFFCF3; }
+  .le-nom b { display:block; line-height:1.2; }
+  .le-nom small { color:#8A8C84; font-size:.74rem; }
+  .num { text-align:right; }
+  .le-in { width:100%; height:36px; border:1px solid #DDE2D8; border-radius:8px; padding:0 8px; text-align:right; }
+  .le-in.ok { border-color:#7CB342; background:#F7FBF3; }
+  .le-in.mal { border-color:#b3261e; }
+  .le-final b { color:#2E5117; }
+  .le-final small { display:block; color:#8A8C84; font-size:.72rem; }
+  .le-lbl-m { display:none; }
+  @media (max-width: 700px) {
+    .le-cab { display:none; }
+    .le-fila { grid-template-columns:1fr 1fr; grid-template-areas:"nom nom" "normal fijo" "final final"; row-gap:6px; padding:12px 4px; align-items:start; }
+    .le-fila > .c-nom { grid-area:nom; } .le-fila > .c-normal { grid-area:normal; text-align:left; }
+    .le-fila > .c-fijo { grid-area:fijo; } .le-fila > .c-final { grid-area:final; text-align:left; }
+    .le-lbl-m { display:block; font-size:.68rem; color:#8A8C84; font-weight:700; text-transform:uppercase; }
+    .le-final small { display:inline; }
+    .le-final small::before { content:" · "; }
+  }
+  .aviso-caja { border:none; border-radius:18px; padding:24px 22px 20px; text-align:center; }
+</style>
+
+<div class="le-wrap">
+  <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
+    <h2 class="fw-bold text-success mb-0"><i class="bi bi-tags me-2"></i>{{ lista.nombre }}</h2>
+    <a href="{{ url_for('listas_bp.listas') }}" class="btn btn-outline-secondary btn-sm">Todas las listas</a>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for cat, msg in messages %}
+      <div class="alert alert-{{ 'success' if cat=='success' else ('warning' if cat=='warning' else 'danger') }} py-2">{{ msg }}</div>
+    {% endfor %}
+  {% endwith %}
+
+  <div class="row g-3">
+    <!-- Datos de la lista -->
+    <div class="col-lg-5">
+      <form class="le-card" method="post" action="{{ url_for('listas_bp.guardar', lid=lista.id) }}">
+        <div class="le-tit">Datos de la lista</div>
+        <label class="le-lbl">Nombre</label>
+        <input type="text" name="nombre" class="form-control mb-2" maxlength="80" required value="{{ lista.nombre }}">
+        <label class="le-lbl">Descuento general %</label>
+        <input type="text" inputmode="decimal" name="pct" id="lePct" class="form-control" value="{{ '%g' % lista.pct }}">
+        <small class="text-muted d-block mb-2">Para los productos sin precio fijo. 0 = solo cambian los que tengan precio fijo.</small>
+        <div class="row g-2 mb-2">
+          <div class="col-6"><label class="le-lbl">Desde <span class="fw-normal">(opcional)</span></label>
+            <input type="date" name="desde" class="form-control" value="{{ lista.desde.isoformat() if lista.desde else '' }}"></div>
+          <div class="col-6"><label class="le-lbl">Hasta <span class="fw-normal">(opcional)</span></label>
+            <input type="date" name="hasta" class="form-control" value="{{ lista.hasta.isoformat() if lista.hasta else '' }}"></div>
+        </div>
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" role="switch" id="leActiva" name="activa" {{ 'checked' if lista.activa }}>
+          <label class="form-check-label" for="leActiva">Lista activa</label>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalEliminar" title="Eliminar lista">
+            <i class="bi bi-trash"></i></button>
+          <button class="btn btn-success fw-bold flex-grow-1">Guardar</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Clientes -->
+    <div class="col-lg-7">
+      <div class="le-card">
+        <div class="le-tit">Clientes con esta lista <span class="text-muted fw-normal" id="leNCli"></span></div>
+        <div id="leClientes"></div>
+        <div class="position-relative mt-1">
+          <input type="text" id="leBuscarCli" class="form-control" placeholder="Agregar cliente: escribí el nombre o la cédula…" autocomplete="off">
+          <div class="le-sug" id="leSugCli"></div>
+        </div>
+        <small class="text-muted d-block mt-2">En la tienda los precios de la lista se ven cuando el cliente inicia sesión con su cuenta.</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Precios -->
+  <div class="le-card">
+    <div class="le-tit">Precios</div>
+    <div class="le-barra">
+      <input type="text" id="leBuscar" class="form-control buscar" placeholder="Buscar producto…">
+      <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="leSoloFijos">
+        <label class="form-check-label small" for="leSoloFijos">Solo con precio fijo</label></div>
+      <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="leSoloWeb">
+        <label class="form-check-label small" for="leSoloWeb">Solo los de la tienda</label></div>
+    </div>
+    <small class="text-muted d-block mb-2">Escribí el precio fijo (con IVA) y se guarda solo. Vacío = usa el descuento general o el precio normal.
+      Los productos por peso van por kg.</small>
+    <div class="le-fila le-cab">
+      <div>Producto</div><div class="num">Precio normal</div><div class="num">Precio fijo en la lista</div><div class="num">Paga</div>
+    </div>
+    <div id="leTabla"></div>
+  </div>
+</div>
+
+<div class="modal fade" id="modalEliminar" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:380px">
+    <div class="modal-content aviso-caja">
+      <h5 class="fw-bold mb-2">¿Eliminar "{{ lista.nombre }}"?</h5>
+      <p class="text-muted mb-3">Sus clientes vuelven al precio normal. Los pedidos ya hechos no cambian.</p>
+      <form method="post" action="{{ url_for('listas_bp.eliminar', lid=lista.id) }}" class="d-flex gap-2">
+        <button type="button" class="btn btn-light w-100" data-bs-dismiss="modal">Cancelar</button>
+        <button class="btn btn-danger w-100 fw-bold">Eliminar</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const LID = {{ lista.id }};
+  const BASE = "/inventario/listas-precios/" + LID;
+  const productos = {{ productos|tojson }};
+  let clientes = {{ clientes|tojson }};
+  const colones = n => "₡" + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const num = v => { const x = parseFloat(String(v).replace(/\s/g, "").replace(",", ".")); return isFinite(x) ? x : null; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const fac = p => p.gramo ? 1000 : 1;
+  const xkg = p => p.gramo ? "/kg" : "";
+
+  async function post(url, cuerpo) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) });
+    let d = {}; try { d = await r.json(); } catch (e) {}
+    if (!r.ok && !d.error) d.error = "No se pudo guardar";
+    return d;
+  }
+
+  // ── Precios ──
+  function pct() { const x = num($("lePct").value); return x && x > 0 ? Math.min(x, 100) : 0; }
+  function paga(p) {   // en la unidad de pantalla
+    if (p.fijo !== null) return p.fijo * fac(p);
+    const n = p.precio * fac(p);
+    return pct() ? Math.round(n * (1 - pct() / 100)) : n;
+  }
+  function pintarFinal(p, fila) {
+    const n = p.precio * fac(p), f = paga(p);
+    const dif = n ? Math.round((f / n - 1) * 100) : 0;
+    fila.querySelector(".c-final").innerHTML = `<span class="le-lbl-m">Paga</span><b>${colones(f)}${xkg(p)}</b>` +
+      (Math.abs(f - n) >= 0.5 ? `<small>${dif > 0 ? "+" : ""}${dif}% ${p.fijo !== null ? "fijo" : "general"}</small>` : `<small>precio normal</small>`);
+    fila.classList.toggle("fijo", p.fijo !== null);
+    const inp = fila.querySelector(".le-in");
+    inp.placeholder = pct() ? colones(Math.round(n * (1 - pct() / 100))).replace("₡", "") : "—";
+  }
+  function pintarTabla() {
+    const q = norm($("leBuscar").value), soloF = $("leSoloFijos").checked, soloW = $("leSoloWeb").checked;
+    const cont = $("leTabla");
+    cont.innerHTML = "";
+    const lista = productos.filter(p => (!q || norm(p.nombre).includes(q)) && (!soloF || p.fijo !== null) && (!soloW || p.web));
+    if (!lista.length) { cont.innerHTML = '<div class="text-muted text-center py-4">No hay productos con ese filtro.</div>'; return; }
+    lista.forEach(p => {
+      const fila = document.createElement("div");
+      fila.className = "le-fila";
+      fila.innerHTML = `
+        <div class="c-nom le-nom"><b>${esc(p.nombre)}</b><small>${esc(p.categoria)}${p.unidad ? " · " + esc(p.gramo ? "kg" : p.unidad) : ""}${p.web ? "" : " · no está en la tienda"}</small></div>
+        <div class="c-normal num"><span class="le-lbl-m">Normal</span>${colones(p.precio * fac(p))}${xkg(p)}</div>
+        <div class="c-fijo"><span class="le-lbl-m">Precio fijo</span><input class="le-in" inputmode="decimal" value="${p.fijo !== null ? Math.round(p.fijo * fac(p)) : ""}"></div>
+        <div class="c-final num le-final"></div>`;
+      const inp = fila.querySelector(".le-in");
+      let ultimo = inp.value;
+      async function guardar() {
+        const v = inp.value.trim();
+        if (v === ultimo) return;
+        if (v && (num(v) === null || num(v) < 0)) { inp.classList.add("mal"); return; }
+        inp.classList.remove("mal", "ok");
+        const d = await post(BASE + "/precio", { producto_id: p.id, precio: v });
+        if (!d.ok) { inp.classList.add("mal"); alert(d.error || "No se pudo guardar"); return; }
+        p.fijo = d.fijo === null ? null : Number(d.fijo);
+        ultimo = v;
+        inp.classList.add("ok");
+        setTimeout(() => inp.classList.remove("ok"), 1500);
+        pintarFinal(p, fila);
+      }
+      inp.addEventListener("change", guardar);
+      inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } });
+      pintarFinal(p, fila);
+      cont.appendChild(fila);
+    });
+  }
+  ["leBuscar", "leSoloFijos", "leSoloWeb"].forEach(id => $(id).addEventListener("input", pintarTabla));
+  ["leSoloFijos", "leSoloWeb"].forEach(id => $(id).addEventListener("change", pintarTabla));
+  $("lePct").addEventListener("input", pintarTabla);   // vista previa; se guarda con "Guardar"
+  pintarTabla();
+
+  // ── Clientes ──
+  function pintarClientes() {
+    const cont = $("leClientes");
+    $("leNCli").textContent = clientes.length ? "(" + clientes.length + ")" : "";
+    cont.innerHTML = clientes.length ? "" : '<div class="text-muted small mb-2">Ningún cliente todavía.</div>';
+    clientes.forEach(c => {
+      const chip = document.createElement("span");
+      chip.className = "chip-cli";
+      chip.innerHTML = `${esc(c.nombre)}${c.celular ? " <small>" + esc(c.celular) + "</small>" : ""}<button type="button" title="Quitar">×</button>`;
+      chip.querySelector("button").onclick = async () => {
+        const d = await post(BASE + "/cliente", { cliente_id: c.id, quitar: true });
+        if (!d.ok) { alert(d.error); return; }
+        clientes = clientes.filter(x => x.id !== c.id);
+        pintarClientes();
+      };
+      cont.appendChild(chip);
+    });
+  }
+  pintarClientes();
+
+  const inCli = $("leBuscarCli"), sug = $("leSugCli");
+  let espera;
+  inCli.addEventListener("input", () => {
+    clearTimeout(espera);
+    const t = inCli.value.trim();
+    if (t.length < 2) { sug.style.display = "none"; return; }
+    espera = setTimeout(async () => {
+      const r = await fetch("/ventas/buscar_clientes/" + encodeURIComponent(t));
+      const data = await r.json();
+      sug.innerHTML = "";
+      const nuevos = data.filter(c => !clientes.some(x => x.id === c.id));
+      if (!nuevos.length) { sug.style.display = "none"; return; }
+      nuevos.forEach(c => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.innerHTML = esc(c.nombre) + (c.cedula ? " <small>" + esc(c.cedula) + "</small>" : "");
+        b.onclick = async () => {
+          sug.style.display = "none"; inCli.value = "";
+          const d = await post(BASE + "/cliente", { cliente_id: c.id });
+          if (!d.ok) { alert(d.error); return; }
+          if (d.lista_anterior && d.lista_anterior !== {{ lista.nombre|tojson }})
+            alert(d.nombre + " estaba en la lista «" + d.lista_anterior + "». Ahora queda en esta.");
+          clientes.push({ id: d.id, nombre: d.nombre, celular: d.celular });
+          clientes.sort((a, b) => a.nombre.localeCompare(b.nombre));
+          pintarClientes();
+        };
+        sug.appendChild(b);
+      });
+      sug.style.display = "block";
+    }, 200);
+  });
+  document.addEventListener("click", e => { if (!inCli.contains(e.target) && !sug.contains(e.target)) sug.style.display = "none"; });
+})();
+</script>
+{% endblock %}

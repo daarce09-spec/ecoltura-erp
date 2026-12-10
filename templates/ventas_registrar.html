@@ -138,6 +138,8 @@
     .vr-item-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
     .vr-item-nom { font-weight:700; color:#1A1C18; line-height:1.25; }
     .vr-item-precio { font-size:.82rem; color:#6E6E69; }
+    .vr-item-precio .lp { display:inline-block; background:#FDF0E6; color:#A4501A; border-radius:999px; padding:0 8px; font-size:.7rem; font-weight:800; margin-left:4px; }
+    .vr-item-precio s { color:#A0A39A; margin-left:4px; }
     .vr-quitar { border:0; background:none; color:#B0B3AA; font-size:1.1rem; padding:0 2px; line-height:1; }
     .vr-item-bot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; flex-wrap:wrap; }
     .vr-stepper { display:inline-flex; align-items:center; border:1px solid #D5E3CB; border-radius:10px; overflow:hidden; background:#fff; }
@@ -249,6 +251,7 @@
                         inputCliente.value = c.nombre;
                         hiddenId.value = c.id;
                         listaCli.style.display = "none";
+                        items.forEach(cargarPrecio);   // con su lista de precios, si tiene
                     };
                     listaCli.appendChild(b);
                 });
@@ -319,8 +322,18 @@
         pintarItem(it);
         recalcular();
 
-        fetch(`/ventas/producto/${p.id}`).then(r => r.json()).then(d => {
+        cargarPrecio(it);
+    }
+
+    // Precio del producto (con la lista de precios del cliente escogido, si tiene)
+    function cargarPrecio(it) {
+        const cli = hiddenId.value ? `?cliente=${encodeURIComponent(hiddenId.value)}` : "";
+        const pedido = it.pedido = (it.pedido || 0) + 1;
+        fetch(`/ventas/producto/${it.id}${cli}`).then(r => r.json()).then(d => {
+            if (pedido !== it.pedido) return;            // llegó una respuesta más nueva
             it.precio = numero(d.precio);
+            it.normal = numero(d.precio_normal);
+            it.lista = d.lista || "";
             it.stock = numero(d.stock);
             pintarItem(it);
             recalcular();
@@ -336,7 +349,12 @@
         const el = it.el;
         if (!escribiendo) el.querySelector(".cant").value = bonito(numero(it.cant));
         if (it.precio || it.stock !== null) {
-            el.querySelector(".vr-item-precio").textContent = colones(it.precio) + (it.unidad ? " · " + it.unidad : "");
+            const pr = el.querySelector(".vr-item-precio");
+            pr.textContent = colones(it.precio) + (it.unidad ? " · " + it.unidad : "");
+            if (it.lista) {
+                const s = document.createElement("s"); s.textContent = colones(it.normal); pr.appendChild(s);
+                const t = document.createElement("span"); t.className = "lp"; t.textContent = it.lista; pr.appendChild(t);
+            }
         }
         el.querySelector(".vr-sub").textContent = colones(subtotal(it));
         // Stock: solo se avisa cuando no alcanza

@@ -5,6 +5,7 @@ from db.conexion import obtener_conexion
 from datetime import datetime, timedelta     # ← aquí se importa correctamente
 from modulos.ventas_menu import ventas_bp
 from modulos.iva import tarifas_iva, iva_incluido
+from modulos.listas_precios import precios_cliente, lista_vigente
 
 # ============================================================
 # FORMULARIO PRINCIPAL
@@ -73,16 +74,23 @@ def ventas_producto(id):
     """, (id,))
 
     row = cur.fetchone()
+    # Precio de la lista del cliente escogido (si tiene)
+    lista, especiales = (None, {})
+    cliente_id = request.args.get("cliente", type=int)
+    if row and cliente_id:
+        lista, especiales = precios_cliente(cur, cliente_id, [id])
     cur.close()
     conn.close()
 
     if row:
-        precio = float(row[0])
+        normal = float(row[0])
+        precio = especiales.get(id, normal)
         entradas = float(row[1])
         salidas = float(row[2])
         stock_real = entradas - salidas  # ★ stock final correcto
 
-        return jsonify({"precio": precio, "stock": stock_real})
+        return jsonify({"precio": precio, "stock": stock_real, "precio_normal": normal,
+                        "lista": lista[1] if lista and id in especiales else ""})
 
     return jsonify({"precio": 0, "stock": 0}), 404
 
@@ -215,6 +223,9 @@ def guardar_venta():
             RETURNING id
         """, (cliente_id, cli[0], cli[1], cli[2], total_total, venta_id, clave_pago != "no"))
         pedido_id = cur.fetchone()[0]
+        lista = lista_vigente(cur, cliente_id)
+        if lista:
+            cur.execute("UPDATE pedidos SET lista_precios_id = %s WHERE id = %s", (lista[0], pedido_id))
         for p_id, cant, precio, desc_col in lineas_procesadas:
             cur.execute("""
                 INSERT INTO pedidos_detalle (pedido_id, producto_id, cantidad, precio_unitario,

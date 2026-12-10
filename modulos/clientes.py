@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from db.conexion import obtener_conexion
+from modulos.listas_precios import opciones_listas
 
 clientes_bp = Blueprint("clientes_bp", __name__)
 
@@ -17,6 +18,7 @@ def clientes():
         celular = request.form["celular"]
         direccion = request.form["direccion"]
         dias_recordatorio = request.form.get("dias_recordatorio") or None
+        lista_id = request.form.get("lista_precios_id", type=int) or None
 
         # ======== Bits ========
         feria = request.form.get("cliente_feria") == "on"
@@ -44,11 +46,11 @@ def clientes():
             INSERT INTO clientes
             (nombre, cedula, celular, direccion,
              cliente_feria, cliente_domicilio, cliente_suscripcion, cliente_sin_modelo_venta,
-             dias_recordatorio)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+             dias_recordatorio, lista_precios_id)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (nombre, cedula, celular, direccion,
-             feria, domicilio, suscripcion, sin_modelo, dias_recordatorio)
+             feria, domicilio, suscripcion, sin_modelo, dias_recordatorio, lista_id)
         )
 
         conn.commit()
@@ -64,20 +66,23 @@ def clientes():
     # Traer también los bits
     cur.execute(
         """
-        SELECT id, nombre, cedula, celular, direccion,
-               cliente_feria, cliente_domicilio, cliente_suscripcion, cliente_sin_modelo_venta,
-               dias_recordatorio
-        FROM clientes
-        ORDER BY id DESC
+        SELECT c.id, c.nombre, c.cedula, c.celular, c.direccion,
+               c.cliente_feria, c.cliente_domicilio, c.cliente_suscripcion, c.cliente_sin_modelo_venta,
+               c.dias_recordatorio, c.lista_precios_id, l.nombre,
+               EXISTS (SELECT 1 FROM cuentas_clientes cc WHERE cc.cliente_id = c.id AND cc.activa AND cc.verificada)
+        FROM clientes c
+        LEFT JOIN listas_precios l ON l.id = c.lista_precios_id
+        ORDER BY c.id DESC
         """
     )
 
     lista = cur.fetchall()
+    listas = opciones_listas(cur)
 
     cur.close()
     conn.close()
 
-    return render_template("clientes.html", clientes=lista)
+    return render_template("clientes.html", clientes=lista, listas=listas)
 
 
 
@@ -112,6 +117,7 @@ def clientes_editar(id):
     celular = request.form["celular_edit"]
     direccion = request.form["direccion_edit"]
     dias_recordatorio = request.form.get("dias_recordatorio_edit") or None
+    lista_id = request.form.get("lista_precios_id_edit", type=int) or None
 
     # ======== Bits ========
     feria = request.form.get("cliente_feria_edit") == "on"
@@ -143,12 +149,13 @@ def clientes_editar(id):
             cliente_domicilio=%s,
             cliente_suscripcion=%s,
             cliente_sin_modelo_venta=%s,
-            dias_recordatorio=%s
+            dias_recordatorio=%s,
+            lista_precios_id=%s
         WHERE id=%s
         """,
         (nombre, cedula, celular, direccion,
          feria, domicilio, suscripcion, sin_modelo,
-         dias_recordatorio, id)
+         dias_recordatorio, lista_id, id)
     )
 
     conn.commit()

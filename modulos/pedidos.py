@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 import os
 from modulos.proveedores import asegurar_tablas as _asegurar_tablas_proveedores
+from modulos.listas_precios import precios_cliente
 
 pedidos_bp = Blueprint("pedidos_bp", __name__)
 
@@ -191,9 +192,10 @@ def bandeja_pedidos():
                    v.metodo_pago, v.total, v.id, p.notas,
                    COALESCE(nd.n, 0),
                    p.entrega_fallida, COALESCE(v.sinpe_pendiente, FALSE), p.token,
-                   COALESCE(p.entrega, 'domicilio'), (p.lat IS NULL)
+                   COALESCE(p.entrega, 'domicilio'), (p.lat IS NULL), lp.nombre
             FROM pedidos p
             LEFT JOIN clientes c ON c.id = p.cliente_id
+            LEFT JOIN listas_precios lp ON lp.id = p.lista_precios_id
             LEFT JOIN ventas v   ON v.id = p.venta_id
             LEFT JOIN (SELECT pedido_id, COUNT(*) AS n FROM pedidos_detalle GROUP BY pedido_id) nd
                    ON nd.pedido_id = p.id
@@ -215,7 +217,8 @@ def bandeja_pedidos():
     rechazados = []
     por_entregar = facturado = cobrado = por_cobrar = 0.0
     for (pid, nombre, celular, total_est, estado, seg, creado, gestionado, modificado,
-         metodo, total_venta, venta_id, notas, n_items, fallida, sinpe_pend, token, entrega, sin_punto) in filas:
+         metodo, total_venta, venta_id, notas, n_items, fallida, sinpe_pend, token, entrega, sin_punto,
+         lista_nombre) in filas:
         total = float(total_venta if total_venta is not None else (total_est or 0))
         tarjeta = {
             "id": pid, "nombre": nombre or "", "celular": celular or "", "cel8": _ultimos_8(celular),
@@ -225,6 +228,7 @@ def bandeja_pedidos():
             "fallida": (fallida or "").strip(), "sinpe_pendiente": bool(sinpe_pend),
             "feria": entrega == "feria",
             "directa": entrega == "directa",
+            "lista": lista_nombre or "",
             "proximo_viernes": bool(corte_hoy and estado == "Pendiente" and creado and creado >= corte_hoy),
             "falta_ubicacion": estado == "Pendiente" and entrega != "feria" and bool(sin_punto),
             # El aviso manual solo queda para la feria y para pedir la ubicación que falta.
@@ -759,8 +763,12 @@ def pedido_detalle(id):
         # Catálogo completo (no solo visible_web) para poder agregar
         # cualquier producto al pedido desde el admin. precio se convierte
         # a float porque Decimal no es serializable directo a JSON.
+        # Lista de precios del cliente: los productos que se agreguen van a ese precio
+        lista, especiales = precios_cliente(cur, pedido[8])
         cur.execute("SELECT id, nombre, unidad, precio FROM productos ORDER BY nombre")
-        catalogo = [(r[0], r[1], r[2], float(r[3])) for r in cur.fetchall()]
+        catalogo = [(r[0], r[1], r[2], especiales.get(r[0], float(r[3]))) for r in cur.fetchall()]
+        # ¿Hay líneas que todavía no tienen el precio de la lista? (pedido hecho sin iniciar sesión)
+        por_ajustar = sum(1 for d in detalle if d[1] in especiales and abs(float(d[5]) - especiales[d[1]]) > 1e-6)
 
         # Pesos preestablecidos por producto (los mismos botones "1 kg / 500 g"
         # que usa la tienda pública), para poder elegirlos igual desde el admin.
@@ -771,7 +779,8 @@ def pedido_detalle(id):
 
     return render_template("pedido_detalle.html",
                            pedido=pedido, detalle=detalle, catalogo=catalogo,
-                           pesos_por_producto=pesos_por_producto)
+                           pesos_por_producto=pesos_por_producto,
+                           lista=lista, por_ajustar=por_ajustar)
 
 
 # ─────────────────────────────────────────────
@@ -1060,6 +1069,35 @@ def pedido_descuento_json(id):
 
 
 # ─────────────────────────────────────────────
+#  APLICAR LA LISTA DE PRECIOS DEL CLIENTE A TODO EL PEDIDO
+#  (cuando lo hizo en la tienda sin iniciar sesión)
+# ─────────────────────────────────────────────
+@pedidos_bp.route("/admin/pedidos/<int:id>/aplicar-lista", methods=["POST"])
+def pedido_aplicar_lista(id):
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        if not _pedido_editable(cur, id):
+            flash("Este pedido ya no se puede editar.", "warning")
+            return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
+        cur.execute("SELECT cliente_id FROM pedidos WHERE id = %s", (id,))
+        lista, especiales = precios_cliente(cur, (cur.fetchone() or [None])[0])
+        if not lista:
+            flash("El cliente de este pedido no tiene una lista de precios vigente.", "warning")
+            return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
+        cur.execute("SELECT id, producto_id, precio_unitario FROM pedidos_detalle WHERE pedido_id = %s", (id,))
+        cambiadas = 0
+        for did, pid, precio in cur.fetchall():
+            if pid in especiales and abs(float(precio) - especiales[pid]) > 1e-6:
+                cur.execute("UPDATE pedidos_detalle SET precio_unitario = %s WHERE id = %s", (especiales[pid], did))
+                cambiadas += 1
+        cur.execute("UPDATE pedidos SET lista_precios_id = %s WHERE id = %s", (lista[0], id))
+        _recalcular_total(cur, id)
+        conn.commit()
+    flash(f"Pedido #{id}: precios de la lista «{lista[1]}» aplicados a {cambiadas} producto{'' if cambiadas == 1 else 's'}.", "success")
+    return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
+
+
+# ─────────────────────────────────────────────
 #  AGREGAR UN PRODUCTO NUEVO AL PEDIDO
 # ─────────────────────────────────────────────
 @pedidos_bp.route("/admin/pedidos/<int:id>/detalle/agregar", methods=["POST"])
@@ -1093,6 +1131,12 @@ def detalle_agregar(id):
             flash("Producto no encontrado.", "danger")
             return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
         precio = float(row[0])
+        # Si el cliente tiene lista de precios, va a su precio especial
+        cur.execute("SELECT cliente_id FROM pedidos WHERE id = %s", (id,))
+        lista, especiales = precios_cliente(cur, (cur.fetchone() or [None])[0], [producto_id])
+        if producto_id in especiales:
+            precio = especiales[producto_id]
+            cur.execute("UPDATE pedidos SET lista_precios_id = %s WHERE id = %s", (lista[0], id))
 
         # Si el producto ya está en el pedido, suma la cantidad en vez de duplicar la línea
         cur.execute("SELECT id FROM pedidos_detalle WHERE pedido_id=%s AND producto_id=%s",

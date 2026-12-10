@@ -61,6 +61,22 @@
   </button>
   {% endif %}
 </div>
+{% elif pedido[5] == 'Pendiente' and lista %}
+<div class="alert d-flex align-items-center flex-wrap gap-2" style="background:#FDF0E6;color:#7A3B12;border:none;border-radius:12px">
+  <i class="bi bi-tags-fill" style="font-size:1.2rem"></i>
+  <div class="flex-grow-1">
+    Este cliente tiene la lista de precios <strong>{{ lista[1] }}</strong>.
+    {% if por_ajustar %}{{ por_ajustar }} producto{{ '' if por_ajustar == 1 else 's' }} del pedido
+      todavía {{ 'tiene' if por_ajustar == 1 else 'tienen' }} el precio normal (lo hizo sin iniciar sesión).
+    {% else %}Los productos que agregués van a ese precio.{% endif %}
+  </div>
+  {% if por_ajustar %}
+  <form method="post" action="{{ url_for('pedidos_bp.pedido_aplicar_lista', id=pedido[0]) }}">
+    <button class="btn btn-sm fw-bold" style="background:#A4501A;color:#fff;border-radius:10px;white-space:nowrap">
+      <i class="bi bi-tags me-1"></i>Aplicar precios de la lista</button>
+  </form>
+  {% endif %}
+</div>
 {% elif pedido[5] == 'Rechazado' %}
 <div class="alert d-flex align-items-center" style="background:#F8D7DA;color:#842029;border:none;border-radius:12px">
   <i class="bi bi-x-circle-fill me-2" style="font-size:1.2rem"></i>

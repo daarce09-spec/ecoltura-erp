@@ -21,6 +21,9 @@
   }
   .data-label { font-size: 0.65rem; color: #888; letter-spacing: 1px; font-weight: bold; text-transform: uppercase; }
   .data-value { font-weight: 700; color: #333; display: block; }
+  .tag-cli { display:inline-block; border-radius:999px; padding:2px 10px; font-size:.72rem; font-weight:800; margin-right:4px; text-decoration:none; }
+  .tag-lista { background:#FDF0E6; color:#A4501A; }
+  .tag-cuenta { background:#EFF5EA; color:#2E5117; }
 </style>
 
 <div class="row g-4">
@@ -60,6 +63,14 @@
             <label class="form-label small fw-bold">DÍAS ENTRE RECORDATORIOS</label>
             <input type="number" name="dias_recordatorio" class="form-control" min="1"
             placeholder="Ej: 7 (vacío = automático)">
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label small fw-bold">LISTA DE PRECIOS</label>
+            <select name="lista_precios_id" class="form-select">
+              <option value="">Precio normal</option>
+              {% for l in listas %}<option value="{{ l[0] }}">{{ l[1] }}</option>{% endfor %}
+            </select>
           </div>
 
           <!-- CHECKBOXES -->
@@ -147,6 +158,13 @@
           </div>
           {% endif %}
 
+          {% if c[10] or c[12] %}
+          <div class="mt-2">
+            {% if c[10] %}<a class="tag-cli tag-lista" href="{{ url_for('listas_bp.editar', lid=c[10]) }}"><i class="bi bi-tags"></i> {{ c[11] }}</a>{% endif %}
+            {% if c[12] %}<span class="tag-cli tag-cuenta"><i class="bi bi-person-check"></i> Cuenta en la tienda</span>{% endif %}
+          </div>
+          {% endif %}
+
         </div>
 
         <!-- MODAL EDITAR -->
@@ -194,6 +212,16 @@
                     value="{{ c[9] if c[9] is not none else '' }}" placeholder="Vacío = automático">
                   </div>
 
+                  <div class="mb-3">
+                    <label class="form-label small fw-bold">Lista de precios</label>
+                    <select name="lista_precios_id_edit" class="form-select">
+                      <option value="">Precio normal</option>
+                      {% for l in listas %}<option value="{{ l[0] }}" {{ 'selected' if l[0] == c[10] }}>{{ l[1] }}</option>{% endfor %}
+                    </select>
+                    <button type="submit" form="formListaPropia{{ c[0] }}" class="btn btn-link btn-sm px-0 text-success fw-bold">
+                      <i class="bi bi-plus-circle"></i> Crear lista solo para este cliente</button>
+                  </div>
+
                   <!-- CHECKBOXES EDIT -->
                   <div class="mb-3">
                     <label class="form-label small fw-bold">MODELO DE VENTA</label>
@@ -228,6 +256,9 @@
                 <div class="modal-footer border-0">
                   <button type="submit" class="btn btn-verde-eco w-100 fw-bold">Actualizar</button>
                 </div>
+              </form>
+              <form id="formListaPropia{{ c[0] }}" method="POST" action="{{ url_for('listas_bp.nueva') }}" class="d-none">
+                <input type="hidden" name="cliente_id" value="{{ c[0] }}">
               </form>
 
             </div>

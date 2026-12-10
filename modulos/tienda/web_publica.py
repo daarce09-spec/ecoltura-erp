@@ -14,6 +14,7 @@ from modulos.push import notificar_admins, vincular_suscripciones_huerfanas
 from modulos.categorias import asegurar_categorias
 from modulos.correo import correo_valido, enviar_confirmacion_pedido
 from modulos.whatsapp_avisos import avisar as avisar_whatsapp
+from modulos.listas_precios import precios_cliente, cliente_de_sesion
 from datetime import datetime, timedelta
 
 
@@ -308,13 +309,23 @@ def api_productos():
         for producto_id, gramos in cur.fetchall():
             pesos_por_producto.setdefault(producto_id, []).append(gramos)
 
+        # Cliente con sesión iniciada y lista de precios: ve sus precios especiales
+        especiales = {}
+        try:
+            cur.execute("SAVEPOINT lp")
+            _, especiales = precios_cliente(cur, cliente_de_sesion(cur))
+            cur.execute("RELEASE SAVEPOINT lp")
+        except Exception as ex:
+            print("No se pudieron leer los precios especiales:", ex)
+            cur.execute("ROLLBACK TO SAVEPOINT lp")
+
     productos = [
         {
             "id":        r[0],
             "nombre":    r[1],
             "categoria": " ".join(str(r[2] or "General").split()) or "General",
             "unidad":    r[3],
-            "precio":    float(r[4]),
+            "precio":    especiales.get(r[0], float(r[4])),
             "stock":     float(r[5]),
             "pesos":     pesos_por_producto.get(r[0], []),
             "grupo_id":       r[6],
@@ -568,6 +579,12 @@ def api_pedidos():
         precios = _precios_disponibles(cur, list(nuevos.keys()))
         if precios is None:
             return jsonify({"ok": False, "error": "Uno o más productos no están disponibles."}), 400
+        # Precios especiales: solo si inició sesión con su cuenta (no por escribir un celular)
+        # y el pedido queda a nombre de esa misma ficha de cliente.
+        sesion = cliente_de_sesion(cur)
+        lista, especiales = precios_cliente(cur, sesion if sesion == cliente_id else None, list(nuevos.keys()))
+        precios.update(especiales)
+        usa_lista = lista[0] if especiales else None
 
         # 3. ¿Ya tiene un pedido abierto? Entonces se une a ese: así el cliente nunca
         #    tiene dos pedidos pendientes a la vez. Primero el pedido en curso que la
@@ -616,6 +633,8 @@ def api_pedidos():
                             (entrega, _cambiar_prefijo(notas_antes, prefijo), pedido_id))
             _asegurar_express(cur, pedido_id)
             total = _recalcular_total_pedido(cur, pedido_id)
+            if usa_lista:
+                cur.execute("UPDATE pedidos SET lista_precios_id = %s WHERE id = %s", (usa_lista, pedido_id))
             extra = f" ➕ {notas}" if notas else ""
             cur.execute("""UPDATE pedidos SET modificado = TRUE, modificado_en = NOW(), creado = NOW(),
                                   notas = COALESCE(notas, '') || %s,
@@ -629,10 +648,11 @@ def api_pedidos():
             notas_completa = prefijo + (f" — {notas}" if notas else "")
             cur.execute("""
                 INSERT INTO pedidos
-                    (cliente_id, nombre_contacto, cedula, celular, notas, total_estimado, estado, creado, lat, lng, entrega)
-                VALUES (%s, %s, '', %s, %s, 0, 'Pendiente', NOW(), %s, %s, %s)
+                    (cliente_id, nombre_contacto, cedula, celular, notas, total_estimado, estado, creado, lat, lng, entrega,
+                 lista_precios_id)
+                VALUES (%s, %s, '', %s, %s, 0, 'Pendiente', NOW(), %s, %s, %s, %s)
                 RETURNING id, token
-            """, (cliente_id, nombre, celular, notas_completa, lat, lng, entrega))
+            """, (cliente_id, nombre, celular, notas_completa, lat, lng, entrega, usa_lista))
             pedido_id, token = cur.fetchone()
             for pid, cant in nuevos.items():
                 cur.execute("""INSERT INTO pedidos_detalle (pedido_id, producto_id, cantidad, precio_unitario)
@@ -910,11 +930,11 @@ def api_pedido_editar(token):
 
     with obtener_conexion() as conn:
         cur = conn.cursor()
-        cur.execute("SELECT id, estado, nombre_contacto FROM pedidos WHERE token = %s FOR UPDATE", (token,))
+        cur.execute("SELECT id, estado, nombre_contacto, cliente_id FROM pedidos WHERE token = %s FOR UPDATE", (token,))
         fila = cur.fetchone()
         if not fila:
             return jsonify({"ok": False, "error": "No encontramos este pedido."}), 404
-        pedido_id, estado, nombre = fila
+        pedido_id, estado, nombre, cliente_pedido = fila
         if estado != "Pendiente":
             return jsonify({"ok": False, "error": "Este pedido ya no se puede modificar."}), 409
         if _es_viernes():
@@ -926,6 +946,13 @@ def api_pedido_editar(token):
         precios = _precios_disponibles(cur, por_validar)
         if precios is None:
             return jsonify({"ok": False, "error": "Uno o más productos no están disponibles."}), 400
+        # Productos nuevos con precio especial: solo si quien edita es el dueño del pedido con sesión
+        sesion = cliente_de_sesion(cur)
+        if sesion and sesion == cliente_pedido and por_validar:
+            lista, especiales = precios_cliente(cur, sesion, por_validar)
+            precios.update(especiales)
+            if especiales:
+                cur.execute("UPDATE pedidos SET lista_precios_id = %s WHERE id = %s", (lista[0], pedido_id))
 
         for pid in list(existentes.keys()):
             if pid != ID_EXPRESS and pid not in nuevos:
