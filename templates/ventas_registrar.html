@@ -334,6 +334,9 @@
             it.precio = numero(d.precio);
             it.normal = numero(d.precio_normal);
             it.lista = d.lista || "";
+            // % de la lista del cliente: se pone en "Desc. %" (y se quita si se cambia a un cliente sin lista)
+            const desc = numero(d.desc);
+            if (desc || it.descLista) { it.desc = desc; it.descLista = desc; it.el.querySelector(".desc").value = bonito(desc); }
             it.stock = numero(d.stock);
             pintarItem(it);
             recalcular();
@@ -352,7 +355,7 @@
             const pr = el.querySelector(".vr-item-precio");
             pr.textContent = colones(it.precio) + (it.unidad ? " · " + it.unidad : "");
             if (it.lista) {
-                const s = document.createElement("s"); s.textContent = colones(it.normal); pr.appendChild(s);
+                if (it.normal !== it.precio) { const s = document.createElement("s"); s.textContent = colones(it.normal); pr.appendChild(s); }
                 const t = document.createElement("span"); t.className = "lp"; t.textContent = it.lista; pr.appendChild(t);
             }
         }

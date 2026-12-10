@@ -75,8 +75,10 @@ def _leer_pedido(token):
                    COALESCE(descuento_tipo, 'monto'), COALESCE(descuento_valor, 0)
             FROM pedidos_detalle WHERE pedido_id = %s
         """, (pid,))
-        subtot = {}
+        subtot, pct = {}, {}
         for prod, cant, precio, tipo, valor in cur.fetchall():
+            if tipo == "porcentaje" and float(valor or 0) > 0:
+                pct[prod] = float(valor)
             base = float(round(float(cant) * float(precio)))
             valor = float(valor or 0)
             if valor > 0 and base > 0:
@@ -84,10 +86,15 @@ def _leer_pedido(token):
             else:
                 desc = 0
             subtot[prod] = base - desc
-    items = [{"nombre": n, "cantidad": _cantidad(c, u), "subtotal": subtot.get(p, 0), "envio": p == ID_EXPRESS}
+    items = [{"nombre": n, "cantidad": _cantidad(c, u), "subtotal": subtot.get(p, 0), "envio": p == ID_EXPRESS,
+              "desc": pct.get(p, 0)}
              for p, n, u, c in lineas]
     return {"nombre": nombre or "", "total": float(total or 0), "direccion": direccion or "", "items": items,
             "feria": tipo_entrega == "feria"}
+
+
+def _pct(valor):
+    return f"{valor:g}%"
 
 
 def _html(p, enlace, logo, unido):
@@ -122,7 +129,9 @@ def _html(p, enlace, logo, unido):
         else:
             filas += (f'<tr><td style="padding:10px 0;border-bottom:1px solid #E2EBDC;{F}">'
                       f'<div style="font-size:15px;color:#2B2B2B;">{escape(it["nombre"])}</div>'
-                      f'<div style="font-size:13px;color:#8A8A84;padding-top:2px;">{escape(it["cantidad"])}</div></td>'
+                      f'<div style="font-size:13px;color:#8A8A84;padding-top:2px;">{escape(it["cantidad"])}'
+                      + (f' · <span style="color:#3E6B22;font-weight:bold;">{_pct(it["desc"])} de descuento</span>' if it.get("desc") else '')
+                      + '</div></td>'
                       f'<td align="right" valign="top" style="padding:10px 0;border-bottom:1px solid #E2EBDC;{F}font-size:15px;color:#2B2B2B;white-space:nowrap;">{_colones(it["subtotal"])}</td></tr>')
 
     entrega = ""
@@ -228,6 +237,8 @@ def _texto(p, enlace, unido):
                "Agregamos productos a tu pedido." if unido else "¡Recibimos tu pedido!"), ""]
     for it in p["items"]:
         nom = "Envío a domicilio" if it["envio"] else f'{it["nombre"]} · {it["cantidad"]}'
+        if it.get("desc"):
+            nom += f' ({_pct(it["desc"])} de descuento)'
         lineas.append(f'- {nom}: {_colones(it["subtotal"])}')
     lineas += ["", f'Total estimado: {_colones(p["total"])}', "", f"Ver o editar tu pedido: {enlace}", "",
                ("Lo recogés en la Feria San Ramón. Te escribimos por WhatsApp cuando esté listo."

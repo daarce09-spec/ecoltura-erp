@@ -7,6 +7,8 @@ Listas de precios (como Dynamics): precios especiales para ciertos clientes.
   - Cada cliente puede tener UNA lista (clientes.lista_precios_id). Una lista puede
     tener muchos clientes.
   - Regla: precio fijo de la lista > % general de la lista > precio normal del producto.
+  - El precio fijo se cobra tal cual (el cliente no ve que es especial). El % general va
+    como descuento de la línea: el cliente lo ve en la tienda y en el comprobante.
   - El envío (Express) nunca cambia con la lista.
 
 Dónde se aplica:
@@ -73,11 +75,6 @@ asegurar_tablas()
 
 
 # ── Cálculo de precios ─────────────────────────────────────────────
-def _redondo(precio, unidad):
-    """Colones enteros; los productos por gramo guardan 4 decimales (precio por gramo)."""
-    return round(precio, 4) if es_gramo(unidad) else float(round(precio))
-
-
 def lista_vigente(cur, cliente_id):
     """(id, nombre, descuento_pct) de la lista del cliente si está activa y en fecha; si no, None."""
     if not cliente_id:
@@ -93,12 +90,16 @@ def lista_vigente(cur, cliente_id):
     return (fila[0], fila[1], float(fila[2] or 0)) if fila else None
 
 
-def precios_de_lista(cur, lista, ids=None):
-    """{producto_id: precio especial} de la lista, solo los que cambian respecto al normal.
+def condiciones_de_lista(cur, lista, ids=None):
+    """{producto_id: (precio_unitario, descuento_pct)} de la lista, solo los que cambian.
+      - Precio fijo:   (precio fijo, 0)       → el cliente solo ve el precio.
+      - % general:     (precio normal, pct)   → va como descuento de la línea, así el
+                                                cliente lo ve en la tienda y en el comprobante.
     lista = (id, nombre, descuento_pct) como la devuelve lista_vigente."""
     if not lista:
         return {}
     lid, _, pct = lista
+    pct = min(max(pct, 0.0), 100.0)
     filtro, params = "", [lid]
     if ids is not None:
         ids = [int(i) for i in ids]
@@ -106,29 +107,31 @@ def precios_de_lista(cur, lista, ids=None):
             return {}
         filtro, params = "AND p.id = ANY(%s)", [lid, ids]
     cur.execute(f"""
-        SELECT p.id, p.precio, p.unidad, d.precio
+        SELECT p.id, p.precio, d.precio
         FROM productos p
         LEFT JOIN listas_precios_detalle d ON d.producto_id = p.id AND d.lista_id = %s
         WHERE p.id <> {ID_EXPRESS} {filtro}
     """, params)
     out = {}
-    for pid, normal, unidad, fijo in cur.fetchall():
+    for pid, normal, fijo in cur.fetchall():
         normal = float(normal or 0)
         if fijo is not None:
-            especial = float(fijo)
+            if abs(float(fijo) - normal) > 1e-6:
+                out[pid] = (float(fijo), 0.0)
         elif pct > 0:
-            especial = _redondo(normal * (1 - min(pct, 100) / 100.0), unidad)
-        else:
-            continue
-        if abs(especial - normal) > 1e-6:
-            out[pid] = especial
+            out[pid] = (normal, pct)
     return out
 
 
+def precio_efectivo(precio, pct):
+    """Precio por unidad ya con el descuento (para mostrar y para el catálogo del Admin)."""
+    return precio * (1 - pct / 100.0) if pct else precio
+
+
 def precios_cliente(cur, cliente_id, ids=None):
-    """(lista vigente o None, {producto_id: precio especial})."""
+    """(lista vigente o None, {producto_id: (precio_unitario, descuento_pct)})."""
     lista = lista_vigente(cur, cliente_id)
-    return lista, precios_de_lista(cur, lista, ids)
+    return lista, condiciones_de_lista(cur, lista, ids)
 
 
 def cliente_de_sesion(cur):

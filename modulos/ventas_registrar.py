@@ -84,12 +84,13 @@ def ventas_producto(id):
 
     if row:
         normal = float(row[0])
-        precio = especiales.get(id, normal)
+        # Precio fijo de la lista → reemplaza al normal; % general → va en "Desc. %" de la línea
+        precio, desc = especiales.get(id, (normal, 0.0))
         entradas = float(row[1])
         salidas = float(row[2])
         stock_real = entradas - salidas  # ★ stock final correcto
 
-        return jsonify({"precio": precio, "stock": stock_real, "precio_normal": normal,
+        return jsonify({"precio": precio, "stock": stock_real, "precio_normal": normal, "desc": desc,
                         "lista": lista[1] if lista and id in especiales else ""})
 
     return jsonify({"precio": 0, "stock": 0}), 404

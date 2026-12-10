@@ -50,6 +50,7 @@
     .fila .m { white-space:nowrap; font-weight:600; color:var(--carbon); }
     .fila.envio { color:var(--gris); }
     .fila.desc .m { color:var(--verde); }
+    .dto { color:var(--verde); font-weight:700; font-size:.85em; white-space:nowrap; }
     .total { display:flex; justify-content:space-between; padding-top:12px; margin-top:4px; border-top:2px solid var(--borde);
              font-family:'Fraunces',serif; font-size:1.2rem; color:var(--verde-os); font-weight:600; }
     .pago { margin-top:12px; font-size:.88rem; color:var(--gris); text-align:center; }
@@ -137,7 +138,9 @@ function pintar(d) {
   const c2 = el('div', 'card');
   d.items.forEach(i => {
     const f = el('div', 'fila' + (i.envio ? ' envio' : ''));
-    f.appendChild(el('span', 'n', i.envio ? i.nombre : i.nombre + ' · ' + cantidadTexto(i)));
+    const n = el('span', 'n', i.envio ? i.nombre : i.nombre + ' · ' + cantidadTexto(i));
+    if (i.desc) n.appendChild(el('span', 'dto', ' −' + i.desc + '%'));
+    f.appendChild(n);
     f.appendChild(el('span', 'm', fmt(i.subtotal)));
     c2.appendChild(f);
   });

@@ -17,28 +17,35 @@
   .le-sug small { color:#8A8C84; }
   .le-barra { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
   .le-barra .buscar { flex:1 1 200px; height:40px; }
-  .le-fila { display:grid; grid-template-columns:minmax(150px,1.6fr) 120px 150px 120px; gap:10px; align-items:center;
+  .le-sec { margin-top:6px; }
+  .le-sec + .le-sec { margin-top:22px; }
+  .le-sec-tit { font-weight:800; color:#2E5117; font-size:.95rem; }
+  .le-sec-tit .cuenta { color:#8A8C84; font-weight:600; }
+  .le-sec-sub { color:#6E6E69; font-size:.82rem; margin-bottom:4px; }
+  .le-vacio { color:#8A8C84; font-size:.86rem; padding:12px 4px; border-bottom:1px solid #F0F2EE; }
+  .le-fila { display:grid; grid-template-columns:minmax(150px,1.6fr) 120px 150px 150px; gap:10px; align-items:center;
              padding:9px 4px; border-bottom:1px solid #F0F2EE; font-size:.9rem; }
-  .le-fila:last-child { border-bottom:0; }
-  .le-cab { font-size:.7rem; font-weight:700; color:#6E6E69; text-transform:uppercase; }
+  .le-cab { font-size:.7rem; font-weight:700; color:#6E6E69; text-transform:uppercase; padding-bottom:4px; }
   .le-fila.fijo { background:#FFFCF3; }
   .le-nom b { display:block; line-height:1.2; }
   .le-nom small { color:#8A8C84; font-size:.74rem; }
   .num { text-align:right; }
   .le-in { width:100%; height:36px; border:1px solid #DDE2D8; border-radius:8px; padding:0 8px; text-align:right; }
-  .le-in.ok { border-color:#7CB342; background:#F7FBF3; }
-  .le-in.mal { border-color:#b3261e; }
-  .le-final b { color:#2E5117; }
-  .le-final small { display:block; color:#8A8C84; font-size:.72rem; }
+  .le-estado { font-size:.74rem; font-weight:700; text-align:right; min-height:0; color:#6E6E69; }
+  .le-estado.ok { color:#2E7D32; }
+  .le-estado.mal { color:#b3261e; }
+  .c-paga b { color:#2E5117; }
+  .c-paga small { display:block; color:#2E7D32; font-size:.74rem; font-weight:700; }
   .le-lbl-m { display:none; }
   @media (max-width: 700px) {
     .le-cab { display:none; }
-    .le-fila { grid-template-columns:1fr 1fr; grid-template-areas:"nom nom" "normal fijo" "final final"; row-gap:6px; padding:12px 4px; align-items:start; }
+    .le-fila { grid-template-columns:1fr 1fr; grid-template-areas:"nom nom" "normal in" "paga acc"; row-gap:6px; padding:12px 4px; align-items:start; }
     .le-fila > .c-nom { grid-area:nom; } .le-fila > .c-normal { grid-area:normal; text-align:left; }
-    .le-fila > .c-fijo { grid-area:fijo; } .le-fila > .c-final { grid-area:final; text-align:left; }
+    .le-fila > .c-in { grid-area:in; } .le-fila > .c-paga { grid-area:paga; text-align:left; }
+    .le-fila > .c-acc { grid-area:acc; }
+    .le-fila:not(.fijo) { grid-template-areas:"nom nom" "normal paga" "in in"; }
+    .le-fila:not(.fijo) > .c-paga { text-align:right; }
     .le-lbl-m { display:block; font-size:.68rem; color:#8A8C84; font-weight:700; text-transform:uppercase; }
-    .le-final small { display:inline; }
-    .le-final small::before { content:" · "; }
   }
   .aviso-caja { border:none; border-radius:18px; padding:24px 22px 20px; text-align:center; }
 </style>
@@ -102,17 +109,24 @@
     <div class="le-tit">Precios</div>
     <div class="le-barra">
       <input type="text" id="leBuscar" class="form-control buscar" placeholder="Buscar producto…">
-      <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="leSoloFijos">
-        <label class="form-check-label small" for="leSoloFijos">Solo con precio fijo</label></div>
       <div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="leSoloWeb">
         <label class="form-check-label small" for="leSoloWeb">Solo los de la tienda</label></div>
     </div>
-    <small class="text-muted d-block mb-2">Escribí el precio fijo (con IVA) y se guarda solo. Vacío = usa el descuento general o el precio normal.
-      Los productos por peso van por kg.</small>
-    <div class="le-fila le-cab">
-      <div>Producto</div><div class="num">Precio normal</div><div class="num">Precio fijo en la lista</div><div class="num">Paga</div>
+    <small class="text-muted d-block mb-3">Precios con IVA. Los productos por peso van por kg.</small>
+
+    <div class="le-sec">
+      <div class="le-sec-tit">Con precio fijo <span class="cuenta" id="leNFijos"></span></div>
+      <div class="le-sec-sub">Pagan este precio. El cliente ve solo el precio, sin marca de descuento.</div>
+      <div class="le-fila le-cab"><div>Producto</div><div class="num">Normal</div><div class="num">Precio fijo</div><div></div></div>
+      <div id="leFijos"></div>
     </div>
-    <div id="leTabla"></div>
+
+    <div class="le-sec">
+      <div class="le-sec-tit">Todos los demás <span class="cuenta" id="leNResto"></span></div>
+      <div class="le-sec-sub" id="leRestoSub"></div>
+      <div class="le-fila le-cab"><div>Producto</div><div class="num">Normal</div><div class="num">Paga</div><div class="num">Poner precio fijo</div></div>
+      <div id="leResto"></div>
+    </div>
   </div>
 </div>
 
@@ -151,58 +165,97 @@
   }
 
   // ── Precios ──
+  // Arriba los que tienen precio fijo; abajo el resto (precio normal, o normal −% general).
+  // Al poner o quitar un precio fijo se guarda solo, sale "✓ Guardado" y el producto cambia de sección.
   function pct() { const x = num($("lePct").value); return x && x > 0 ? Math.min(x, 100) : 0; }
-  function paga(p) {   // en la unidad de pantalla
-    if (p.fijo !== null) return p.fijo * fac(p);
-    const n = p.precio * fac(p);
-    return pct() ? Math.round(n * (1 - pct() / 100)) : n;
+  const fmtPct = x => (Math.round(x * 100) / 100).toString().replace(".", ",");
+  function pagaResto(p) { const n = p.precio * fac(p); return pct() ? n * (1 - pct() / 100) : n; }
+
+  function estado(fila, tipo, texto) {
+    const e = fila.querySelector(".le-estado");
+    e.className = "le-estado " + tipo;
+    e.textContent = texto;
+    clearTimeout(e._t);
+    if (tipo === "ok") e._t = setTimeout(() => { e.textContent = ""; e.className = "le-estado"; }, 2500);
   }
-  function pintarFinal(p, fila) {
-    const n = p.precio * fac(p), f = paga(p);
-    const dif = n ? Math.round((f / n - 1) * 100) : 0;
-    fila.querySelector(".c-final").innerHTML = `<span class="le-lbl-m">Paga</span><b>${colones(f)}${xkg(p)}</b>` +
-      (Math.abs(f - n) >= 0.5 ? `<small>${dif > 0 ? "+" : ""}${dif}% ${p.fijo !== null ? "fijo" : "general"}</small>` : `<small>precio normal</small>`);
-    fila.classList.toggle("fijo", p.fijo !== null);
+
+  async function guardarFijo(p, valor, fila) {
+    if (valor && (num(valor) === null || num(valor) < 0)) { estado(fila, "mal", "Precio inválido"); return; }
+    estado(fila, "", "Guardando…");
+    const d = await post(BASE + "/precio", { producto_id: p.id, precio: valor });
+    if (!d.ok) { estado(fila, "mal", d.error || "No se pudo guardar"); return; }
+    const antes = p.fijo;
+    p.fijo = d.fijo === null ? null : Number(d.fijo);
+    estado(fila, "ok", p.fijo === null ? "✓ Quitado" : "✓ Guardado");
+    // Si cambió de sección, se mueve cuando la persona deja de escribir en la tabla
+    if ((antes === null) !== (p.fijo === null)) moverLuego();
+    else pintarTabla();
+  }
+
+  let tMover;
+  function moverLuego() {
+    clearTimeout(tMover);
+    tMover = setTimeout(() => {
+      const a = document.activeElement;
+      const pid = a && a.classList && a.classList.contains("le-in") ? a.dataset.pid : null;
+      pintarTabla();
+      if (pid) { const n = document.querySelector(`.le-in[data-pid="${pid}"]`); if (n) n.focus(); }
+    }, 1200);
+  }
+
+  function filaProducto(p, conFijo) {
+    const fila = document.createElement("div");
+    fila.className = "le-fila" + (conFijo ? " fijo" : "");
+    const normal = `${colones(p.precio * fac(p))}${xkg(p)}`;
+    const nom = `<div class="c-nom le-nom"><b>${esc(p.nombre)}</b><small>${esc(p.categoria)}${p.unidad ? " · " + esc(p.gramo ? "kg" : p.unidad) : ""}${p.web ? "" : " · no está en la tienda"}</small></div>`;
+    if (conFijo) {
+      const dif = p.precio > 0 ? Math.round((p.fijo / p.precio - 1) * 100) : 0;
+      fila.innerHTML = nom +
+        `<div class="c-normal num"><span class="le-lbl-m">Normal</span>${normal}</div>
+         <div class="c-in"><span class="le-lbl-m">Precio fijo</span><input class="le-in" inputmode="decimal" data-pid="${p.id}"
+              value="${Math.round(p.fijo * fac(p))}"><div class="le-estado"></div></div>
+         <div class="c-acc num">${dif ? `<small class="text-muted me-2">${dif > 0 ? "+" : ""}${dif}%</small>` : ""}
+              <button type="button" class="btn btn-sm btn-outline-danger le-quitar" title="Quitar precio fijo">Quitar</button></div>`;
+      fila.querySelector(".le-quitar").onclick = () => guardarFijo(p, "", fila);
+    } else {
+      fila.innerHTML = nom +
+        `<div class="c-normal num"><span class="le-lbl-m">Normal</span>${normal}</div>
+         <div class="c-paga num"><span class="le-lbl-m">Paga</span><b>${colones(pagaResto(p))}${xkg(p)}</b>${pct() ? `<small>−${fmtPct(pct())}%</small>` : ""}</div>
+         <div class="c-in"><span class="le-lbl-m">Poner precio fijo</span><input class="le-in" inputmode="decimal" data-pid="${p.id}"
+              placeholder="Precio fijo"><div class="le-estado"></div></div>`;
+    }
     const inp = fila.querySelector(".le-in");
-    inp.placeholder = pct() ? colones(Math.round(n * (1 - pct() / 100))).replace("₡", "") : "—";
-  }
-  function pintarTabla() {
-    const q = norm($("leBuscar").value), soloF = $("leSoloFijos").checked, soloW = $("leSoloWeb").checked;
-    const cont = $("leTabla");
-    cont.innerHTML = "";
-    const lista = productos.filter(p => (!q || norm(p.nombre).includes(q)) && (!soloF || p.fijo !== null) && (!soloW || p.web));
-    if (!lista.length) { cont.innerHTML = '<div class="text-muted text-center py-4">No hay productos con ese filtro.</div>'; return; }
-    lista.forEach(p => {
-      const fila = document.createElement("div");
-      fila.className = "le-fila";
-      fila.innerHTML = `
-        <div class="c-nom le-nom"><b>${esc(p.nombre)}</b><small>${esc(p.categoria)}${p.unidad ? " · " + esc(p.gramo ? "kg" : p.unidad) : ""}${p.web ? "" : " · no está en la tienda"}</small></div>
-        <div class="c-normal num"><span class="le-lbl-m">Normal</span>${colones(p.precio * fac(p))}${xkg(p)}</div>
-        <div class="c-fijo"><span class="le-lbl-m">Precio fijo</span><input class="le-in" inputmode="decimal" value="${p.fijo !== null ? Math.round(p.fijo * fac(p)) : ""}"></div>
-        <div class="c-final num le-final"></div>`;
-      const inp = fila.querySelector(".le-in");
-      let ultimo = inp.value;
-      async function guardar() {
-        const v = inp.value.trim();
-        if (v === ultimo) return;
-        if (v && (num(v) === null || num(v) < 0)) { inp.classList.add("mal"); return; }
-        inp.classList.remove("mal", "ok");
-        const d = await post(BASE + "/precio", { producto_id: p.id, precio: v });
-        if (!d.ok) { inp.classList.add("mal"); alert(d.error || "No se pudo guardar"); return; }
-        p.fijo = d.fijo === null ? null : Number(d.fijo);
-        ultimo = v;
-        inp.classList.add("ok");
-        setTimeout(() => inp.classList.remove("ok"), 1500);
-        pintarFinal(p, fila);
-      }
-      inp.addEventListener("change", guardar);
-      inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } });
-      pintarFinal(p, fila);
-      cont.appendChild(fila);
+    let ultimo = inp.value;
+    inp.addEventListener("change", () => {
+      const v = inp.value.trim();
+      if (v === ultimo) return;
+      ultimo = v;
+      guardarFijo(p, v, fila);
     });
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } });
+    return fila;
   }
-  ["leBuscar", "leSoloFijos", "leSoloWeb"].forEach(id => $(id).addEventListener("input", pintarTabla));
-  ["leSoloFijos", "leSoloWeb"].forEach(id => $(id).addEventListener("change", pintarTabla));
+
+  function pintarTabla() {
+    clearTimeout(tMover);
+    const q = norm($("leBuscar").value), soloW = $("leSoloWeb").checked;
+    const visibles = productos.filter(p => (!q || norm(p.nombre).includes(q)) && (!soloW || p.web));
+    const fijos = visibles.filter(p => p.fijo !== null), resto = visibles.filter(p => p.fijo === null);
+    const cF = $("leFijos"), cR = $("leResto");
+    cF.innerHTML = ""; cR.innerHTML = "";
+    fijos.forEach(p => cF.appendChild(filaProducto(p, true)));
+    resto.forEach(p => cR.appendChild(filaProducto(p, false)));
+    if (!fijos.length) cF.innerHTML = `<div class="le-vacio">${q || soloW ? "Ninguno con ese filtro." : "Ninguno todavía. Escribí un precio fijo en la lista de abajo."}</div>`;
+    if (!resto.length) cR.innerHTML = `<div class="le-vacio">Ninguno con ese filtro.</div>`;
+    const total = productos.filter(p => p.fijo !== null).length;
+    $("leNFijos").textContent = "(" + total + ")";
+    $("leNResto").textContent = "(" + (productos.length - total) + ")";
+    $("leRestoSub").textContent = pct()
+      ? `Pagan el precio normal con ${fmtPct(pct())}% de descuento. El cliente ve el descuento en la tienda y en el comprobante.`
+      : "Pagan el precio normal (el descuento general está en 0).";
+  }
+  $("leBuscar").addEventListener("input", pintarTabla);
+  $("leSoloWeb").addEventListener("change", pintarTabla);
   $("lePct").addEventListener("input", pintarTabla);   // vista previa; se guarda con "Guardar"
   pintarTabla();
 

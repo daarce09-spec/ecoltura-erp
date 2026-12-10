@@ -14,7 +14,7 @@ from modulos.push import notificar_admins, vincular_suscripciones_huerfanas
 from modulos.categorias import asegurar_categorias
 from modulos.correo import correo_valido, enviar_confirmacion_pedido
 from modulos.whatsapp_avisos import avisar as avisar_whatsapp
-from modulos.listas_precios import precios_cliente, cliente_de_sesion
+from modulos.listas_precios import precios_cliente, cliente_de_sesion, precio_efectivo
 from datetime import datetime, timedelta
 
 
@@ -325,7 +325,7 @@ def api_productos():
             "nombre":    r[1],
             "categoria": " ".join(str(r[2] or "General").split()) or "General",
             "unidad":    r[3],
-            "precio":    especiales.get(r[0], float(r[4])),
+            "precio":    float(r[4]),
             "stock":     float(r[5]),
             "pesos":     pesos_por_producto.get(r[0], []),
             "grupo_id":       r[6],
@@ -339,6 +339,15 @@ def api_productos():
         for r in rows
         if float(r[5]) > 0 or r[0] == 118   # solo con stock; Express (118) siempre, aunque su stock llegue a 0
     ]
+    # Lista de precios del cliente: el precio fijo reemplaza al normal (sin marca);
+    # el % general se muestra como descuento (precio normal tachado y "−10%")
+    for p in productos:
+        if p["id"] in especiales:
+            precio, pct = especiales[p["id"]]
+            p["precio"] = precio_efectivo(precio, pct)
+            if pct:
+                p["precio_normal"] = precio
+                p["desc"] = pct
 
     # Agrupar productos que comparten grupo_id en una sola tarjeta con
     # variantes (ej. "Miel de abeja" con 1.4kg / 750g / 360g) — parametrizable
@@ -583,7 +592,7 @@ def api_pedidos():
         # y el pedido queda a nombre de esa misma ficha de cliente.
         sesion = cliente_de_sesion(cur)
         lista, especiales = precios_cliente(cur, sesion if sesion == cliente_id else None, list(nuevos.keys()))
-        precios.update(especiales)
+        descs = _aplicar_condiciones(precios, especiales)
         usa_lista = lista[0] if especiales else None
 
         # 3. ¿Ya tiene un pedido abierto? Entonces se une a ese: así el cliente nunca
@@ -622,8 +631,7 @@ def api_pedidos():
                                    WHERE pedido_id = %s AND producto_id = %s""",
                                 (cant_vieja + cant, pedido_id, pid))
                 else:
-                    cur.execute("""INSERT INTO pedidos_detalle (pedido_id, producto_id, cantidad, precio_unitario)
-                                   VALUES (%s, %s, %s, %s)""", (pedido_id, pid, cant, precios[pid]))
+                    _insertar_linea(cur, pedido_id, pid, cant, precios[pid], descs.get(pid))
             # La forma de entrega que elige ahora vale para todo el pedido
             cur.execute("SELECT COALESCE(entrega, 'domicilio'), notas FROM pedidos WHERE id = %s", (pedido_id,))
             entrega_antes, notas_antes = cur.fetchone()
@@ -655,8 +663,7 @@ def api_pedidos():
             """, (cliente_id, nombre, celular, notas_completa, lat, lng, entrega, usa_lista))
             pedido_id, token = cur.fetchone()
             for pid, cant in nuevos.items():
-                cur.execute("""INSERT INTO pedidos_detalle (pedido_id, producto_id, cantidad, precio_unitario)
-                               VALUES (%s, %s, %s, %s)""", (pedido_id, pid, cant, precios[pid]))
+                _insertar_linea(cur, pedido_id, pid, cant, precios[pid], descs.get(pid))
             _asegurar_express(cur, pedido_id)
             total = _recalcular_total_pedido(cur, pedido_id)
             conn.commit()
@@ -764,6 +771,25 @@ def _precios_disponibles(cur, ids):
     return precios if set(ids).issubset(precios.keys()) else None
 
 
+def _aplicar_condiciones(precios, especiales):
+    """Pone en `precios` el precio de la lista y devuelve {producto_id: % de descuento}."""
+    descs = {}
+    for pid, (precio, pct) in especiales.items():
+        if pid in precios:
+            precios[pid] = precio
+            if pct:
+                descs[pid] = pct
+    return descs
+
+
+def _insertar_linea(cur, pedido_id, pid, cant, precio, pct=None):
+    """Línea nueva del pedido; el % de la lista de precios va como descuento de la línea."""
+    cur.execute("""INSERT INTO pedidos_detalle (pedido_id, producto_id, cantidad, precio_unitario,
+                                                descuento_tipo, descuento_valor)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (pedido_id, pid, cant, precio, "porcentaje" if pct else "monto", pct or 0))
+
+
 def _leer_lineas(cur, pedido_id):
     cur.execute("""SELECT producto_id, cantidad, precio_unitario,
                           COALESCE(descuento_tipo, 'monto'), COALESCE(descuento_valor, 0)
@@ -862,7 +888,9 @@ def api_pedido_estado(token):
             neto = float(round(base - _desc(base, tipo, valor)))
             suma += neto
             items.append({"producto_id": prod, "nombre": nom, "unidad": uni, "cantidad": float(cant),
-                          "subtotal": neto, "envio": prod == ID_EXPRESS})
+                          "subtotal": neto, "envio": prod == ID_EXPRESS,
+                          # % de descuento de la línea (lista de precios del cliente), para mostrarlo
+                          "desc": float(valor) if tipo == "porcentaje" and float(valor or 0) > 0 else 0})
     total = float(total or 0)
     return jsonify({
         "ok": True,
@@ -948,9 +976,10 @@ def api_pedido_editar(token):
             return jsonify({"ok": False, "error": "Uno o más productos no están disponibles."}), 400
         # Productos nuevos con precio especial: solo si quien edita es el dueño del pedido con sesión
         sesion = cliente_de_sesion(cur)
+        descs = {}
         if sesion and sesion == cliente_pedido and por_validar:
             lista, especiales = precios_cliente(cur, sesion, por_validar)
-            precios.update(especiales)
+            descs = _aplicar_condiciones(precios, especiales)
             if especiales:
                 cur.execute("UPDATE pedidos SET lista_precios_id = %s WHERE id = %s", (lista[0], pedido_id))
 
@@ -962,8 +991,7 @@ def api_pedido_editar(token):
                 cur.execute("UPDATE pedidos_detalle SET cantidad = %s WHERE pedido_id = %s AND producto_id = %s",
                             (cant, pedido_id, pid))
             else:
-                cur.execute("""INSERT INTO pedidos_detalle (pedido_id, producto_id, cantidad, precio_unitario)
-                               VALUES (%s, %s, %s, %s)""", (pedido_id, pid, cant, precios[pid]))
+                _insertar_linea(cur, pedido_id, pid, cant, precios[pid], descs.get(pid))
         _asegurar_express(cur, pedido_id)
         total = _recalcular_total_pedido(cur, pedido_id)
         cur.execute("UPDATE pedidos SET modificado = TRUE, modificado_en = NOW() WHERE id = %s", (pedido_id,))

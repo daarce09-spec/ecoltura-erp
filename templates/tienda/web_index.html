@@ -308,6 +308,9 @@
                           color: var(--negro); background: var(--blanco); }
     .prod .fila-precio { display: flex; justify-content: space-between; align-items: center; margin-top: 9px; }
     .precio { font-weight: 700; color: var(--negro); font-size: .95rem; }
+    /* Descuento de la lista de precios del cliente (con sesión iniciada) */
+    .precio .antes { display:block; font-weight:500; font-size:.72rem; color:var(--gris); text-decoration:line-through; }
+    .dto { display:inline-block; background:#E7F0DF; color:#2E5117; border-radius:999px; padding:0 7px; font-size:.68rem; font-weight:800; margin-left:4px; vertical-align:middle; text-decoration:none; }
     .sin-stock { font-size: .74rem; color: var(--gris); font-style: italic; }
     .agregar { background: none; color: var(--verde); border: 1.5px solid var(--verde); border-radius: 8px;
                padding: 8px 18px; font-family: 'Inter'; font-weight: 600; font-size: .74rem;
@@ -1603,7 +1606,21 @@ function precioVisual(p) {
   if (esUnidadGramo(p.unidad)) {
     return { texto: '₡' + Math.round(p.precio * 1000).toLocaleString('es-CR') + '/kg', unidad: 'kg' };
   }
-  return { texto: '₡' + p.precio.toLocaleString('es-CR'), unidad: p.unidad };
+  return { texto: '₡' + Math.round(p.precio).toLocaleString('es-CR'), unidad: p.unidad };
+}
+// Precio en la tarjeta: con descuento de la lista del cliente se ve el normal tachado y el %
+function precioTarjeta(p) {
+  const pv = precioVisual(p);
+  if (!p.desc) return pv.texto;
+  const antes = precioVisual({ precio: p.precio_normal, unidad: p.unidad }).texto;
+  return `<span class="antes">${antes}</span>${pv.texto}<span class="dto">−${p.desc}%</span>`;
+}
+// Subtotal de una línea igual que el servidor: precio normal × cantidad, menos el % redondeado
+function subtotalLinea(p, cantidad) {
+  if (!p.desc) return { neto: Math.round(p.precio * cantidad), ahorro: 0 };
+  const base = Math.round(p.precio_normal * cantidad);
+  const ahorro = Math.round(base * p.desc / 100);
+  return { neto: base - ahorro, ahorro };
 }
 
 // Express (envío): línea OBLIGATORIA del pedido. No se puede quitar ni cambiar
@@ -1983,7 +2000,7 @@ function tarjetaProducto(p) {
         <h4>${p.nombre}</h4>
         <div class="unidad">${pv.unidad}</div>
         <div class="fila-precio">
-          <span class="precio">${pv.texto}</span>
+          <span class="precio">${precioTarjeta(p)}</span>
           ${control}
         </div>
       </div>
@@ -2081,7 +2098,7 @@ function renderResumen() {
   asegurarExpress();
   const zona    = document.getElementById("zonaResumen");
   const zonaExp = document.getElementById("zonaExpress");
-  let total = 0, unds = 0;
+  let total = 0, unds = 0, ahorro = 0;
 
   const reales = lineasReales();
   if (reales.length === 0) {
@@ -2092,10 +2109,12 @@ function renderResumen() {
       const { id, gramos } = parsearClave(clave);
       const p    = productosPorId[id];
       const cant = pedido[clave];
-      const sub  = Math.round(gramos ? p.precio * gramos * cant : p.precio * cant);  // colones enteros
-      total += sub; unds += cant;
+      const linea = subtotalLinea(p, gramos ? gramos * cant : cant);  // colones enteros, igual que el servidor
+      const sub  = linea.neto;
+      total += sub; unds += cant; ahorro += linea.ahorro;
 
-      const nombreLinea = gramos ? `${p.nombre} — ${formatoPeso(gramos)}` : p.nombre;
+      const nombreLinea = (gramos ? `${p.nombre} — ${formatoPeso(gramos)}` : p.nombre) +
+                          (p.desc ? `<span class="dto">−${p.desc}%</span>` : "");
       const controles = gramos
         ? `<button onclick="cambiarCantidadPeso(${id},${gramos},-1)">−</button><b>${cant}</b><button onclick="cambiarCantidadPeso(${id},${gramos},1)">+</button>`
         : `<button onclick="actualizarPedido(${id},-1)">−</button><b>${cant}</b><button onclick="actualizarPedido(${id},1)">+</button>`;
@@ -2132,6 +2151,13 @@ function renderResumen() {
       </div>`;
     } else {
       zonaExp.innerHTML = '';
+    }
+    // Descuento de la lista de precios del cliente
+    if (ahorro > 0) {
+      zonaExp.innerHTML += `<div class="item-res">
+        <span class="nombre-it" style="color:#2E5117;font-weight:700">Ya incluye tu descuento</span>
+        <span class="controles-mini"><b style="min-width:60px;text-align:right;color:#2E5117">₡${ahorro.toLocaleString('es-CR')}</b></span>
+      </div>`;
     }
   }
   document.getElementById("totalRes").textContent    = "₡" + total.toLocaleString('es-CR');
@@ -2466,9 +2492,10 @@ function pintarConfirmacion() {
     const { id, gramos } = parsearClave(clave);
     const p    = productosPorId[id];
     const cant = pedido[clave];
-    const sub  = Math.round(gramos ? p.precio * gramos * cant : p.precio * cant);  // colones enteros
+    const sub  = subtotalLinea(p, gramos ? gramos * cant : cant).neto;  // colones enteros
     total += sub;
-    const etiqueta = gramos ? `${p.nombre} (${formatoPeso(gramos)}) × ${cant}` : `${p.nombre} × ${cant} ${p.unidad}`;
+    const etiqueta = (gramos ? `${p.nombre} (${formatoPeso(gramos)}) × ${cant}` : `${p.nombre} × ${cant} ${p.unidad}`) +
+                     (p.desc ? ` <span class="dto">−${p.desc}%</span>` : "");
     return `<tr><td>${etiqueta}</td><td>₡${sub.toLocaleString('es-CR')}</td></tr>`;
   }).join("");
 

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote
 import os
 from modulos.proveedores import asegurar_tablas as _asegurar_tablas_proveedores
-from modulos.listas_precios import precios_cliente
+from modulos.listas_precios import precios_cliente, precio_efectivo
 
 pedidos_bp = Blueprint("pedidos_bp", __name__)
 
@@ -766,9 +766,10 @@ def pedido_detalle(id):
         # Lista de precios del cliente: los productos que se agreguen van a ese precio
         lista, especiales = precios_cliente(cur, pedido[8])
         cur.execute("SELECT id, nombre, unidad, precio FROM productos ORDER BY nombre")
-        catalogo = [(r[0], r[1], r[2], especiales.get(r[0], float(r[3]))) for r in cur.fetchall()]
+        catalogo = [(r[0], r[1], r[2], precio_efectivo(*especiales[r[0]]) if r[0] in especiales else float(r[3]))
+                    for r in cur.fetchall()]
         # ¿Hay líneas que todavía no tienen el precio de la lista? (pedido hecho sin iniciar sesión)
-        por_ajustar = sum(1 for d in detalle if d[1] in especiales and abs(float(d[5]) - especiales[d[1]]) > 1e-6)
+        por_ajustar = sum(1 for d in detalle if d[1] in especiales and _falta_lista(d[5], d[7], d[8], especiales[d[1]]))
 
         # Pesos preestablecidos por producto (los mismos botones "1 kg / 500 g"
         # que usa la tienda pública), para poder elegirlos igual desde el admin.
@@ -1072,6 +1073,14 @@ def pedido_descuento_json(id):
 #  APLICAR LA LISTA DE PRECIOS DEL CLIENTE A TODO EL PEDIDO
 #  (cuando lo hizo en la tienda sin iniciar sesión)
 # ─────────────────────────────────────────────
+def _falta_lista(precio, tipo, valor, condicion):
+    """¿La línea todavía no tiene la condición de la lista (precio fijo, o % como descuento)?"""
+    nuevo, pct = condicion
+    if abs(float(precio) - nuevo) > 1e-6:
+        return True
+    return bool(pct) and not (tipo == "porcentaje" and abs(float(valor or 0) - pct) < 1e-6)
+
+
 @pedidos_bp.route("/admin/pedidos/<int:id>/aplicar-lista", methods=["POST"])
 def pedido_aplicar_lista(id):
     with obtener_conexion() as conn:
@@ -1084,11 +1093,18 @@ def pedido_aplicar_lista(id):
         if not lista:
             flash("El cliente de este pedido no tiene una lista de precios vigente.", "warning")
             return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
-        cur.execute("SELECT id, producto_id, precio_unitario FROM pedidos_detalle WHERE pedido_id = %s", (id,))
+        cur.execute("""SELECT id, producto_id, precio_unitario, COALESCE(descuento_tipo, 'monto'),
+                              COALESCE(descuento_valor, 0)
+                       FROM pedidos_detalle WHERE pedido_id = %s""", (id,))
         cambiadas = 0
-        for did, pid, precio in cur.fetchall():
-            if pid in especiales and abs(float(precio) - especiales[pid]) > 1e-6:
-                cur.execute("UPDATE pedidos_detalle SET precio_unitario = %s WHERE id = %s", (especiales[pid], did))
+        for did, pid, precio, tipo, valor in cur.fetchall():
+            if pid in especiales and _falta_lista(precio, tipo, valor, especiales[pid]):
+                nuevo, pct = especiales[pid]
+                if pct:   # % general: precio normal con el descuento en la línea (lo ve el cliente)
+                    cur.execute("""UPDATE pedidos_detalle SET precio_unitario = %s, descuento_tipo = 'porcentaje',
+                                   descuento_valor = %s WHERE id = %s""", (nuevo, pct, did))
+                else:     # precio fijo
+                    cur.execute("UPDATE pedidos_detalle SET precio_unitario = %s WHERE id = %s", (nuevo, did))
                 cambiadas += 1
         cur.execute("UPDATE pedidos SET lista_precios_id = %s WHERE id = %s", (lista[0], id))
         _recalcular_total(cur, id)
@@ -1134,8 +1150,9 @@ def detalle_agregar(id):
         # Si el cliente tiene lista de precios, va a su precio especial
         cur.execute("SELECT cliente_id FROM pedidos WHERE id = %s", (id,))
         lista, especiales = precios_cliente(cur, (cur.fetchone() or [None])[0], [producto_id])
+        pct = 0.0
         if producto_id in especiales:
-            precio = especiales[producto_id]
+            precio, pct = especiales[producto_id]
             cur.execute("UPDATE pedidos SET lista_precios_id = %s WHERE id = %s", (lista[0], id))
 
         # Si el producto ya está en el pedido, suma la cantidad en vez de duplicar la línea
@@ -1147,9 +1164,10 @@ def detalle_agregar(id):
                         (cantidad, existente[0]))
         else:
             cur.execute("""
-                INSERT INTO pedidos_detalle (pedido_id, producto_id, cantidad, precio_unitario)
-                VALUES (%s, %s, %s, %s)
-            """, (id, producto_id, cantidad, precio))
+                INSERT INTO pedidos_detalle (pedido_id, producto_id, cantidad, precio_unitario,
+                                             descuento_tipo, descuento_valor)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, (id, producto_id, cantidad, precio, "porcentaje" if pct else "monto", pct))
 
         _recalcular_total(cur, id)
         conn.commit()
