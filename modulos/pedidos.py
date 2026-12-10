@@ -1214,12 +1214,8 @@ def convertir_en_venta(cur, id, metodo_venta, sinpe_pendiente=False, por_reparto
 
 
 def avisar_entrega(celular, id):
-    """Aviso al cliente (si activó la campana): su pedido fue entregado."""
-    try:
-        from modulos.push import notificar_cliente
-        notificar_cliente(celular, "ECOLTURA", "Tu pedido fue entregado. ¡Gracias por apoyar productos locales! 🌱", "/")
-    except Exception as ex:
-        print(f"No se pudo avisar al cliente del pedido #{id}: {ex}")
+    """Aviso al cliente por WhatsApp: su pedido fue entregado.
+    (Antes también salía por la campana de la tienda; se quitó porque llegaba repetido.)"""
     from modulos.whatsapp_avisos import avisar
     avisar(id, "pedido_entregado")
 
