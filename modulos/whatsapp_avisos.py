@@ -5,7 +5,10 @@ Avisos automáticos por WhatsApp al cliente (plantillas aprobadas por Meta, vía
   pedido_recibido     → pedido nuevo desde la tienda           (nombre, total, botón al pedido)
   pedido_actualizado  → el cliente cambió o sumó a su pedido   (nombre, total, botón al pedido)
   pedido_cancelado    → se canceló el pedido                   (nombre)
-  pedido_en_camino    → la oficina lo marca Alistado (domicilio) (nombre, botón al pedido)
+  pedido_en_ruta      → el repartidor toca "Iniciar ruta"       (imagen del comprobante, nombre,
+                                                                 hora aproximada, botón al pedido)
+  pedido_en_camino    → versión vieja sin hora ni imagen: se usa solo si pedido_en_ruta
+                        todavía no está aprobada en Meta
   pedido_entregado    → se entregó                             (nombre)
 
 Variables en Railway (Admin y tienda):
@@ -28,8 +31,9 @@ from db.conexion import obtener_conexion
 import modulos.whatsapp  # noqa: F401  (crea la tabla whatsapp_mensajes)
 
 API = "https://api.dualhook.com/v25.0/{}/messages"
-UNA_VEZ = ("pedido_recibido", "pedido_cancelado", "pedido_en_camino", "pedido_entregado")
-CON_BOTON = ("pedido_recibido", "pedido_actualizado", "pedido_en_camino")
+UNA_VEZ = ("pedido_recibido", "pedido_cancelado", "pedido_en_camino", "pedido_en_ruta", "pedido_entregado")
+CON_BOTON = ("pedido_recibido", "pedido_actualizado", "pedido_en_camino", "pedido_en_ruta")
+A_DOMICILIO = ("pedido_en_camino", "pedido_en_ruta")
 CON_TOTAL = ("pedido_recibido", "pedido_actualizado")
 
 
@@ -72,11 +76,16 @@ def _colones(x):
     return f"{float(x or 0):,.0f}".replace(",", ".")
 
 
-def _cuerpo(cel8, plantilla, idioma, nombre, total, token):
+def _cuerpo(cel8, plantilla, idioma, nombre, total, token, extra=None, imagen=None):
     params = [{"type": "text", "text": _primer_nombre(nombre)}]
     if plantilla in CON_TOTAL:
         params.append({"type": "text", "text": _colones(total)})
-    comps = [{"type": "body", "parameters": params}]
+    for texto in (extra or []):
+        params.append({"type": "text", "text": str(texto)})
+    comps = []
+    if imagen:
+        comps.append({"type": "header", "parameters": [{"type": "image", "image": {"link": imagen}}]})
+    comps.append({"type": "body", "parameters": params})
     if plantilla in CON_BOTON:
         comps.append({"type": "button", "sub_type": "url", "index": "0",
                       "parameters": [{"type": "text", "text": token or ""}]})
@@ -129,7 +138,7 @@ def _ya_enviado(pedido_id, plantilla):
         return False
 
 
-def _enviar(pedido_id, plantilla):
+def _enviar(pedido_id, plantilla, extra=None, imagen=None):
     try:
         with obtener_conexion() as conn:
             cur = conn.cursor()
@@ -141,7 +150,7 @@ def _enviar(pedido_id, plantilla):
         celular, nombre, total, token, entrega = fila
         if entrega == "directa":
             return
-        if plantilla == "pedido_en_camino" and entrega != "domicilio":
+        if plantilla in A_DOMICILIO and entrega != "domicilio":
             return
         cel8 = _cel8(celular)
         if not cel8 or not _permitido(cel8):
@@ -151,7 +160,7 @@ def _enviar(pedido_id, plantilla):
         idiomas = [os.environ.get("WHATSAPP_IDIOMA", "").strip() or "es_CR"]
         idiomas += [i for i in ("es_CR", "es") if i not in idiomas]
         for idioma in idiomas:
-            ok, resp = _post(_cuerpo(cel8, plantilla, idioma, nombre, total, token))
+            ok, resp = _post(_cuerpo(cel8, plantilla, idioma, nombre, total, token, extra, imagen))
             if ok:
                 wamid = ((resp.get("messages") or [{}])[0]).get("id")
                 _anotar(pedido_id, plantilla, cel8, wamid, "enviado", resp)
@@ -163,15 +172,19 @@ def _enviar(pedido_id, plantilla):
                 break
         _anotar(pedido_id, plantilla, cel8, None, "error", resp)
         print(f"WhatsApp {plantilla} → pedido #{pedido_id} falló: {err.get('message') or resp}")
+        # Mientras Meta no apruebe pedido_en_ruta, sale el aviso viejo (sin hora ni imagen)
+        if plantilla == "pedido_en_ruta" and err.get("code") == 132001:
+            _enviar(pedido_id, "pedido_en_camino")
     except Exception as ex:
         print(f"WhatsApp {plantilla} → pedido #{pedido_id} error: {ex}")
 
 
-def avisar(pedido_id, plantilla):
-    """Manda el aviso en segundo plano. Nunca frena ni rompe lo que lo llama."""
+def avisar(pedido_id, plantilla, extra=None, imagen=None):
+    """Manda el aviso en segundo plano. Nunca frena ni rompe lo que lo llama.
+    extra = textos para las variables que siguen al nombre; imagen = enlace para el encabezado."""
     if not pedido_id or not os.environ.get("DUALHOOK_API_KEY") or not os.environ.get("WHATSAPP_PHONE_ID"):
         return
     try:
-        threading.Thread(target=_enviar, args=(pedido_id, plantilla), daemon=True).start()
+        threading.Thread(target=_enviar, args=(pedido_id, plantilla, extra, imagen), daemon=True).start()
     except Exception as ex:
         print("No se pudo iniciar el aviso WhatsApp:", ex)

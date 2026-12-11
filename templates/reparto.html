@@ -95,6 +95,20 @@
   .rp-hueco { border:2px dashed #3E6B22; border-radius:16px; background:#EFF5EA; margin-bottom:12px; }
   body.rp-arrastrando { user-select:none; -webkit-user-select:none; }
   .rp-guardando { opacity:.6; pointer-events:none; }
+  /* Iniciar ruta y hora aproximada de cada casa */
+  .rp-iniciar { display:flex; align-items:center; gap:14px; width:100%; border:0; border-radius:16px; padding:16px 18px;
+                background:#3E6B22; color:#fff; text-align:left; margin-bottom:14px; box-shadow:0 6px 18px rgba(62,107,34,.25); }
+  .rp-iniciar .ic { flex:0 0 46px; height:46px; border-radius:14px; background:rgba(255,255,255,.16);
+                    display:grid; place-items:center; font-size:1.4rem; }
+  .rp-iniciar b { display:block; font-size:1.12rem; }
+  .rp-iniciar small { color:rgba(255,255,255,.85); font-size:.84rem; }
+  .rp-iniciar:disabled { opacity:.75; }
+  .rp-eta { display:inline-flex; align-items:center; gap:5px; margin-top:6px; padding:3px 10px; border-radius:999px;
+            background:#EFF5EA; color:#2E5117; font-size:.8rem; font-weight:700; }
+  .rp-eta:empty { display:none; }
+  .rp-sug { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:14px; margin-bottom:12px;
+            background:#FFF7DD; border:1px solid #F0DC9A; color:#4A3C00; font-size:.92rem; }
+  .rp-sug button { margin-left:auto; border:0; border-radius:10px; padding:8px 14px; background:#3E6B22; color:#fff; font-weight:700; white-space:nowrap; }
   .rp-vacio { text-align:center; color:#8a948a; padding:40px 16px; background:#f6f8f6; border-radius:16px; }
 </style>
 
@@ -104,13 +118,14 @@
     <div class="rp-resumen">
       <span class="rp-chip">{{ ruta|length }} entrega{{ '' if ruta|length == 1 else 's' }}</span>
       {% if km %}<span class="rp-chip">~{{ "%.0f"|format(km) }} km{% if minutos %} · ~{{ "%.0f"|format(minutos) }} min manejando{% else %} en línea recta{% endif %}</span>{% endif %}
-      {% if manual %}<span class="rp-chip" style="background:#FFF1C9;color:#7A5300">Orden manual</span>{% endif %}
+      {% if activa %}<span class="rp-chip" style="background:#EFF5EA;color:#2E5117"><i class="bi bi-truck me-1"></i>Ruta iniciada{% if iniciada %} {{ iniciada.strftime('%I:%M %p').lstrip('0').replace('AM','a. m.').replace('PM','p. m.') }}{% endif %}</span>
+      {% elif manual %}<span class="rp-chip" style="background:#FFF1C9;color:#7A5300">Orden manual</span>{% endif %}
       {% if ruta %}<span class="rp-chip">{{ colones(total) }}</span>{% endif %}
     </div>
   </div>
   <div class="d-flex flex-column gap-2 align-items-end">
     <a href="{{ url_for('reparto_bp.cierre') }}" class="btn btn-outline-success btn-sm text-nowrap"><i class="bi bi-calculator me-1"></i>Cierre</a>
-    {% if manual %}
+    {% if manual and not activa %}
     <form method="post" action="{{ url_for('reparto_bp.recalcular') }}">
       <button class="btn btn-outline-secondary btn-sm text-nowrap"><i class="bi bi-arrow-repeat me-1"></i>Recalcular ruta</button>
     </form>
@@ -125,6 +140,18 @@
     </div>
   {% endfor %}
 {% endwith %}
+
+{% if ruta and not activa %}
+<button type="button" class="rp-iniciar" id="rpIniciar">
+  <span class="ic"><i class="bi bi-play-fill"></i></span>
+  <span><b>Iniciar ruta</b><small>Tocalo al salir: a cada cliente le llega el aviso con la hora aproximada.</small></span>
+</button>
+{% endif %}
+<div class="rp-sug" id="rpSug" {% if not sugerido %}style="display:none"{% endif %}>
+  <i class="bi bi-lightning-charge-fill" style="color:#9A7B00"></i>
+  <span>Hay una ruta más rápida · ahorra <b id="rpSugMin">{{ ahorro or '' }}</b> min</span>
+  <button type="button" id="rpSugBtn">Cambiar</button>
+</div>
 
 {% if not ruta %}
   <div class="rp-vacio">
@@ -145,6 +172,7 @@
     </div>
     <div class="rp-info">
       <div class="rp-nombre">{{ e.nombre }}</div>
+      <div class="rp-eta" data-eta="{{ e.id }}">{% if e.llega %}<i class="bi bi-clock"></i> Llega aprox. {{ e.llega }}{% endif %}</div>
       {% if e.direccion %}<div class="rp-dir"><i class="bi bi-geo-alt me-1"></i>{{ e.direccion }}</div>{% endif %}
       {% if es_sig %}<span class="rp-tag sig">Siguiente</span>{% endif %}
       {% if e.fallida %}<span class="rp-tag rojo">No entregado antes: {{ e.fallida }}</span>{% endif %}
@@ -169,7 +197,7 @@
 
   {% if e.huevos %}
   <div class="rp-huevos">
-    <div class="ic">🥚</div>
+    <div class="ic"><i class="bi bi-egg"></i></div>
     <div><b>Lleva huevos · manejar con cuidado</b><span>{{ e.huevos|join(' · ') }}</span></div>
   </div>
   {% endif %}
@@ -429,4 +457,71 @@
   })();
 </script>
 
+<script>
+  // Iniciar ruta y mantener al día la hora aproximada de cada casa (con el tráfico).
+  (function () {
+    var ACTIVA = {{ 'true' if activa else 'false' }};
+    var sugerido = {{ (sugerido or [])|tojson }};
+    function ubicacion() {
+      return new Promise(function (ok) {
+        if (!navigator.geolocation) return ok({});
+        navigator.geolocation.getCurrentPosition(
+          function (p) { ok({ lat: p.coords.latitude, lng: p.coords.longitude }); },
+          function () { ok({}); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+      });
+    }
+    function enviar(url, cuerpo) {
+      return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo || {}) })
+        .then(function (r) { return r.json(); });
+    }
+    function pintar(d) {
+      if (!d || !d.horas) return;
+      Object.keys(d.horas).forEach(function (id) {
+        var el = document.querySelector('[data-eta="' + id + '"]');
+        if (el) el.innerHTML = d.horas[id] ? '<i class="bi bi-clock"></i> Llega aprox. ' + d.horas[id] : '';
+      });
+      sugerido = d.sugerido || [];
+      var caja = document.getElementById('rpSug');
+      if (caja) {
+        caja.style.display = sugerido.length ? '' : 'none';
+        document.getElementById('rpSugMin').textContent = d.ahorro || '';
+      }
+      if (d.avisados) window.location.reload();      // entró un pedido nuevo a la ruta
+    }
+    var b = document.getElementById('rpIniciar');
+    if (b) b.addEventListener('click', function () {
+      b.disabled = true;
+      b.querySelector('b').textContent = 'Calculando la ruta…';
+      ubicacion().then(function (pos) { return enviar('/reparto/iniciar', pos); })
+        .then(function (d) {
+          if (!d.ok) { alert(d.error || 'No se pudo iniciar la ruta.'); b.disabled = false; return; }
+          window.location.reload();
+        })
+        .catch(function () { alert('No se pudo iniciar la ruta. Revisá la conexión.'); b.disabled = false; });
+    });
+    var sb = document.getElementById('rpSugBtn');
+    if (sb) sb.addEventListener('click', function () {
+      if (!sugerido.length) return;
+      sb.disabled = true;
+      enviar('/reparto/ordenar', { ids: sugerido }).then(function () { window.location.reload(); })
+        .catch(function () { window.location.reload(); });
+    });
+    if (!ACTIVA) return;
+    var ultima = 0;
+    function actualizar() {
+      if (document.hidden || Date.now() - ultima < 60000) return;
+      ultima = Date.now();
+      ubicacion().then(function (pos) { return enviar('/reparto/posicion', pos); }).then(pintar).catch(function () {});
+    }
+    actualizar();
+    if (window.__rpTimer) clearInterval(window.__rpTimer);
+    var t = window.__rpTimer = setInterval(function () {
+      if (!document.querySelector('.rp-eta')) { clearInterval(t); return; }   // salió de Reparto
+      ultima = 0; actualizar();
+    }, 12 * 60 * 1000);
+    if (window.__rpVis) document.removeEventListener('visibilitychange', window.__rpVis);
+    window.__rpVis = function () { if (!document.hidden && document.querySelector('.rp-eta')) actualizar(); };
+    document.addEventListener('visibilitychange', window.__rpVis);
+  })();
+</script>
 {% endblock %}

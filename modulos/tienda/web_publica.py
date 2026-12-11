@@ -8,7 +8,7 @@ import os
 import math
 import time
 import threading
-from flask import Blueprint, render_template, jsonify, request, abort, make_response, send_from_directory
+from flask import Blueprint, render_template, jsonify, request, abort, make_response, send_from_directory, current_app
 from db.conexion import obtener_conexion
 from modulos.push import notificar_admins, vincular_suscripciones_huerfanas
 from modulos.categorias import asegurar_categorias
@@ -862,20 +862,55 @@ def pagina_pedido(token):
     return render_template("tienda/web_pedido.html", token=token)
 
 
+@web_bp.route("/pedido/<token>/comprobante.png")
+def comprobante_png(token):
+    """Imagen del comprobante (va arriba del WhatsApp "va en camino"). El código largo del
+    enlace es la llave: solo quien lo tiene la ve. Si no se puede dibujar, sale el logo,
+    para que WhatsApp siempre reciba una imagen."""
+    from modulos.comprobante_img import png_de_pedido
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT 1 FROM pedidos WHERE token = %s", (token,))
+        if not cur.fetchone():
+            abort(404)
+        datos = png_de_pedido(cur, token)
+    if not datos:
+        return send_from_directory(os.path.join(current_app.static_folder, "img"), "ecoltura-logo.png")
+    resp = make_response(datos)
+    resp.headers["Content-Type"] = "image/png"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @web_bp.route("/api/pedido/<token>")
 def api_pedido_estado(token):
     with obtener_conexion() as conn:
         cur = conn.cursor()
         cur.execute("""
             SELECT p.id, p.estado, p.nombre_contacto, p.total_estimado, p.creado, v.metodo_pago,
-                   COALESCE(p.entrega, 'domicilio'), p.lat, p.lng, COALESCE(p.seguimiento, 'Preparando')
+                   COALESCE(p.entrega, 'domicilio'), p.lat, p.lng, COALESCE(p.seguimiento, 'Preparando'),
+                   p.en_ruta_en, p.eta
             FROM pedidos p LEFT JOIN ventas v ON v.id = p.venta_id
             WHERE p.token = %s
         """, (token,))
         fila = cur.fetchone()
         if not fila:
             return jsonify({"ok": False, "error": "No encontramos este pedido."}), 404
-        pid, estado, nombre, total, creado, metodo, entrega, lat, lng, seguimiento = fila
+        pid, estado, nombre, total, creado, metodo, entrega, lat, lng, seguimiento, en_ruta_en, eta = fila
+        # En ruta: el repartidor ya salió (hoy). Hora aproximada y si va hacia esta casa.
+        from modulos.reparto import ventana, _ahora
+        hoy = _ahora().date()
+        en_ruta = (estado == "Pendiente" and entrega == "domicilio" and seguimiento in ("Alistado", "Listo")
+                   and en_ruta_en is not None and en_ruta_en.date() == hoy)
+        casi = False
+        if en_ruta:
+            cur.execute("""SELECT id FROM pedidos
+                           WHERE estado = 'Pendiente' AND seguimiento IN ('Alistado', 'Listo')
+                             AND COALESCE(entrega, 'domicilio') = 'domicilio' AND entrega_fallida IS NULL
+                             AND en_ruta_en::date = %s
+                           ORDER BY orden_reparto NULLS LAST, eta NULLS LAST, id LIMIT 1""", (hoy,))
+            sig = cur.fetchone()
+            casi = bool(sig and sig[0] == pid)
         cur.execute("""
             SELECT d.producto_id, pr.nombre, pr.unidad, d.cantidad, d.precio_unitario,
                    COALESCE(d.descuento_tipo, 'monto'), COALESCE(d.descuento_valor, 0)
@@ -898,6 +933,9 @@ def api_pedido_estado(token):
         "estado": ESTADO_CLIENTE.get(estado, "Preparando"),
         # Alistado = ya se pasó a Reparto (va en camino, o listo para recoger en la feria)
         "alistado": estado == "Pendiente" and seguimiento in ("Alistado", "Listo"),
+        "en_ruta": en_ruta,
+        "llega": ventana(eta) if en_ruta else "",
+        "casi": casi,
         "editable": estado == "Pendiente" and not _es_viernes(),
         "viernes": estado == "Pendiente" and _es_viernes(),
         "pagado": bool(metodo) and metodo != "Por cobrar",

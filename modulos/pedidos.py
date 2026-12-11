@@ -290,9 +290,13 @@ def pedido_seguimiento(id):
                     (valor, id))
         cambiado = cur.rowcount
         conn.commit()
-    if valor == "Alistado" and cambiado:
-        from modulos.whatsapp_avisos import avisar
-        avisar(id, "pedido_en_camino")   # solo a domicilio y una sola vez por pedido
+    # El aviso "va en camino" ya no sale aquí: sale cuando el repartidor toca "Iniciar ruta"
+    # (con la hora aproximada). Ver modulos/reparto.py.
+    if valor == "Preparando" and cambiado:
+        with obtener_conexion() as conn:     # volvió a preparación: sale de la ruta
+            cur = conn.cursor()
+            cur.execute("UPDATE pedidos SET eta = NULL WHERE id = %s", (id,))
+            conn.commit()
     flash(f"Pedido #{id}: {valor.lower()}.", "success")
     if request.form.get("volver") == "detalle":
         return redirect(url_for("pedidos_bp.pedido_detalle", id=id))
