@@ -5,8 +5,8 @@ Avisos automáticos por WhatsApp al cliente (plantillas aprobadas por Meta, vía
   pedido_recibido     → pedido nuevo desde la tienda           (nombre, total, botón al pedido)
   pedido_actualizado  → el cliente cambió o sumó a su pedido   (nombre, total, botón al pedido)
   pedido_cancelado    → se canceló el pedido                   (nombre)
-  pedido_en_ruta      → el repartidor toca "Iniciar ruta"       (imagen del comprobante, nombre,
-                                                                 hora aproximada, botón al pedido)
+  pedido_en_ruta      → el repartidor toca "Iniciar entrega"    (imagen del comprobante, nombre,
+                        en esa casa                              "a las 3:40 p. m.", botón al pedido)
   pedido_en_camino    → versión vieja sin hora ni imagen: se usa solo si pedido_en_ruta
                         todavía no está aprobada en Meta
   pedido_entregado    → se entregó                             (nombre)

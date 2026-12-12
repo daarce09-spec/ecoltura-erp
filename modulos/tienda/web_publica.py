@@ -897,20 +897,12 @@ def api_pedido_estado(token):
         if not fila:
             return jsonify({"ok": False, "error": "No encontramos este pedido."}), 404
         pid, estado, nombre, total, creado, metodo, entrega, lat, lng, seguimiento, en_ruta_en, eta = fila
-        # En ruta: el repartidor ya salió (hoy). Hora aproximada y si va hacia esta casa.
-        from modulos.reparto import ventana, _ahora
-        hoy = _ahora().date()
+        # En camino: el repartidor inició hoy la entrega hacia esta casa
+        from modulos.reparto import llega_texto, _ahora
+        ahora = _ahora()
         en_ruta = (estado == "Pendiente" and entrega == "domicilio" and seguimiento in ("Alistado", "Listo")
-                   and en_ruta_en is not None and en_ruta_en.date() == hoy)
-        casi = False
-        if en_ruta:
-            cur.execute("""SELECT id FROM pedidos
-                           WHERE estado = 'Pendiente' AND seguimiento IN ('Alistado', 'Listo')
-                             AND COALESCE(entrega, 'domicilio') = 'domicilio' AND entrega_fallida IS NULL
-                             AND en_ruta_en::date = %s
-                           ORDER BY orden_reparto NULLS LAST, eta NULLS LAST, id LIMIT 1""", (hoy,))
-            sig = cur.fetchone()
-            casi = bool(sig and sig[0] == pid)
+                   and en_ruta_en is not None and en_ruta_en.date() == ahora.date())
+        casi = bool(en_ruta and eta and ahora >= eta - timedelta(minutes=3))
         cur.execute("""
             SELECT d.producto_id, pr.nombre, pr.unidad, d.cantidad, d.precio_unitario,
                    COALESCE(d.descuento_tipo, 'monto'), COALESCE(d.descuento_valor, 0)
@@ -934,7 +926,7 @@ def api_pedido_estado(token):
         # Alistado = ya se pasó a Reparto (va en camino, o listo para recoger en la feria)
         "alistado": estado == "Pendiente" and seguimiento in ("Alistado", "Listo"),
         "en_ruta": en_ruta,
-        "llega": ventana(eta) if en_ruta else "",
+        "llega": llega_texto(eta) if en_ruta else "",
         "casi": casi,
         "editable": estado == "Pendiente" and not _es_viernes(),
         "viernes": estado == "Pendiente" and _es_viernes(),

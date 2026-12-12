@@ -53,19 +53,10 @@ def _asegurar_columnas():
             cur.execute("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pago_reparto VARCHAR(12)")
             # Orden puesto a mano por el repartidor (NULL = el que calcula el sistema)
             cur.execute("ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS orden_reparto INTEGER")
-            # Ruta iniciada: cuándo se le avisó al cliente, hora estimada vigente y la que se le dijo
+            # Entrega iniciada: cuándo se le avisó al cliente, hora estimada y lo que se le dijo
             cur.execute("""ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS en_ruta_en TIMESTAMP,
                                               ADD COLUMN IF NOT EXISTS eta TIMESTAMP,
                                               ADD COLUMN IF NOT EXISTS eta_aviso VARCHAR(60)""")
-            cur.execute("""CREATE TABLE IF NOT EXISTS reparto_estado (
-                               id        INTEGER PRIMARY KEY,
-                               iniciada  TIMESTAMP,
-                               lat       NUMERIC(9,6),
-                               lng       NUMERIC(9,6),
-                               calculado TIMESTAMP,
-                               sugerido  TEXT,
-                               ahorro_min INTEGER)""")
-            cur.execute("INSERT INTO reparto_estado (id) VALUES (1) ON CONFLICT (id) DO NOTHING")
             conn.commit()
     except Exception as ex:
         print("No se pudieron asegurar las columnas de reparto:", ex)
@@ -329,15 +320,22 @@ def reparto():
     with obtener_conexion() as conn:
         cur = conn.cursor()
         ruta, km = armar_ruta(cur, info=info)
-        est = _estado(cur)
-    activa = ruta_activa(ruta)
+        # Clientes que ya recibieron el WhatsApp "va en camino" (no se les vuelve a mandar)
+        avisados = set()
+        if ruta:
+            cur.execute("""SELECT DISTINCT pedido_id FROM whatsapp_mensajes
+                           WHERE pedido_id = ANY(%s) AND plantilla IN ('pedido_en_ruta', 'pedido_en_camino')
+                             AND wamid IS NOT NULL""", ([e["id"] for e in ruta],))
+            avisados = {f[0] for f in cur.fetchall()}
+    hoy = _ahora().date()
     for e in ruta:
-        e["llega"] = hora_corta(e["eta"]) if activa and e["eta"] and not e["fallida"] else ""
+        # Entrega iniciada hoy: "En camino · llega aprox. 3:40 p. m."
+        e["en_camino"] = bool(e["en_ruta"] and e["en_ruta"].date() == hoy)
+        e["avisado"] = e["id"] in avisados
+        e["llega"] = llega_texto(e["eta"]).replace("a las ", "") if e["en_camino"] and e["eta"] else ""
     return render_template("reparto.html", ruta=ruta, km=km, motivos=MOTIVOS,
                            minutos=info.get("minutos"), carretera=info.get("carretera"),
-                           manual=info.get("manual"), total=sum(e["total"] for e in ruta),
-                           activa=activa, iniciada=est["iniciada"] if activa else None,
-                           sugerido=est["sugerido"] if activa else None, ahorro=est["ahorro"])
+                           manual=info.get("manual"), total=sum(e["total"] for e in ruta))
 
 
 @reparto_bp.route("/reparto/<int:id>/mover", methods=["POST"])
@@ -355,7 +353,6 @@ def mover(id):
                 ids[i], ids[j] = ids[j], ids[i]
                 for pos, pid in enumerate(ids, start=1):
                     cur.execute("UPDATE pedidos SET orden_reparto = %s WHERE id = %s", (pos, pid))
-                _invalidar(cur)
                 conn.commit()
     return redirect(url_for("reparto_bp.reparto"))
 
@@ -377,7 +374,6 @@ def ordenar():
             return jsonify({"ok": False, "recargar": True}), 409
         for pos, pid in enumerate(nuevos, start=1):
             cur.execute("UPDATE pedidos SET orden_reparto = %s WHERE id = %s", (pos, pid))
-        _invalidar(cur)
         conn.commit()
     return jsonify({"ok": True})
 
@@ -388,7 +384,6 @@ def recalcular():
     with obtener_conexion() as conn:
         cur = conn.cursor()
         cur.execute("UPDATE pedidos SET orden_reparto = NULL WHERE orden_reparto IS NOT NULL")
-        _invalidar(cur)
         conn.commit()
     flash("Ruta recalculada.", "success")
     return redirect(url_for("reparto_bp.reparto"))
@@ -418,10 +413,6 @@ def entregar(id):
             flash(error, "warning")
             return redirect(url_for("reparto_bp.reparto"))
         cur.execute("UPDATE pedidos SET pago_reparto = %s WHERE id = %s", (pago, id))
-        # El repartidor está en esa casa: desde ahí se recalculan las horas de los que siguen
-        cur.execute("SELECT lat, lng FROM pedidos WHERE id = %s", (id,))
-        donde = cur.fetchone() or (None, None)
-        _invalidar(cur, *(donde if donde[0] is not None else (None, None)))
         conn.commit()
     avisar_entrega(fila[0] if fila else None, id)
     texto = {"efectivo": "pagó en efectivo", "sinpe": "pagó por SINPE (por confirmar)", "no": "queda por cobrar"}[pago]
@@ -438,40 +429,27 @@ def no_entregado(id):
         cur = conn.cursor()
         cur.execute("""UPDATE pedidos SET entrega_fallida = %s, entrega_fallida_en = NOW()
                        WHERE id = %s AND estado = 'Pendiente'""", (motivo, id))
-        cur.execute("SELECT lat, lng FROM pedidos WHERE id = %s", (id,))
-        donde = cur.fetchone() or (None, None)
-        _invalidar(cur, *(donde if donde[0] is not None else (None, None)))
         conn.commit()
     flash("Anotado. El pedido queda al final de la ruta y la oficina lo ve en el kanban.", "warning")
     return redirect(url_for("reparto_bp.reparto"))
 
 
 # ─────────────────────────────────────────────
-#  INICIAR RUTA: hora aproximada con tráfico y aviso al cliente
+#  INICIAR ENTREGA: aviso al cliente cuando el repartidor sale hacia SU casa
 #
-#  · El repartidor toca "Iniciar ruta". Se toma su ubicación (GPS del celular; si no
-#    la da, la finca), se ordenan las paradas con tráfico (si no las acomodó a mano)
-#    y se calcula la hora de llegada a cada casa: tiempo manejando + REPARTO_MIN_PARADA
-#    minutos por cada entrega anterior.
-#  · A cada cliente le sale el WhatsApp "pedido_en_ruta": imagen del comprobante,
-#    "Llega aprox. entre 3:15 y 4:15 p. m." y el botón a su pedido.
-#  · La hora se recalcula con el tráfico cada vez que se marca una entrega y cada
-#    ~12 min mientras la pantalla de Reparto esté abierta. El orden no cambia solo:
-#    si hay uno más rápido, al repartidor le sale "Hay una ruta más rápida · Cambiar".
-#  · Pedidos que se alistan con la ruta ya iniciada entran solos y reciben su aviso.
+#  · En cada tarjeta, "Iniciar entrega". Se toma la ubicación del repartidor (GPS del
+#    celular; si no la da, la finca) y se calcula cuánto tarda en llegar a esa casa
+#    (con tráfico si está la llave de Google).
+#  · A ese cliente le sale el WhatsApp "pedido_en_ruta": imagen del comprobante,
+#    "Llega aprox. a las 3:40 p. m." y el botón a su pedido. Una sola vez por pedido.
+#  · Después se abre Maps con la dirección.
 #
 #  Tráfico: Google Routes API con la variable GOOGLE_MAPS_KEY (plan Pro: 5.000 consultas
-#  gratis al mes). Sin la llave se usa el tiempo por carretera sin tráfico (OpenRouteService)
-#  o, si tampoco hay, la distancia en línea recta.
+#  gratis al mes; aquí es una consulta por entrega). Sin la llave se usa el tiempo por
+#  carretera sin tráfico (OpenRouteService) o, si tampoco hay, la distancia en línea recta.
 # ─────────────────────────────────────────────
 GOOGLE_KEY = (os.environ.get("GOOGLE_MAPS_KEY") or "").strip()
 GOOGLE_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
-try:
-    MIN_PARADA = max(0, int(os.environ.get("REPARTO_MIN_PARADA", "5")))
-except ValueError:
-    MIN_PARADA = 5
-RECALCULO_MIN = 5          # no se consulta el tráfico más seguido que esto (salvo tras una entrega)
-AHORRO_SUGERIR = 10        # minutos que tiene que ahorrar otra ruta para sugerirla
 
 
 def _ahora():
@@ -482,104 +460,47 @@ def _punto(p):
     return {"location": {"latLng": {"latitude": float(p[0]), "longitude": float(p[1])}}}
 
 
-def _google(origen, paradas, destino=None, optimizar=False):
-    """Una consulta a Google Routes con tráfico.
-    Sin destino: las paradas van en ese orden y la última es el destino.
-    Con destino (la finca) y optimizar: Google ordena las paradas.
-    Devuelve (orden de las paradas, [segundos de cada tramo]) o None."""
-    if not GOOGLE_KEY or not paradas:
+def _segundos_google(origen, destino):
+    """Segundos manejando de origen a destino con el tráfico de ahora, o None."""
+    if not GOOGLE_KEY:
         return None
-    if destino is None:
-        inter, fin = list(paradas[:-1]), paradas[-1]
-    else:
-        inter, fin = list(paradas), destino
-    if len(inter) > 25:
-        return None
-    cuerpo = {"origin": _punto(origen), "destination": _punto(fin),
-              "intermediates": [_punto(p) for p in inter],
-              "travelMode": "DRIVE", "routingPreference": "TRAFFIC_AWARE", "languageCode": "es"}
-    if optimizar and len(inter) > 1:
-        cuerpo["optimizeWaypointOrder"] = True
+    cuerpo = {"origin": _punto(origen), "destination": _punto(destino),
+              "travelMode": "DRIVE", "routingPreference": "TRAFFIC_AWARE"}
     req = urllib.request.Request(GOOGLE_URL, data=json.dumps(cuerpo).encode(), method="POST", headers={
         "Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_KEY,
-        "X-Goog-FieldMask": "routes.legs.duration,routes.optimizedIntermediateWaypointIndex"})
+        "X-Goog-FieldMask": "routes.duration"})
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
-            datos = json.load(r)
-        ruta = (datos.get("routes") or [None])[0]
-        if not ruta:
-            return None
-        tramos = [int(str(l.get("duration", "0s")).rstrip("s") or 0) for l in ruta.get("legs", [])]
-        orden = ruta.get("optimizedIntermediateWaypointIndex") or list(range(len(inter)))
-        if destino is None:
-            orden = list(range(len(paradas)))
-        return orden, tramos
+            ruta = (json.load(r).get("routes") or [None])[0]
+        return int(str(ruta["duration"]).rstrip("s")) if ruta else None
     except Exception as ex:
         print("Google Routes no respondió:", ex)
         return None
 
 
-def _tramos(origen, paradas):
-    """Segundos manejando de cada tramo: origen → parada 1 → parada 2 → …
-    Con tráfico si hay llave de Google; si no, por carretera o en línea recta."""
-    if not paradas:
-        return [], False
-    if GOOGLE_KEY:
-        tramos, desde, ok = [], origen, True
-        for i in range(0, len(paradas), 26):            # de a 26 puntos (25 intermedios + destino)
-            r = _google(desde, paradas[i:i + 26])
-            if not r or len(r[1]) != len(paradas[i:i + 26]):
-                ok = False
-                break
-            tramos += r[1]
-            desde = paradas[i:i + 26][-1]
-        if ok:
-            return tramos, True
-    todos = [origen] + list(paradas)
-    m = _matriz_carretera(todos)
+def segundos_hasta(origen, destino):
+    """(segundos, con_trafico) de origen a destino: Google con tráfico, si no por
+    carretera (OpenRouteService) y si no en línea recta a ~30 km/h con 40 % extra por curvas."""
+    seg = _segundos_google(origen, destino)
+    if seg is not None:
+        return seg, True
+    m = _matriz_carretera([origen, destino])
     if m:
-        minutos = m[0]
-        return [minutos[i][i + 1] * 60 for i in range(len(paradas))], False
-    # línea recta a ~30 km/h, con un 40 % extra por las curvas
-    return [_km(todos[i], todos[i + 1]) * 1.4 / 30 * 3600 for i in range(len(paradas))], False
+        return m[0][0][1] * 60, False
+    return _km(origen, destino) * 1.4 / 30 * 3600, False
 
 
-def _etas(origen, entregas, desde):
-    """{id de pedido: hora estimada} para las entregas con ubicación, en el orden dado."""
-    con = [e for e in entregas if e["lat"] is not None]
-    tramos, con_trafico = _tramos(origen, [(e["lat"], e["lng"]) for e in con])
-    etas, t = {}, desde
-    for e, seg in zip(con, tramos):
-        t = t + timedelta(seconds=seg)
-        etas[e["id"]] = t
-        t = t + timedelta(minutes=MIN_PARADA)
-    return etas, tramos, con_trafico
+def hora_corta(t):
+    return f"{t.hour % 12 or 12}:{t.minute:02d} {'a. m.' if t.hour < 12 else 'p. m.'}" if t else ""
 
 
-def _hora(t):
-    return f"{t.hour % 12 or 12}:{t.minute:02d}"
-
-
-def _ampm(t):
-    return "a. m." if t.hour < 12 else "p. m."
-
-
-def ventana(eta):
-    """"entre 3:15 y 4:15 p. m." (una hora, centrada en la estimación y redondeada a 15 min)."""
+def llega_texto(eta):
+    """Lo que va en el WhatsApp después de "Llega aprox.": "a las 3:40 p. m." (redondeado a 5 min)."""
     if not eta:
-        return "hoy durante el día"
-    ini = eta - timedelta(minutes=30)
-    medianoche = ini.replace(hour=0, minute=0, second=0, microsecond=0)
-    minutos = round((ini - medianoche).total_seconds() / 60 / 15) * 15      # al cuarto de hora más cercano
-    ini = medianoche + timedelta(minutes=minutos)
-    fin = ini + timedelta(hours=1)
-    if _ampm(ini) == _ampm(fin):
-        return f"entre {_hora(ini)} y {_hora(fin)} {_ampm(fin)}"
-    return f"entre {_hora(ini)} {_ampm(ini)} y {_hora(fin)} {_ampm(fin)}"
-
-
-def hora_corta(eta):
-    return f"{_hora(eta)} {_ampm(eta)}" if eta else ""
+        return "en un rato"
+    minutos = round((eta.minute + eta.second / 60) / 5) * 5
+    eta = eta.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=minutos)
+    return "a las " + hora_corta(eta)
 
 
 def _base_publica():
@@ -588,67 +509,6 @@ def _base_publica():
         if v.startswith("http"):
             return v
     return "https://www.ecoltura.com"
-
-
-def _estado(cur):
-    cur.execute("SELECT iniciada, lat, lng, calculado, sugerido, ahorro_min FROM reparto_estado WHERE id = 1")
-    f = cur.fetchone() or (None, None, None, None, None, None)
-    return {"iniciada": f[0], "pos": (float(f[1]), float(f[2])) if f[1] is not None else None,
-            "calculado": f[3], "sugerido": json.loads(f[4]) if f[4] else None, "ahorro": f[5]}
-
-
-def ruta_activa(ruta):
-    """Hay ruta en curso si alguna parada pendiente ya recibió el aviso hoy."""
-    hoy = _ahora().date()
-    return any(e["en_ruta"] and e["en_ruta"].date() == hoy and not e["fallida"] for e in ruta)
-
-
-def _avisar_en_ruta(avisos):
-    """avisos = [(pedido_id, token, eta)] → WhatsApp con imagen del comprobante y hora."""
-    from modulos.whatsapp_avisos import avisar
-    base = _base_publica()
-    marca = int(time.time())
-    for pid, token, eta in avisos:
-        imagen = f"{base}/pedido/{token}/comprobante.png?v={marca}" if token else None
-        avisar(pid, "pedido_en_ruta", extra=[ventana(eta)], imagen=imagen)
-
-
-def _calcular(cur, origen, iniciar=False):
-    """Recalcula horas (y la sugerencia de una ruta más rápida). Devuelve los avisos por mandar."""
-    ahora = _ahora()
-    ruta, _ = armar_ruta(cur, permitir_api=False)
-    paradas = [e for e in ruta if not e["fallida"]]
-    hoy = ahora.date()
-    if not iniciar:
-        # solo las que ya están en la ruta de hoy y las nuevas que se alistaron después
-        paradas = [e for e in paradas if not e["en_ruta"] or e["en_ruta"].date() == hoy]
-    etas, tramos, con_trafico = _etas(origen, paradas, ahora)
-    avisos = []
-    for e in paradas:
-        eta = etas.get(e["id"])
-        if not e["en_ruta"] or e["en_ruta"].date() != hoy:
-            cur.execute("UPDATE pedidos SET en_ruta_en = %s, eta = %s, eta_aviso = %s WHERE id = %s",
-                        (ahora, eta, ventana(eta)[:60], e["id"]))
-            avisos.append((e["id"], e["token"], eta))
-        else:
-            cur.execute("UPDATE pedidos SET eta = %s WHERE id = %s", (eta, e["id"]))
-    # ¿Otra ruta ahorra tiempo? Solo se sugiere; el repartidor decide.
-    sugerido, ahorro = None, None
-    con = [e for e in paradas if e["lat"] is not None]
-    if GOOGLE_KEY and 2 < len(con) <= 25 and tramos:
-        r = _google(origen, [(e["lat"], e["lng"]) for e in con], destino=FINCA, optimizar=True)
-        if r and len(r[1]) == len(con) + 1:
-            actual = sum(tramos)
-            mejor = sum(r[1][:-1])                       # sin el regreso a la finca
-            nuevo = [con[i]["id"] for i in r[0]]
-            if nuevo != [e["id"] for e in con] and (actual - mejor) / 60 >= AHORRO_SUGERIR:
-                sin = [e["id"] for e in paradas if e["lat"] is None]
-                sugerido, ahorro = nuevo + sin, int(round((actual - mejor) / 60))
-    cur.execute("""UPDATE reparto_estado SET calculado = %s, lat = %s, lng = %s, sugerido = %s, ahorro_min = %s
-                   {} WHERE id = 1""".format(", iniciada = %s" if iniciar else ""),
-                (ahora, origen[0], origen[1], json.dumps(sugerido) if sugerido else None, ahorro)
-                + ((ahora,) if iniciar else ()))
-    return avisos, {e["id"]: hora_corta(etas.get(e["id"])) for e in paradas}, con_trafico, sugerido, ahorro
 
 
 def _pos(d):
@@ -661,66 +521,49 @@ def _pos(d):
     return None
 
 
-@reparto_bp.route("/reparto/iniciar", methods=["POST"])
-def iniciar_ruta():
-    """El repartidor sale: se ordena con tráfico, se calcula la hora y se avisa a los clientes."""
+@reparto_bp.route("/reparto/<int:id>/iniciar", methods=["POST"])
+def iniciar_entrega(id):
+    """El repartidor sale hacia esta casa: se calcula la hora y se le avisa al cliente."""
     d = request.get_json(silent=True) or {}
     origen = _pos(d) or FINCA
     with obtener_conexion() as conn:
         cur = conn.cursor()
-        ruta, _ = armar_ruta(cur, permitir_api=False)
-        paradas = [e for e in ruta if not e["fallida"]]
-        if not paradas:
-            return jsonify({"ok": False, "error": "No hay entregas alistadas."}), 400
-        # Si no las acomodó a mano, se ordenan con el tráfico de este momento
-        manual = any(e["orden_manual"] is not None for e in paradas)
-        con = [e for e in paradas if e["lat"] is not None]
-        sin = [e for e in paradas if e["lat"] is None]
-        if not manual and GOOGLE_KEY and 1 < len(con) <= 25:
-            r = _google(origen, [(e["lat"], e["lng"]) for e in con], destino=FINCA, optimizar=True)
-            if r and sorted(r[0]) == list(range(len(con))):
-                con = [con[i] for i in r[0]]
-        for i, e in enumerate(con + sin, start=1):
-            cur.execute("UPDATE pedidos SET orden_reparto = %s WHERE id = %s", (i, e["id"]))
-        avisos, horas, con_trafico, _, _ = _calcular(cur, origen, iniciar=True)
+        cur.execute("""SELECT lat, lng, token, en_ruta_en, eta FROM pedidos
+                       WHERE id = %s AND estado = 'Pendiente' AND seguimiento IN ('Alistado', 'Listo')
+                         AND COALESCE(entrega, 'domicilio') = 'domicilio'""", (id,))
+        fila = cur.fetchone()
+        if not fila:
+            return jsonify({"ok": False, "error": "Este pedido ya no está en reparto."}), 404
+        lat, lng, token, en_ruta_en, eta_antes = fila
+        ahora = _ahora()
+        eta, con_trafico = None, False
+        if lat is not None:
+            seg, con_trafico = segundos_hasta(origen, (float(lat), float(lng)))
+            eta = ahora + timedelta(seconds=seg)
+        texto = llega_texto(eta)
+        ya_avisado = en_ruta_en is not None and en_ruta_en.date() == ahora.date()
+        cur.execute("UPDATE pedidos SET en_ruta_en = %s, eta = %s, eta_aviso = %s WHERE id = %s",
+                    (en_ruta_en if ya_avisado else ahora, eta, texto[:60], id))
         conn.commit()
-    _avisar_en_ruta(avisos)
-    return jsonify({"ok": True, "avisados": len(avisos), "horas": horas, "trafico": con_trafico})
+    if not ya_avisado:
+        from modulos.whatsapp_avisos import avisar
+        imagen = f"{_base_publica()}/pedido/{token}/comprobante.png?v={int(time.time())}" if token else None
+        avisar(id, "pedido_en_ruta", extra=[texto], imagen=imagen)
+    return jsonify({"ok": True, "llega": texto, "trafico": con_trafico, "avisado": not ya_avisado})
 
 
-@reparto_bp.route("/reparto/posicion", methods=["POST"])
-def posicion():
-    """La pantalla de Reparto manda la ubicación cada ~12 min y al abrirse.
-    Se recalculan las horas (como mucho cada RECALCULO_MIN, salvo justo después de una entrega)."""
-    d = request.get_json(silent=True) or {}
+@reparto_bp.route("/reparto/<int:id>/deshacer", methods=["POST"])
+def deshacer_entrega(id):
+    """Se inició la entrega por error: vuelve a "sin iniciar". No se manda nada por WhatsApp
+    (si hace falta, el repartidor le escribe al cliente). El aviso ya enviado no se repite
+    cuando se vuelva a iniciar."""
     with obtener_conexion() as conn:
         cur = conn.cursor()
-        ruta, _ = armar_ruta(cur, permitir_api=False)
-        if not ruta_activa(ruta):
-            return jsonify({"ok": True, "activa": False})
-        est = _estado(cur)
-        origen = _pos(d) or est["pos"] or FINCA
-        reciente = est["calculado"] and _ahora() - est["calculado"] < timedelta(minutes=RECALCULO_MIN)
-        nuevas = any(not e["fallida"] and (not e["en_ruta"] or e["en_ruta"].date() != _ahora().date()) for e in ruta)
-        if reciente and not nuevas:
-            horas = {e["id"]: hora_corta(e["eta"]) for e in ruta if not e["fallida"]}
-            return jsonify({"ok": True, "activa": True, "horas": horas,
-                            "sugerido": est["sugerido"], "ahorro": est["ahorro"]})
-        avisos, horas, con_trafico, sugerido, ahorro = _calcular(cur, origen)
+        cur.execute("""UPDATE pedidos SET en_ruta_en = NULL, eta = NULL, eta_aviso = NULL
+                       WHERE id = %s AND estado = 'Pendiente'""", (id,))
         conn.commit()
-    _avisar_en_ruta(avisos)
-    return jsonify({"ok": True, "activa": True, "horas": horas, "trafico": con_trafico,
-                    "sugerido": sugerido, "ahorro": ahorro, "avisados": len(avisos)})
-
-
-def _invalidar(cur, lat=None, lng=None):
-    """Obliga a recalcular en la próxima consulta (tras una entrega o un cambio de orden).
-    Si se sabe dónde está el repartidor (la casa que acaba de entregar), se guarda."""
-    if lat is not None:
-        cur.execute("UPDATE reparto_estado SET calculado = NULL, lat = %s, lng = %s, sugerido = NULL WHERE id = 1",
-                    (lat, lng))
-    else:
-        cur.execute("UPDATE reparto_estado SET calculado = NULL, sugerido = NULL WHERE id = 1")
+    flash("Listo, la entrega quedó sin iniciar. Al cliente no se le mandó nada.", "success")
+    return redirect(url_for("reparto_bp.reparto"))
 
 
 # ─────────────────────────────────────────────

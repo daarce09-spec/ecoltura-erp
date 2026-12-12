@@ -18,7 +18,7 @@
   <link rel="icon" type="image/png" href="/static/img/icon-512.png?v=3">
   <meta name="theme-color" content="#3E6B22">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     :root { --crema:#F4F1EA; --blanco:#fff; --borde:#E2E0DA; --texto:#55554F; --gris:#8C8C85;
             --verde:#3E6B22; --verde-os:#2E5117; --lima:#A4C93C; --naranja:#D9742E; --carbon:#3F3F41; }
@@ -28,8 +28,7 @@
     .wrap { max-width:520px; margin:0 auto; padding:20px 16px 40px; }
     .logo { text-align:center; margin-bottom:14px; }
     .logo img { height:52px; width:auto; }
-    h1 { font-family:'Inter',sans-serif; font-weight:700; letter-spacing:-.02em; color:var(--verde-os); font-size:1.45rem; text-align:center; }
-    .fila, .total { font-variant-numeric: tabular-nums; }
+    h1 { font-family:'Fraunces',serif; font-weight:600; color:var(--verde-os); font-size:1.5rem; text-align:center; }
     .sub { text-align:center; color:var(--gris); font-size:.88rem; margin:2px 0 18px; }
     .card { background:var(--blanco); border:1px solid var(--borde); border-radius:16px; padding:18px; margin-bottom:14px; }
 
@@ -53,10 +52,10 @@
     .fila.desc .m { color:var(--verde); }
     .dto { color:var(--verde); font-weight:700; font-size:.85em; white-space:nowrap; }
     .llega { text-align:center; margin-top:14px; padding:14px; border-radius:14px; background:#EFF5EA; }
-    .llega b { display:block; color:var(--verde-os); font-size:1.15rem; font-weight:700; letter-spacing:-.01em; }
+    .llega b { display:block; color:var(--verde-os); font-size:1.15rem; font-weight:600; }
     .llega span { display:block; color:var(--gris); font-size:.85rem; margin-top:2px; }
     .total { display:flex; justify-content:space-between; padding-top:12px; margin-top:4px; border-top:2px solid var(--borde);
-             font-family:'Inter',sans-serif; font-size:1.15rem; color:var(--verde-os); font-weight:700; }
+             font-family:'Fraunces',serif; font-size:1.2rem; color:var(--verde-os); font-weight:600; }
     .pago { margin-top:12px; font-size:.88rem; color:var(--gris); text-align:center; }
     .pago.ok { color:var(--verde); font-weight:600; }
 
@@ -110,7 +109,7 @@ function pintar(d) {
   if (cancelado || entregado) limpiarRecordado();
 
   cont.appendChild(el('h1', '', 'Mi pedido'));
-  cont.appendChild(el('div', 'sub', 'Hola, ' + (d.nombre || '').split(' ')[0]));
+  cont.appendChild(el('div', 'sub', 'Hola ' + (d.nombre || '').split(' ')[0] + ' 🌱'));
 
   // Estado
   const c1 = el('div', 'card');
@@ -133,14 +132,14 @@ function pintar(d) {
     if (d.en_ruta && !entregado) {
       // Va en camino: lo que importa es a qué hora llega
       const h = el('div', 'llega');
-      h.appendChild(el('b', '', d.casi ? 'Ya casi llega' : 'Llega aprox. ' + (d.llega || 'hoy durante el día')));
-      h.appendChild(el('span', '', d.casi ? 'El repartidor va hacia tu casa.' : 'La hora se ajusta sola según el tráfico.'));
+      h.appendChild(el('b', '', d.casi ? 'Ya casi llega' : 'Llega aprox. ' + (d.llega || 'en un rato')));
+      h.appendChild(el('span', '', 'El repartidor ya va hacia tu casa.'));
       c1.appendChild(h);
     } else {
       c1.appendChild(el('div', 'msj', entregado
-        ? 'Tu pedido fue entregado. ¡Gracias!'
+        ? '¡Tu pedido fue entregado! Gracias por apoyar productos locales.'
         : alistado
-          ? (feria ? 'Tu pedido ya está listo. Te esperamos en la Feria de San Ramón.' : 'Tu pedido ya está alistado. Te avisamos cuando salga a entregarse.')
+          ? (feria ? 'Tu pedido ya está listo. Te esperamos en la Feria San Ramón.' : 'Tu pedido ya está alistado. Te avisamos cuando salga a entregarse.')
           : 'Recibimos tu pedido. Te avisamos cuando esté alistado para la entrega.'));
     }
   }
@@ -172,7 +171,7 @@ function pintar(d) {
 
   // Acciones
   if (d.editable) {
-    const a = el('a', 'btn p', 'Editar o agregar productos');
+    const a = el('a', 'btn p', '✏️ Editar o agregar productos');
     a.href = '/?editar=' + encodeURIComponent(TOKEN);
     cont.appendChild(a);
 
@@ -195,8 +194,8 @@ function pintar(d) {
     };
     cont.appendChild(b); cont.appendChild(conf);
   } else if (d.viernes) {
-    cont.appendChild(el('div', 'msj', 'Hoy es viernes y tu pedido ya se está alistando, así que no se puede cambiar desde aquí. Si necesitás algo, escribinos por WhatsApp.'));
-    const wa = el('a', 'btn p', 'Escribir por WhatsApp');
+    cont.appendChild(el('div', 'msj', '¡Estamos preparando tu pedido con mucho cariño! 🌱 Los viernes lo dejamos listo para la entrega, así que ya no se puede cambiar desde aquí. Si necesitás algo, escribinos por WhatsApp y con gusto te ayudamos.'));
+    const wa = el('a', 'btn p', '💬 Escribir por WhatsApp');
     wa.href = 'https://wa.me/50689935973?text=' + encodeURIComponent('Hola, quiero hacer un cambio en mi pedido #' + d.numero);
     wa.target = '_blank'; wa.rel = 'noopener';
     cont.appendChild(wa);
@@ -251,7 +250,7 @@ setInterval(() => { if (!document.hidden) cargar(); }, 30000);
   .av-ico { width: 52px; height: 52px; border-radius: 50%; margin: 0 auto 12px; display: flex; align-items: center;
             justify-content: center; background: #FDF0E6; color: #D9742E; }
   .av-ico.ok { background: #EAF3E3; color: #3E6B22; }
-  .av-titulo { font-family: 'Inter', system-ui, sans-serif; font-weight: 700; letter-spacing: -.01em; font-size: 1.2rem; color: #1A1C18; margin-bottom: 6px; }
+  .av-titulo { font-family: 'Fraunces', Georgia, serif; font-size: 1.3rem; color: #1A1C18; margin-bottom: 6px; }
   .av-texto { font-family: 'Inter', system-ui, sans-serif; font-size: .92rem; line-height: 1.5; color: #6E6E69; margin-bottom: 20px; }
   .av-btn { width: 100%; padding: 13px; border: none; background: #3E6B22; color: #fff; cursor: pointer;
             font: 600 .82rem 'Inter', system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
