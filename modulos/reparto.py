@@ -57,6 +57,10 @@ def _asegurar_columnas():
             cur.execute("""ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS en_ruta_en TIMESTAMP,
                                               ADD COLUMN IF NOT EXISTS eta TIMESTAMP,
                                               ADD COLUMN IF NOT EXISTS eta_aviso VARCHAR(60)""")
+            # Limpieza: la versión de prueba con "Iniciar ruta" (todas a la vez) dejaba "entre X y Y".
+            # Esas entregas vuelven a quedar sin iniciar; ahora se inicia cada una por separado.
+            cur.execute("""UPDATE pedidos SET en_ruta_en = NULL, eta = NULL, eta_aviso = NULL
+                           WHERE estado = 'Pendiente' AND eta_aviso LIKE 'entre %%'""")
             conn.commit()
     except Exception as ex:
         print("No se pudieron asegurar las columnas de reparto:", ex)
