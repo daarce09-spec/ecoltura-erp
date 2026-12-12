@@ -104,27 +104,61 @@
   .rp-eta { display:inline-flex; align-items:center; gap:5px; margin-top:6px; padding:3px 10px; border-radius:999px;
             background:#EFF5EA; color:#2E5117; font-size:.8rem; font-weight:700; }
   .rp-vacio { text-align:center; color:#8a948a; padding:40px 16px; background:#f6f8f6; border-radius:16px; }
+  /* ── Tarjeta simple: nombre y monto, dirección, estado; una acción principal; lo demás en "Más opciones" ── */
+  .rp-sub { color:#6E6E69; font-size:.92rem; margin-top:2px; }
+  .rp-manual { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:-4px 0 12px;
+               padding:8px 12px; border-radius:12px; background:#FFF7DD; color:#7A5300; font-size:.85rem; }
+  .rp-manual button { border:0; background:none; color:#3E6B22; font-weight:700; text-decoration:underline; padding:0; }
+  .rp-card { padding:16px; border-radius:18px; }
+  .rp-card.camino { border:1.5px solid #3E6B22; }
+  .rp-top { align-items:flex-start; }
+  .rp-fila1 { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+  .rp-fila1 .rp-nombre { font-size:1.12rem; }
+  .rp-fila1 .rp-monto { font-size:1.12rem; }
+  .rp-dir { color:#6E6E69; font-size:.9rem; margin-top:2px; }
+  .rp-estado { display:inline-flex; align-items:center; gap:6px; margin-top:8px; padding:4px 11px; border-radius:999px;
+               font-size:.85rem; font-weight:700; }
+  .rp-estado.camino { background:#EFF5EA; color:#2E5117; }
+  .rp-estado.rojo { background:#FBE4E1; color:#b3261e; }
+  .rp-iniciar { margin-top:14px; padding:15px; font-size:1.05rem; border-radius:14px; }
+  .rp-pago-lab { margin:14px 0 8px; color:#1A1C18; font-size:.92rem; }
+  .rp-pago button { padding:14px 4px; font-size:.95rem; }
+  .rp-acc { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-top:10px; }
+  .rp-acc a { display:flex; flex-direction:column; align-items:center; gap:2px; padding:8px 4px; border-radius:12px;
+              background:#F6F7F4; color:#1A1C18; font-size:.8rem; font-weight:600; text-decoration:none; }
+  .rp-acc a i { font-size:1.15rem; color:#3E6B22; }
+  .rp-acc a .bi-whatsapp { color:#25A244; }
+  .rp-mas { margin-top:10px; border-top:1px solid #F0F0EC; padding-top:8px; }
+  .rp-mas > summary { list-style:none; cursor:pointer; color:#6E6E69; font-size:.85rem; font-weight:600; padding:4px 0; }
+  .rp-mas > summary::-webkit-details-marker { display:none; }
+  .rp-mas > summary::after { content:" ▾"; }
+  .rp-mas[open] > summary::after { content:" ▴"; }
+  .rp-mas-cuerpo { padding-top:6px; }
+  .rp-mas-bloque { margin-bottom:12px; font-size:.88rem; }
+  .rp-mas-bloque b { display:block; color:#1A1C18; margin-bottom:6px; }
+  .rp-mas-bloque ul { margin:0; padding-left:18px; color:#444; }
+  .rp-mas-links { display:flex; flex-wrap:wrap; gap:8px; }
+  .rp-mas-links a, .rp-mas-links button { display:inline-flex; align-items:center; gap:6px; border:1px solid #E6E6E2; background:#fff;
+              color:#1A1C18; border-radius:999px; padding:7px 12px; font-size:.84rem; font-weight:600; text-decoration:none; }
+  .rp-mas-links i { color:#3E6B22; }
+  .rp-mas .rp-fallo summary { margin-top:12px; }
+  .d-contents { display:contents; }
+  .rp-iniciar.sec { background:#fff; color:#3E6B22; border:1.5px solid #3E6B22; padding:12px; font-size:1rem; }
 </style>
 
 <div class="rp-head">
   <div>
     <h2 class="fw-bold mb-0" style="color:#3E6B22"><i class="bi bi-truck me-2"></i>Reparto</h2>
-    <div class="rp-resumen">
-      <span class="rp-chip">{{ ruta|length }} entrega{{ '' if ruta|length == 1 else 's' }}</span>
-      {% if km %}<span class="rp-chip">~{{ "%.0f"|format(km) }} km{% if minutos %} · ~{{ "%.0f"|format(minutos) }} min manejando{% else %} en línea recta{% endif %}</span>{% endif %}
-      {% if manual %}<span class="rp-chip" style="background:#FFF1C9;color:#7A5300">Orden manual</span>{% endif %}
-      {% if ruta %}<span class="rp-chip">{{ colones(total) }}</span>{% endif %}
-    </div>
+    {% if ruta %}<div class="rp-sub">{{ ruta|length }} entrega{{ '' if ruta|length == 1 else 's' }} · {{ colones(total) }}{% if km %} · ~{{ "%.0f"|format(km) }} km{% if minutos %}, ~{{ "%.0f"|format(minutos) }} min{% endif %}{% endif %}</div>{% endif %}
   </div>
-  <div class="d-flex flex-column gap-2 align-items-end">
-    <a href="{{ url_for('reparto_bp.cierre') }}" class="btn btn-outline-success btn-sm text-nowrap"><i class="bi bi-calculator me-1"></i>Cierre</a>
-    {% if manual %}
-    <form method="post" action="{{ url_for('reparto_bp.recalcular') }}">
-      <button class="btn btn-outline-secondary btn-sm text-nowrap"><i class="bi bi-arrow-repeat me-1"></i>Recalcular ruta</button>
-    </form>
-    {% endif %}
-  </div>
+  <a href="{{ url_for('reparto_bp.cierre') }}" class="btn btn-outline-success btn-sm text-nowrap"><i class="bi bi-calculator me-1"></i>Cierre</a>
 </div>
+{% if manual %}
+<form method="post" action="{{ url_for('reparto_bp.recalcular') }}" class="rp-manual">
+  <span><i class="bi bi-hand-index me-1"></i>Orden puesto a mano</span>
+  <button>Volver al orden automático</button>
+</form>
+{% endif %}
 
 {% with messages = get_flashed_messages(with_categories=true) %}
   {% for cat, msg in messages %}
@@ -142,90 +176,7 @@
   </div>
 {% endif %}
 
-{% for e in ruta %}
-{% set es_sig = loop.first %}
-{% set movible = not e.fallida and ruta|length > 1 %}
-<div class="rp-card {{ 'siguiente' if es_sig }} {{ 'fallida' if e.fallida }}" {% if movible %}data-id="{{ e.id }}"{% endif %}>
-  <div class="rp-top">
-    <div class="rp-izq">
-      <div class="rp-num">{{ loop.index }}</div>
-      {% if movible %}<div class="rp-asa" title="Arrastrá para cambiar el orden"><i class="bi bi-grip-horizontal"></i></div>{% endif %}
-    </div>
-    <div class="rp-info">
-      <div class="rp-nombre">{{ e.nombre }}</div>
-      {% if e.en_camino %}<div class="rp-eta"><i class="bi bi-truck"></i> En camino{% if e.llega %} · llega aprox. {{ e.llega }}{% endif %}</div>
-      <form method="post" action="{{ url_for('reparto_bp.deshacer_entrega', id=e.id) }}" class="rp-deshacer"
-            hx-confirm="¿Deshacer el inicio de esta entrega?"
-            data-m-icono="bi-arrow-counterclockwise" data-m-tipo="alerta" data-m-titulo="¿Deshacer «En camino»?"
-            data-m-nombre="{{ e.nombre }}" data-m-monto="{{ colones(e.total) }}"
-            data-m-texto="Vuelve a quedar sin iniciar. No se le manda nada por WhatsApp; si hace falta, escribile vos." data-m-boton="Sí, deshacer">
-        <button type="submit">No voy todavía</button>
-      </form>{% endif %}
-      {% if e.direccion %}<div class="rp-dir"><i class="bi bi-geo-alt me-1"></i>{{ e.direccion }}</div>{% endif %}
-      {% if es_sig %}<span class="rp-tag sig">Siguiente</span>{% endif %}
-      {% if e.fallida %}<span class="rp-tag rojo">No entregado antes: {{ e.fallida }}</span>{% endif %}
-      {% if e.lat is none %}<span class="rp-tag gris">Sin ubicación en el mapa</span>{% endif %}
-      {% set ultimo_movible = loop.last or (ruta[loop.index] is defined and ruta[loop.index].fallida) %}
-      {% if not e.fallida and ruta|length > 1 %}
-      <form method="post" action="{{ url_for('reparto_bp.mover', id=e.id) }}" class="rp-orden">
-        {% if not loop.first %}<button name="dir" value="arriba"><i class="bi bi-arrow-up"></i> Ir antes</button>{% endif %}
-        {% if not ultimo_movible %}<button name="dir" value="abajo"><i class="bi bi-arrow-down"></i> Ir después</button>{% endif %}
-      </form>
-      {% endif %}
-    </div>
-    <div class="rp-monto">{{ colones(e.total) }}</div>
-  </div>
-
-  {% if e.nota %}
-  <div class="rp-notas">
-    <i class="bi bi-chat-left-text ic"></i>
-    <div><b>Nota del cliente</b>{% for n in e.nota %}<p>{{ n }}</p>{% endfor %}</div>
-  </div>
-  {% endif %}
-
-  {% if e.huevos %}
-  <div class="rp-huevos">
-    <div class="ic">🥚</div>
-    <div><b>Lleva huevos · manejar con cuidado</b><span>{{ e.huevos|join(' · ') }}</span></div>
-  </div>
-  {% endif %}
-
-  {% if not e.en_camino and not e.fallida %}
-  {# Al tocarlo: aviso por WhatsApp al cliente con la hora aproximada y se abre Maps #}
-  <button type="button" class="rp-iniciar js-iniciar" data-id="{{ e.id }}" data-nombre="{{ e.nombre }}"
-          data-monto="{{ colones(e.total) }}" data-avisado="{{ '1' if e.avisado else '' }}"
-          data-mapa="{% if e.lat is not none %}https://www.google.com/maps/dir/?api=1&destination={{ e.lat }},{{ e.lng }}&travelmode=driving&dir_action=navigate{% else %}https://www.google.com/maps/dir/?api=1&destination={{ e.direccion|urlencode }}&travelmode=driving&dir_action=navigate{% endif %}">
-    <i class="bi bi-send-fill"></i> Iniciar entrega
-  </button>
-  {% endif %}
-  <div class="rp-btns">
-    {# Google Maps es el navegador por defecto; Waze queda como opción abajo #}
-    {% if e.lat is not none %}
-      <a class="btn {{ 'btn-primary' if es_sig else 'rp-sec' }}" target="_blank" rel="noopener" hx-boost="false"
-         href="https://www.google.com/maps/dir/?api=1&destination={{ e.lat }},{{ e.lng }}&travelmode=driving&dir_action=navigate"><i class="bi bi-geo-alt me-1"></i>Maps</a>
-    {% else %}
-      <a class="btn {{ 'btn-primary' if es_sig else 'rp-sec' }}" target="_blank" rel="noopener" hx-boost="false"
-         href="https://www.google.com/maps/dir/?api=1&destination={{ e.direccion|urlencode }}&travelmode=driving&dir_action=navigate"><i class="bi bi-search me-1"></i>Maps</a>
-    {% endif %}
-    {% if e.cel8 %}
-      <a class="btn rp-sec" target="_blank" rel="noopener" hx-boost="false"
-         href="https://wa.me/506{{ e.cel8 }}"><i class="bi bi-whatsapp me-1"></i>WhatsApp</a>
-      <a class="btn rp-sec" hx-boost="false" href="tel:+506{{ e.cel8 }}"><i class="bi bi-telephone me-1"></i>Llamar</a>
-    {% endif %}
-  </div>
-  <div class="rp-waze">
-    <a target="_blank" rel="noopener" hx-boost="false"
-       href="{% if e.lat is not none %}https://waze.com/ul?ll={{ e.lat }},{{ e.lng }}&navigate=yes{% else %}https://waze.com/ul?q={{ e.direccion|urlencode }}&navigate=yes{% endif %}">o abrir en Waze <i class="bi bi-box-arrow-up-right"></i></a>
-  </div>
-
-  {% if e.productos %}
-  <details class="rp-prod">
-    <summary>Ver productos ({{ e.productos|length }})</summary>
-    <ul>{% for p in e.productos %}<li>{{ p }}</li>{% endfor %}</ul>
-  </details>
-  {% endif %}
-
-  <div class="rp-pago-lab">Entregado · ¿cómo pagó?</div>
+{% macro botones_pago(e) %}
   <div class="rp-pago">
     <form method="post" action="{{ url_for('reparto_bp.entregar', id=e.id) }}"
           hx-confirm="¿{{ e.nombre }} pagó {{ colones(e.total) }} en EFECTIVO?"
@@ -252,23 +203,102 @@
       <button class="btn no">No pagó</button>
     </form>
   </div>
+{% endmacro %}
 
-  <details class="rp-fallo">
-    <summary><i class="bi bi-x-circle me-1"></i>No se pudo entregar</summary>
-    <form method="post" action="{{ url_for('reparto_bp.no_entregado', id=e.id) }}" class="mt-2"
-          hx-confirm="¿Marcar que no se pudo entregar?"
-          data-m-icono="bi-x-circle" data-m-tipo="alerta" data-m-titulo="¿No se pudo entregar?"
-          data-m-nombre="{{ e.nombre }}" data-m-monto="{{ colones(e.total) }}"
-          data-m-texto="El pedido sigue pendiente y la oficina lo vuelve a coordinar." data-m-boton="Sí, no se entregó">
-      <select name="motivo" class="form-select mb-2" required
-              onchange="this.form.otro.style.display = this.value === 'otro' ? '' : 'none'">
-        <option value="">¿Qué pasó?</option>
-        {% for m in motivos %}<option>{{ m }}</option>{% endfor %}
-        <option value="otro">Otro…</option>
-      </select>
-      <input type="text" name="otro" maxlength="200" class="form-control mb-2" placeholder="Contá qué pasó" style="display:none">
-      <button class="btn btn-outline-danger w-100">Guardar · sigue pendiente</button>
-    </form>
+{% for e in ruta %}
+{% set es_sig = loop.first %}
+{% set movible = not e.fallida and ruta|length > 1 %}
+{% set ultimo_movible = loop.last or (ruta[loop.index] is defined and ruta[loop.index].fallida) %}
+{% set url_mapa %}{% if e.lat is not none %}https://www.google.com/maps/dir/?api=1&destination={{ e.lat }},{{ e.lng }}&travelmode=driving&dir_action=navigate{% else %}https://www.google.com/maps/dir/?api=1&destination={{ e.direccion|urlencode }}&travelmode=driving&dir_action=navigate{% endif %}{% endset %}
+<div class="rp-card {{ 'siguiente' if es_sig }} {{ 'fallida' if e.fallida }} {{ 'camino' if e.en_camino }}" {% if movible %}data-id="{{ e.id }}"{% endif %}>
+  <div class="rp-top">
+    <div class="rp-num" {% if movible %}title="Mantené presionado y arrastrá para cambiar el orden"{% endif %}>{{ loop.index }}</div>
+    <div class="rp-info">
+      <div class="rp-fila1"><span class="rp-nombre">{{ e.nombre }}</span><span class="rp-monto">{{ colones(e.total) }}</span></div>
+      <div class="rp-dir">{{ e.direccion or 'Sin dirección' }}{% if e.lat is none %} · <span class="text-danger">sin punto en el mapa</span>{% endif %}</div>
+      {% if e.en_camino %}<div class="rp-estado camino"><i class="bi bi-truck"></i> En camino{% if e.llega %} · llega aprox. {{ e.llega }}{% endif %}</div>{% endif %}
+      {% if e.fallida %}<div class="rp-estado rojo"><i class="bi bi-exclamation-circle"></i> No se entregó antes: {{ e.fallida }}</div>{% endif %}
+    </div>
+  </div>
+
+  {% if e.nota %}
+  <div class="rp-notas">
+    <i class="bi bi-chat-left-text ic"></i>
+    <div><b>Nota del cliente</b>{% for n in e.nota %}<p>{{ n }}</p>{% endfor %}</div>
+  </div>
+  {% endif %}
+  {% if e.huevos %}
+  <div class="rp-huevos">
+    <div class="ic">🥚</div>
+    <div><b>Lleva huevos · manejar con cuidado</b><span>{{ e.huevos|join(' · ') }}</span></div>
+  </div>
+  {% endif %}
+
+  {# Lo principal cambia según el momento: primero salir, después cobrar #}
+  {% if not e.en_camino %}
+  <button type="button" class="rp-iniciar js-iniciar {{ '' if es_sig else 'sec' }}" data-id="{{ e.id }}" data-nombre="{{ e.nombre }}"
+          data-monto="{{ colones(e.total) }}" data-avisado="{{ '1' if e.avisado else '' }}" data-mapa="{{ url_mapa }}">
+    <i class="bi bi-send-fill"></i> Iniciar entrega
+  </button>
+  {% else %}
+  <div class="rp-pago-lab">Entregado · ¿cómo pagó?</div>
+  {{ botones_pago(e) }}
+  {% endif %}
+
+  <div class="rp-acc">
+    <a target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}"><i class="bi bi-geo-alt"></i>Mapa</a>
+    {% if e.cel8 %}
+    <a target="_blank" rel="noopener" hx-boost="false" href="https://wa.me/506{{ e.cel8 }}"><i class="bi bi-whatsapp"></i>WhatsApp</a>
+    <a hx-boost="false" href="tel:+506{{ e.cel8 }}"><i class="bi bi-telephone"></i>Llamar</a>
+    {% endif %}
+  </div>
+
+  <details class="rp-mas">
+    <summary>Más opciones{% if e.productos %} · {{ e.productos|length }} producto{{ '' if e.productos|length == 1 else 's' }}{% endif %}</summary>
+    <div class="rp-mas-cuerpo">
+      {% if e.productos %}
+      <div class="rp-mas-bloque"><b>Productos</b><ul>{% for p in e.productos %}<li>{{ p }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      {% if not e.en_camino %}
+      <div class="rp-mas-bloque"><b>Ya lo entregué sin iniciar · ¿cómo pagó?</b>{{ botones_pago(e) }}</div>
+      {% endif %}
+      <div class="rp-mas-links">
+        <a target="_blank" rel="noopener" hx-boost="false"
+           href="{% if e.lat is not none %}https://waze.com/ul?ll={{ e.lat }},{{ e.lng }}&navigate=yes{% else %}https://waze.com/ul?q={{ e.direccion|urlencode }}&navigate=yes{% endif %}"><i class="bi bi-sign-turn-right"></i>Abrir en Waze</a>
+        {% if movible %}
+        <form method="post" action="{{ url_for('reparto_bp.mover', id=e.id) }}" class="d-contents">
+          {% if not loop.first %}<button name="dir" value="arriba"><i class="bi bi-arrow-up"></i>Pasar antes</button>{% endif %}
+          {% if not ultimo_movible %}<button name="dir" value="abajo"><i class="bi bi-arrow-down"></i>Pasar después</button>{% endif %}
+        </form>
+        {% endif %}
+        {% if e.en_camino %}
+        <form method="post" action="{{ url_for('reparto_bp.deshacer_entrega', id=e.id) }}" class="d-contents"
+              hx-confirm="¿Deshacer el inicio de esta entrega?"
+              data-m-icono="bi-arrow-counterclockwise" data-m-tipo="alerta" data-m-titulo="¿Deshacer «En camino»?"
+              data-m-nombre="{{ e.nombre }}" data-m-monto="{{ colones(e.total) }}"
+              data-m-texto="Vuelve a quedar sin iniciar. No se le manda nada por WhatsApp; si hace falta, escribile vos." data-m-boton="Sí, deshacer">
+          <button type="submit"><i class="bi bi-arrow-counterclockwise"></i>No voy todavía</button>
+        </form>
+        {% endif %}
+      </div>
+      <details class="rp-fallo">
+        <summary><i class="bi bi-x-circle me-1"></i>No se pudo entregar</summary>
+        <form method="post" action="{{ url_for('reparto_bp.no_entregado', id=e.id) }}" class="mt-2"
+              hx-confirm="¿Marcar que no se pudo entregar?"
+              data-m-icono="bi-x-circle" data-m-tipo="alerta" data-m-titulo="¿No se pudo entregar?"
+              data-m-nombre="{{ e.nombre }}" data-m-monto="{{ colones(e.total) }}"
+              data-m-texto="El pedido sigue pendiente y la oficina lo vuelve a coordinar." data-m-boton="Sí, no se entregó">
+          <select name="motivo" class="form-select mb-2" required
+                  onchange="this.form.otro.style.display = this.value === 'otro' ? '' : 'none'">
+            <option value="">¿Qué pasó?</option>
+            {% for m in motivos %}<option>{{ m }}</option>{% endfor %}
+            <option value="otro">Otro…</option>
+          </select>
+          <input type="text" name="otro" maxlength="200" class="form-control mb-2" placeholder="Contá qué pasó" style="display:none">
+          <button class="btn btn-outline-danger w-100">Guardar · sigue pendiente</button>
+        </form>
+      </details>
+    </div>
   </details>
 </div>
 {% endfor %}
