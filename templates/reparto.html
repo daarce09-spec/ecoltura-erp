@@ -143,6 +143,13 @@
   .rp-mas-links i { color:#3E6B22; }
   .rp-mas .rp-fallo summary { margin-top:12px; }
   .d-contents { display:contents; }
+  .rp-confirmar { margin-top:14px; padding:14px; border-radius:14px; background:#EFF5EA; text-align:center; }
+  .rp-confirmar b { display:block; color:#1A1C18; font-size:1.02rem; }
+  .rp-confirmar span { display:block; color:#4A4A45; font-size:.86rem; margin:4px 0 12px; }
+  .rp-confirmar-btns { display:grid; grid-template-columns:1fr 1.4fr; gap:10px; }
+  .rp-confirmar-btns button, .rp-confirmar-btns a { border-radius:12px; padding:12px 6px; font-weight:700; font-size:.98rem; text-decoration:none; }
+  .rp-confirmar-btns button { background:#fff; border:1px solid #E6E6E2; color:#1A1C18; }
+  .rp-confirmar-btns a { background:#3E6B22; color:#fff; }
   a.rp-mapa { text-decoration:none; }
   .rp-entregar { margin-top:10px; }
   .rp-entregar > summary { list-style:none; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;
@@ -246,11 +253,19 @@
 
   {# Paso a paso: 1) Iniciar entrega  2) Abrir mapa  3) Ya lo entregué → cómo pagó #}
   {% if not e.en_camino %}
-  <button type="button" class="rp-iniciar js-iniciar {{ '' if es_sig else 'sec' }}" data-id="{{ e.id }}" data-nombre="{{ e.nombre }}"
-          data-monto="{{ colones(e.total) }}" data-avisado="{{ '1' if e.avisado else '' }}" data-mapa="{{ url_mapa }}"
-          data-lat="{{ e.lat if e.lat is not none else '' }}" data-lng="{{ e.lng if e.lng is not none else '' }}" data-dir="{{ e.direccion }}">
+  <button type="button" class="rp-iniciar js-iniciar {{ '' if es_sig else 'sec' }}" data-id="{{ e.id }}">
     <i class="bi bi-send-fill"></i> Iniciar entrega
   </button>
+  {# Confirmación en la misma tarjeta. "Sí, salir" es el MISMO enlace del botón Maps de siempre
+     (un toque directo sobre el enlace es lo que hace que el celular abra la app con la ruta) #}
+  <div class="rp-confirmar" hidden>
+    <b>¿Salís hacia esta casa?</b>
+    <span>{% if e.avisado %}Ya se le avisó antes por WhatsApp; esta vez no se le manda otro mensaje.{% else %}Le avisamos por WhatsApp que va en camino y se abre Google Maps.{% endif %}</span>
+    <div class="rp-confirmar-btns">
+      <button type="button" class="js-cancelar">Cancelar</button>
+      <a class="js-salir" data-id="{{ e.id }}" target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}">Sí, salir</a>
+    </div>
+  </div>
   {% else %}
   <a class="rp-iniciar rp-mapa" target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}"
      data-lat="{{ e.lat if e.lat is not none else '' }}" data-lng="{{ e.lng if e.lng is not none else '' }}" data-dir="{{ e.direccion }}">
@@ -526,13 +541,9 @@
 </script>
 
 <script>
-  // Iniciar entrega: avisa al cliente (WhatsApp con la hora aproximada) y abre la app de Google Maps.
-  // Todo pasa en el mismo toque de "Sí, salir": así el celular abre la APP y no la página web.
+  // Iniciar entrega: confirmación en la tarjeta; "Sí, salir" abre Google Maps (enlace normal)
+  // y al mismo tiempo avisa al cliente por WhatsApp con la hora aproximada.
   (function () {
-    // El mapa se abre igual que el botón "Maps" de siempre: el enlace de ruta de Google,
-    // abierto en el mismo toque. Así el celular lo pasa a la app y arranca la navegación.
-    function abrirMapa(el) { window.open(el.dataset.mapa, '_blank'); }
-
     function ubicacion() {
       return new Promise(function (ok) {
         if (!navigator.geolocation) return ok({});
@@ -542,31 +553,22 @@
       });
     }
     document.querySelectorAll('.js-iniciar').forEach(function (b) {
+      var caja = b.nextElementSibling, pos = {};
       b.addEventListener('click', function () {
-        // La ubicación se pide desde ya, mientras se ve la confirmación
-        var pos = {};
-        ubicacion().then(function (p) { pos = p; });
-        var datos = { icono: 'bi-send', titulo: '¿Salís hacia esta casa?', nombre: b.dataset.nombre, monto: b.dataset.monto,
-                      texto: b.dataset.avisado ? 'Ya se le avisó antes por WhatsApp; esta vez no se le manda otro mensaje.'
-                                               : 'Le avisamos por WhatsApp que va en camino y se abre Google Maps.',
-                      boton: 'Sí, salir' };
-        var seguir = function () { iniciar(b, pos); };
-        if (window.rpConfirmar) window.rpConfirmar(datos, seguir);
-        else if (confirm(datos.titulo + ' ' + datos.texto)) seguir();
+        b.hidden = true; caja.hidden = false;
+        ubicacion().then(function (p) { pos = p; });     // se pide mientras confirma
+      });
+      caja.querySelector('.js-cancelar').addEventListener('click', function () { caja.hidden = true; b.hidden = false; });
+      caja.querySelector('.js-salir').addEventListener('click', function () {
+        // No se detiene el enlace: el celular abre Google Maps como siempre.
+        fetch('/reparto/' + b.dataset.id + '/iniciar', {
+          method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos)
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (!d.ok) alert(d.error || 'No se pudo iniciar la entrega.');
+        }).catch(function () {});
+        setTimeout(function () { location.reload(); }, 1200);   // al volver se ve "En camino"
       });
     });
-    function iniciar(b, pos) {
-      b.disabled = true;
-      b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Avisando al cliente…';
-      // keepalive: el aviso se termina de mandar aunque el celular ya se haya ido a Google Maps
-      fetch('/reparto/' + b.dataset.id + '/iniciar', {
-        method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos || {})
-      }).then(function (r) { return r.json(); }).then(function (d) {
-        if (!d.ok) alert(d.error || 'No se pudo iniciar la entrega.');
-        window.location.reload();
-      }).catch(function () { window.location.reload(); });
-      abrirMapa(b);                                       // en el mismo toque: abre Google Maps
-    }
   })();
 </script>
 {% endblock %}
