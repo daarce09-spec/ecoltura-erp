@@ -143,6 +143,16 @@
   .rp-mas-links i { color:#3E6B22; }
   .rp-mas .rp-fallo summary { margin-top:12px; }
   .d-contents { display:contents; }
+  a.rp-mapa { text-decoration:none; }
+  .rp-entregar { margin-top:10px; }
+  .rp-entregar > summary { list-style:none; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;
+                           border:1.5px solid #3E6B22; color:#3E6B22; border-radius:14px; padding:13px; font-weight:700; font-size:1rem; }
+  .rp-entregar > summary::-webkit-details-marker { display:none; }
+  .rp-entregar[open] > summary { background:#EFF5EA; }
+  .rp-contacto { display:flex; justify-content:center; gap:22px; margin-top:12px; }
+  .rp-contacto a { color:#1A1C18; font-weight:600; font-size:.9rem; text-decoration:none; }
+  .rp-contacto .bi-whatsapp { color:#25A244; }
+  .rp-contacto .bi-telephone { color:#3E6B22; }
   .rp-iniciar.sec { background:#fff; color:#3E6B22; border:1.5px solid #3E6B22; padding:12px; font-size:1rem; }
 </style>
 
@@ -234,24 +244,28 @@
   </div>
   {% endif %}
 
-  {# Lo principal cambia según el momento: primero salir, después cobrar #}
+  {# Paso a paso: 1) Iniciar entrega  2) Abrir mapa  3) Ya lo entregué → cómo pagó #}
   {% if not e.en_camino %}
   <button type="button" class="rp-iniciar js-iniciar {{ '' if es_sig else 'sec' }}" data-id="{{ e.id }}" data-nombre="{{ e.nombre }}"
           data-monto="{{ colones(e.total) }}" data-avisado="{{ '1' if e.avisado else '' }}" data-mapa="{{ url_mapa }}">
     <i class="bi bi-send-fill"></i> Iniciar entrega
   </button>
   {% else %}
-  <div class="rp-pago-lab">Entregado · ¿cómo pagó?</div>
-  {{ botones_pago(e) }}
-  {% endif %}
-
-  <div class="rp-acc">
-    <a target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}"><i class="bi bi-geo-alt"></i>Mapa</a>
-    {% if e.cel8 %}
-    <a target="_blank" rel="noopener" hx-boost="false" href="https://wa.me/506{{ e.cel8 }}"><i class="bi bi-whatsapp"></i>WhatsApp</a>
-    <a hx-boost="false" href="tel:+506{{ e.cel8 }}"><i class="bi bi-telephone"></i>Llamar</a>
-    {% endif %}
+  <a class="rp-iniciar rp-mapa" target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}">
+    <i class="bi bi-geo-alt-fill"></i> Abrir mapa
+  </a>
+  <details class="rp-entregar">
+    <summary><i class="bi bi-check2-circle"></i> Ya lo entregué</summary>
+    <div class="rp-pago-lab">¿Cómo pagó?</div>
+    {{ botones_pago(e) }}
+  </details>
+  {% if e.cel8 %}
+  <div class="rp-contacto">
+    <a target="_blank" rel="noopener" hx-boost="false" href="https://wa.me/506{{ e.cel8 }}"><i class="bi bi-whatsapp"></i> WhatsApp</a>
+    <a hx-boost="false" href="tel:+506{{ e.cel8 }}"><i class="bi bi-telephone"></i> Llamar</a>
   </div>
+  {% endif %}
+  {% endif %}
 
   <details class="rp-mas">
     <summary>Más opciones{% if e.productos %} · {{ e.productos|length }} producto{{ '' if e.productos|length == 1 else 's' }}{% endif %}</summary>
@@ -263,6 +277,13 @@
       <div class="rp-mas-bloque"><b>Ya lo entregué sin iniciar · ¿cómo pagó?</b>{{ botones_pago(e) }}</div>
       {% endif %}
       <div class="rp-mas-links">
+        {% if not e.en_camino %}
+        <a target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}"><i class="bi bi-geo-alt"></i>Ver en el mapa</a>
+        {% if e.cel8 %}
+        <a target="_blank" rel="noopener" hx-boost="false" href="https://wa.me/506{{ e.cel8 }}"><i class="bi bi-whatsapp"></i>WhatsApp</a>
+        <a hx-boost="false" href="tel:+506{{ e.cel8 }}"><i class="bi bi-telephone"></i>Llamar</a>
+        {% endif %}
+        {% endif %}
         <a target="_blank" rel="noopener" hx-boost="false"
            href="{% if e.lat is not none %}https://waze.com/ul?ll={{ e.lat }},{{ e.lng }}&navigate=yes{% else %}https://waze.com/ul?q={{ e.direccion|urlencode }}&navigate=yes{% endif %}"><i class="bi bi-sign-turn-right"></i>Abrir en Waze</a>
         {% if movible %}
