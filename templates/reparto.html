@@ -533,7 +533,10 @@
     var esAndroid = /Android/i.test(navigator.userAgent);
     function urlApp(d) {
       var destino = d.lat ? d.lat + ',' + d.lng : encodeURIComponent(d.dir || '');
-      if (esIOS) return 'comgooglemaps://?daddr=' + destino + '&directionsmode=driving';
+      // iPhone: la app recibe el mismo enlace de ruta de Google ("comgooglemapsurl"), con dir_action=navigate
+      // para que arranque la navegación y no se quede en la pantalla de buscar
+      if (esIOS) return 'comgooglemapsurl://www.google.com/maps/dir/?api=1&destination=' + destino
+                        + '&travelmode=driving&dir_action=navigate';
       if (esAndroid) return 'google.navigation:q=' + destino + '&mode=d';
       return null;
     }
