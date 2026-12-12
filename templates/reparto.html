@@ -252,7 +252,7 @@
     <i class="bi bi-send-fill"></i> Iniciar entrega
   </button>
   {% else %}
-  <a class="rp-iniciar rp-mapa js-mapa" target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}"
+  <a class="rp-iniciar rp-mapa" target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}"
      data-lat="{{ e.lat if e.lat is not none else '' }}" data-lng="{{ e.lng if e.lng is not none else '' }}" data-dir="{{ e.direccion }}">
     <i class="bi bi-geo-alt-fill"></i> Abrir mapa
   </a>
@@ -529,42 +529,9 @@
   // Iniciar entrega: avisa al cliente (WhatsApp con la hora aproximada) y abre la app de Google Maps.
   // Todo pasa en el mismo toque de "Sí, salir": así el celular abre la APP y no la página web.
   (function () {
-    var esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    var esAndroid = /Android/i.test(navigator.userAgent);
-    function urlApp(d) {
-      var destino = d.lat ? d.lat + ',' + d.lng : encodeURIComponent(d.dir || '');
-      // iPhone: la app recibe el mismo enlace de ruta de Google ("comgooglemapsurl"), con dir_action=navigate
-      // para que arranque la navegación y no se quede en la pantalla de buscar
-      if (esIOS) return 'comgooglemapsurl://www.google.com/maps/dir/?api=1&destination=' + destino
-                        + '&travelmode=driving&dir_action=navigate';
-      if (esAndroid) return 'google.navigation:q=' + destino + '&mode=d';
-      return null;
-    }
-    // Abre la app de Google Maps; si no está instalada, la ruta en el navegador
-    function abrirMapa(el, recargar) {
-      var app = urlApp(el.dataset), web = el.dataset.mapa || el.getAttribute('href');
-      if (!app) { window.open(web, '_blank'); if (recargar) setTimeout(function () { location.reload(); }, 1500); return; }
-      var salio = false;
-      function oculto() { if (document.hidden) salio = true; }
-      document.addEventListener('visibilitychange', oculto);
-      window.location.href = app;
-      setTimeout(function () {
-        document.removeEventListener('visibilitychange', oculto);
-        if (!salio) { window.location.href = web; return; }      // no se abrió la app: la ruta en el navegador
-        if (recargar) {
-          // Al volver de Google Maps se ve la tarjeta ya "En camino"
-          var volver = function () {
-            if (!document.hidden) { document.removeEventListener('visibilitychange', volver); location.reload(); }
-          };
-          document.addEventListener('visibilitychange', volver);
-          if (!document.hidden) volver();
-        }
-      }, 1500);
-    }
-    window.rpAbrirMapa = abrirMapa;
-    document.querySelectorAll('.js-mapa').forEach(function (a) {
-      a.addEventListener('click', function (ev) { ev.preventDefault(); abrirMapa(a); });
-    });
+    // El mapa se abre igual que el botón "Maps" de siempre: el enlace de ruta de Google,
+    // abierto en el mismo toque. Así el celular lo pasa a la app y arranca la navegación.
+    function abrirMapa(el) { window.open(el.dataset.mapa, '_blank'); }
 
     function ubicacion() {
       return new Promise(function (ok) {
@@ -595,9 +562,10 @@
       fetch('/reparto/' + b.dataset.id + '/iniciar', {
         method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos || {})
       }).then(function (r) { return r.json(); }).then(function (d) {
-        if (!d.ok) { alert(d.error || 'No se pudo iniciar la entrega.'); window.location.reload(); }
-      }).catch(function () {});
-      abrirMapa(b, true);                                 // en el mismo toque: abre la app
+        if (!d.ok) alert(d.error || 'No se pudo iniciar la entrega.');
+        window.location.reload();
+      }).catch(function () { window.location.reload(); });
+      abrirMapa(b);                                       // en el mismo toque: abre Google Maps
     }
   })();
 </script>
