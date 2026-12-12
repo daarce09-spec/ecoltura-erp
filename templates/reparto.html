@@ -247,11 +247,13 @@
   {# Paso a paso: 1) Iniciar entrega  2) Abrir mapa  3) Ya lo entregué → cómo pagó #}
   {% if not e.en_camino %}
   <button type="button" class="rp-iniciar js-iniciar {{ '' if es_sig else 'sec' }}" data-id="{{ e.id }}" data-nombre="{{ e.nombre }}"
-          data-monto="{{ colones(e.total) }}" data-avisado="{{ '1' if e.avisado else '' }}" data-mapa="{{ url_mapa }}">
+          data-monto="{{ colones(e.total) }}" data-avisado="{{ '1' if e.avisado else '' }}" data-mapa="{{ url_mapa }}"
+          data-lat="{{ e.lat if e.lat is not none else '' }}" data-lng="{{ e.lng if e.lng is not none else '' }}" data-dir="{{ e.direccion }}">
     <i class="bi bi-send-fill"></i> Iniciar entrega
   </button>
   {% else %}
-  <a class="rp-iniciar rp-mapa" target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}">
+  <a class="rp-iniciar rp-mapa js-mapa" target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}"
+     data-lat="{{ e.lat if e.lat is not none else '' }}" data-lng="{{ e.lng if e.lng is not none else '' }}" data-dir="{{ e.direccion }}">
     <i class="bi bi-geo-alt-fill"></i> Abrir mapa
   </a>
   <details class="rp-entregar">
@@ -524,8 +526,43 @@
 </script>
 
 <script>
-  // Iniciar entrega: avisa al cliente (WhatsApp con la hora aproximada) y abre Maps.
+  // Iniciar entrega: avisa al cliente (WhatsApp con la hora aproximada) y abre la app de Google Maps.
+  // Todo pasa en el mismo toque de "Sí, salir": así el celular abre la APP y no la página web.
   (function () {
+    var esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var esAndroid = /Android/i.test(navigator.userAgent);
+    function urlApp(d) {
+      var destino = d.lat ? d.lat + ',' + d.lng : encodeURIComponent(d.dir || '');
+      if (esIOS) return 'comgooglemaps://?daddr=' + destino + '&directionsmode=driving';
+      if (esAndroid) return 'google.navigation:q=' + destino + '&mode=d';
+      return null;
+    }
+    // Abre la app de Google Maps; si no está instalada, la ruta en el navegador
+    function abrirMapa(el, recargar) {
+      var app = urlApp(el.dataset), web = el.dataset.mapa || el.getAttribute('href');
+      if (!app) { window.open(web, '_blank'); if (recargar) setTimeout(function () { location.reload(); }, 1500); return; }
+      var salio = false;
+      function oculto() { if (document.hidden) salio = true; }
+      document.addEventListener('visibilitychange', oculto);
+      window.location.href = app;
+      setTimeout(function () {
+        document.removeEventListener('visibilitychange', oculto);
+        if (!salio) { window.location.href = web; return; }      // no se abrió la app: la ruta en el navegador
+        if (recargar) {
+          // Al volver de Google Maps se ve la tarjeta ya "En camino"
+          var volver = function () {
+            if (!document.hidden) { document.removeEventListener('visibilitychange', volver); location.reload(); }
+          };
+          document.addEventListener('visibilitychange', volver);
+          if (!document.hidden) volver();
+        }
+      }, 1500);
+    }
+    window.rpAbrirMapa = abrirMapa;
+    document.querySelectorAll('.js-mapa').forEach(function (a) {
+      a.addEventListener('click', function (ev) { ev.preventDefault(); abrirMapa(a); });
+    });
+
     function ubicacion() {
       return new Promise(function (ok) {
         if (!navigator.geolocation) return ok({});
@@ -536,33 +573,28 @@
     }
     document.querySelectorAll('.js-iniciar').forEach(function (b) {
       b.addEventListener('click', function () {
+        // La ubicación se pide desde ya, mientras se ve la confirmación
+        var pos = {};
+        ubicacion().then(function (p) { pos = p; });
         var datos = { icono: 'bi-send', titulo: '¿Salís hacia esta casa?', nombre: b.dataset.nombre, monto: b.dataset.monto,
                       texto: b.dataset.avisado ? 'Ya se le avisó antes por WhatsApp; esta vez no se le manda otro mensaje.'
-                                               : 'Le avisamos por WhatsApp que va en camino, con la hora aproximada.',
+                                               : 'Le avisamos por WhatsApp que va en camino y se abre Google Maps.',
                       boton: 'Sí, salir' };
-        if (window.rpConfirmar) window.rpConfirmar(datos, function () { iniciar(b); });
-        else if (confirm(datos.titulo + ' ' + datos.texto)) iniciar(b);
+        var seguir = function () { iniciar(b, pos); };
+        if (window.rpConfirmar) window.rpConfirmar(datos, seguir);
+        else if (confirm(datos.titulo + ' ' + datos.texto)) seguir();
       });
     });
-    function iniciar(b) {
-      {
-        // La ventana del mapa se abre ya (dentro del toque de "Sí, salir") para que el celular no la bloquee
-        var mapa = window.open('', '_blank');
-        b.disabled = true;
-        b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Avisando al cliente…';
-        ubicacion().then(function (pos) {
-          return fetch('/reparto/' + b.dataset.id + '/iniciar', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos) });
-        }).then(function (r) { return r.json(); }).then(function (d) {
-          if (!d.ok) { if (mapa) mapa.close(); alert(d.error || 'No se pudo iniciar la entrega.'); window.location.reload(); return; }
-          if (mapa) { mapa.location.href = b.dataset.mapa; window.location.reload(); }   // navegación hacia esa casa
-          else window.location.href = b.dataset.mapa;
-        }).catch(function () {
-          if (mapa) mapa.close();
-          alert('No se pudo iniciar la entrega. Revisá la conexión.');
-          b.disabled = false; b.innerHTML = '<i class="bi bi-send-fill"></i> Iniciar entrega';
-        });
-      }
+    function iniciar(b, pos) {
+      b.disabled = true;
+      b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Avisando al cliente…';
+      // keepalive: el aviso se termina de mandar aunque el celular ya se haya ido a Google Maps
+      fetch('/reparto/' + b.dataset.id + '/iniciar', {
+        method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos || {})
+      }).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d.ok) { alert(d.error || 'No se pudo iniciar la entrega.'); window.location.reload(); }
+      }).catch(function () {});
+      abrirMapa(b, true);                                 // en el mismo toque: abre la app
     }
   })();
 </script>
