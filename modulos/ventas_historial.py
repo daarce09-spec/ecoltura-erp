@@ -12,6 +12,13 @@ from datetime import datetime, timedelta
 from modulos.ventas_menu import ventas_bp
 
 
+MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+
+
+def _etq_dia(d):
+    return f"{d.day:02d} {MESES[d.month - 1]}"
+
+
 def _filas_a_top_productos(filas):
     """Convierte filas (nombre, unidad, cantidad, monto) al formato que
     usa el gráfico de Top Productos, con la etiqueta de unidades (kg/u)
@@ -112,15 +119,23 @@ def ventas_historial():
         GROUP BY v.estado
     """
 
-    # Tendencia por día (sobre el conjunto completo filtrado)
-    sql_tendencia = f"""
-        SELECT v.fecha_venta::date AS dia, COUNT(*) AS cantidad, COALESCE(SUM(v.total), 0) AS monto
-        FROM ventas v
-        LEFT JOIN clientes c ON c.id = v.cliente_id
-        {where_sin_anuladas}
-        GROUP BY dia
-        ORDER BY dia
-    """
+    # Tendencia por día, por SEMANA DE VENTA y por mes (sobre el conjunto completo filtrado).
+    # Semana de venta: de viernes 1:00 p. m. a viernes 1:00 p. m. (así vende Ecoltura).
+    # Se corre la hora 13 h hacia atrás y se toma el viernes de esa fecha (isodow 5 = viernes).
+    def _sql_tendencia(clave):
+        return f"""
+            SELECT {clave} AS k, COUNT(*) AS cantidad, COALESCE(SUM(v.total), 0) AS monto
+            FROM ventas v
+            LEFT JOIN clientes c ON c.id = v.cliente_id
+            {where_sin_anuladas}
+            GROUP BY k
+            ORDER BY k
+        """
+    sql_tendencia = _sql_tendencia("v.fecha_venta::date")
+    sql_tendencia_semana = _sql_tendencia(
+        "((v.fecha_venta - INTERVAL '13 hours')::date"
+        " - ((EXTRACT(ISODOW FROM (v.fecha_venta - INTERVAL '13 hours'))::int + 2) %% 7))")
+    sql_tendencia_mes = _sql_tendencia("date_trunc('month', v.fecha_venta)::date")
 
     # Top clientes por MONTO (sobre el conjunto completo filtrado)
     sql_top_clientes_monto = f"""
@@ -194,8 +209,14 @@ def ventas_historial():
                    for fila in cur.fetchall()}
 
         cur.execute(sql_tendencia, params)
-        tendencia = [{"fecha": fila[0].strftime("%d %b"), "cantidad": fila[1], "monto": float(fila[2] or 0)}
+        tendencia = [{"fecha": _etq_dia(fila[0]), "cantidad": fila[1], "monto": float(fila[2] or 0)}
                      for fila in cur.fetchall()]
+        cur.execute(sql_tendencia_semana, params)
+        tendencia_semana = [{"fecha": "Sem. " + _etq_dia(fila[0]), "cantidad": fila[1], "monto": float(fila[2] or 0)}
+                            for fila in cur.fetchall()]
+        cur.execute(sql_tendencia_mes, params)
+        tendencia_mes = [{"fecha": f"{MESES[fila[0].month - 1]} {fila[0].year}", "cantidad": fila[1],
+                          "monto": float(fila[2] or 0)} for fila in cur.fetchall()]
 
         cur.execute(sql_top_clientes_monto, params)
         top_clientes_monto = [{"nombre": fila[0], "cantidad": fila[1], "monto": float(fila[2] or 0)}
@@ -228,7 +249,8 @@ def ventas_historial():
                            mostrando_limitado=mostrando_limitado,
                            filas_mostradas=len(ventas),
                            rango_por_defecto=rango_por_defecto,
-                           tendencia_json=json.dumps(tendencia),
+                           tendencia_json=json.dumps({"dia": tendencia, "semana": tendencia_semana,
+                                                      "mes": tendencia_mes}),
                            top_clientes_monto_json=json.dumps(top_clientes_monto),
                            top_clientes_cantidad_json=json.dumps(top_clientes_cantidad),
                            top_productos_cantidad_json=json.dumps(top_productos_cantidad),

@@ -125,7 +125,14 @@
     </div>
 
     <div id="panel-tendencia" class="panel-grafico">
-      <div class="text-muted small mb-2">Por día — rango filtrado</div>
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <div class="text-muted small" id="tendencia-titulo">Por día — rango filtrado</div>
+        <div class="btn-group" role="group" id="toggle-periodo">
+          <button type="button" class="btn btn-sm btn-periodo activa" data-periodo="dia" onclick="cambiarPeriodo('dia')">Día</button>
+          <button type="button" class="btn btn-sm btn-periodo" data-periodo="semana" onclick="cambiarPeriodo('semana')">Semana</button>
+          <button type="button" class="btn btn-sm btn-periodo" data-periodo="mes" onclick="cambiarPeriodo('mes')">Mes</button>
+        </div>
+      </div>
       <div class="grafico-wrap"><canvas id="chartTendencia"></canvas></div>
     </div>
 
@@ -142,10 +149,10 @@
 </div>
 
 <style>
-  .btn-tab, .btn-metrica {
+  .btn-tab, .btn-metrica, .btn-periodo {
     border: 1px solid #DCE8D2; background:#fff; color:#39503f; font-weight:600; font-size:.82rem;
   }
-  .btn-tab.activa, .btn-metrica.activa { background:#3E6B22; border-color:#3E6B22; color:#fff; }
+  .btn-tab.activa, .btn-metrica.activa, .btn-periodo.activa { background:#3E6B22; border-color:#3E6B22; color:#fff; }
 
   /* Alto fijo por CSS (no por el canvas) + maintainAspectRatio:false en el
      JS: los paneles de Top Clientes/Top Productos arrancan ocultos
@@ -238,7 +245,9 @@
   // gráfico quedaba en blanco — aunque los números de arriba (que
   // renderiza el servidor, no JS) sí se actualizaban bien. El IIFE aísla
   // cada ejecución en su propio scope.
-  const DATA_TENDENCIA = {{ tendencia_json|safe }};
+  const TENDENCIAS = {{ tendencia_json|safe }};
+  let periodoActual = 'dia';
+  let DATA_TENDENCIA = TENDENCIAS.dia;
   // Top Clientes trae DOS listas ya ordenadas, una por cada métrica —no
   // una sola lista reordenada— porque el cliente que más compra en monto
   // no es necesariamente el que más veces compra: cada vista del gráfico
@@ -402,6 +411,23 @@
       if (tab === 'clientes')  chartClientes.resize();
       if (tab === 'productos') chartProductos.resize();
     });
+  }
+
+  // Día / Semana de venta (viernes 1 p. m. a viernes 1 p. m.) / Mes
+  const TITULOS_PERIODO = {
+    dia: 'Por día — rango filtrado',
+    semana: 'Por semana de venta (viernes 1 p. m. a viernes 1 p. m.) — rango filtrado',
+    mes: 'Por mes — rango filtrado'
+  };
+  function cambiarPeriodo(periodo) {
+    periodoActual = periodo;
+    DATA_TENDENCIA = TENDENCIAS[periodo] || [];
+    document.querySelectorAll('.btn-periodo').forEach(b => b.classList.toggle('activa', b.dataset.periodo === periodo));
+    document.getElementById('tendencia-titulo').textContent = TITULOS_PERIODO[periodo];
+    const campo = metricaActual === 'monto' ? 'monto' : 'cantidad';
+    chartTendencia.data.labels = DATA_TENDENCIA.map(d => d.fecha);
+    chartTendencia.data.datasets[0].data = DATA_TENDENCIA.map(d => d[campo]);
+    chartTendencia.update();
   }
 
   function cambiarMetrica(metrica) {
