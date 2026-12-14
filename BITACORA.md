@@ -147,6 +147,73 @@ Proyecto **"Ecoltura"**:
 - El producto `id 118` ("Express") es el **envío**.
 - Hora de Costa Rica en el código: `datetime.utcnow() - timedelta(hours=6)`.
 
+### Estructura de tablas (producción, 14 dic 2026)
+
+Sacada de la base de producción con `information_schema`. Todas tienen `id` serial salvo donde se indica.
+
+**Pedidos y reparto**
+
+| Tabla | Para qué | Columnas |
+|---|---|---|
+| `pedidos` | Pedidos de la tienda y del Admin | cliente_id, nombre_contacto, cedula, celular, notas (dirección "📍 …" + notas), total_estimado, estado (Pendiente/Resuelto), venta_id, creado, gestionado, descuento_tipo, descuento_valor, seguimiento (Preparando/Alistado/Listo), token, modificado, modificado_en, pagado_en, lat, lng, entrega_fallida, entrega_fallida_en, entregado_reparto, pago_reparto (efectivo/sinpe/no), entrega (domicilio/feria/directa), orden_reparto, lista_precios_id, en_ruta_en, eta, eta_aviso |
+| `pedidos_detalle` | Líneas de cada pedido | pedido_id, producto_id, cantidad, precio_unitario, descuento_tipo, descuento_valor |
+
+**Ventas e inventario**
+
+| Tabla | Para qué | Columnas |
+|---|---|---|
+| `ventas` | Ventas (también las que salen de pedidos) | cliente_id, fecha_venta, subtotal, descuento, iva, total, metodo_pago, estado, sinpe_pendiente |
+| `ventas_detalle` | Líneas de cada venta | venta_id, producto_id, cantidad, precio_unitario, subtotal_linea, descuento, total_linea, iva_pct, iva_monto |
+| `inventario_movimientos` | Entradas y salidas de inventario | producto_id, fecha, tipo, cantidad, referencia, venta_id, compra_id |
+| `inventario_semanal` | Disponible por semana | producto_id, fecha_semana, cantidad_disponible |
+
+**Productos y precios**
+
+| Tabla | Para qué | Columnas |
+|---|---|---|
+| `productos` | Catálogo (id 118 = "Express", el envío) | nombre, categoria, unidad, descripcion, imagen, precio (con IVA), visible_web, grupo_id, grupo_nombre, nombre_variante, destacado, regenerativo, iva_pct, costo_manual, margen_pct |
+| `categorias` | Categorías de la tienda | nombre, orden |
+| `producto_fotos` | Foto de cada producto (sin id: clave producto_id) | producto_id, imagen (bytea), mime, actualizado |
+| `producto_pesos` | Opciones de peso por producto | producto_id, gramos, orden |
+| `listas_precios` | Listas de precios por cliente | nombre, descuento_pct, activa, desde, hasta, creada |
+| `listas_precios_detalle` | Precio fijo por producto en una lista (sin id) | lista_id, producto_id, precio |
+
+**Clientes y cuentas**
+
+| Tabla | Para qué | Columnas |
+|---|---|---|
+| `clientes` | Clientes | nombre, cedula, direccion, celular, cliente_feria, cliente_domicilio, cliente_suscripcion, cliente_sin_modelo_venta, dias_recordatorio, correo, lat, lng, lista_precios_id |
+| `cuentas_clientes` | Cuentas de la tienda (inicio de sesión del cliente) | cliente_id, correo, nombre, celular, clave_hash, verificada, token_verificar, token_verificar_hasta, token_clave, token_clave_hasta, activa, creada, ultimo_ingreso |
+| `push_subscriptions` | Notificaciones push (tienda y Admin) | cliente_id, endpoint, p256dh, auth, tipo, activo, creado, celular |
+| `notificaciones_historial` | Historial de notificaciones al cliente | cliente_id, mensaje, enviado, creado, leido |
+
+**Compras y proveedores**
+
+| Tabla | Para qué | Columnas |
+|---|---|---|
+| `proveedores` | Proveedores | nombre, telefono, creado, cedula |
+| `producto_proveedores` | Proveedor de cada producto (sin id) | producto_id, proveedor_id, oficial |
+| `compras` | Compras a proveedores | fecha, proveedor_id, proveedor_nombre, proveedor_cedula, con_factura, factura, subtotal, descuento, iva, total, nota, estado, creado |
+| `compras_detalle` | Líneas de cada compra | compra_id, producto_id, cantidad, costo_unitario, descuento, iva_pct, subtotal, iva, total |
+
+**Contabilidad**
+
+| Tabla | Para qué | Columnas |
+|---|---|---|
+| `cuentas` | Catálogo de cuentas contables | nombre, seccion, padre_id, orden, activa, clave |
+| `movimientos` | Movimientos contables | fecha, cuenta_id, monto, nota, creado |
+
+**WhatsApp, visitas y sistema**
+
+| Tabla | Para qué | Columnas |
+|---|---|---|
+| `whatsapp_mensajes` | Todo lo que entra y sale por WhatsApp | recibido, wamid (único), direccion (entrante/saliente), telefono, nombre, tipo, texto, estado, datos (JSON; `_via` meta/dualhook), pedido_id, plantilla |
+| `visitas_fechas` | Fechas de visitas/talleres a la finca | fecha, cupos, activa |
+| `visitas_reservas` | Reservas de visitas | fecha_id, nombre, celular, personas, estado, creado |
+| `passkeys` | Face ID / Windows Hello del Admin | credential_id, public_key, sign_count, rol, nombre, creado, ultimo_uso |
+| `versiones` | Versión desplegada (sin id) | numero, commit_sha, creado_en |
+
+
 ## 9. Pendientes
 
 **Ahora**
