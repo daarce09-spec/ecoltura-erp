@@ -150,6 +150,52 @@
   .rp-confirmar-btns button { border-radius:12px; padding:12px 6px; font-weight:700; font-size:.98rem; text-decoration:none; }
   .rp-confirmar-btns .js-cancelar { background:#fff; border:1px solid #E6E6E2; color:#1A1C18; }
   .rp-confirmar-btns .js-salir { background:#3E6B22; border:1px solid #3E6B22; color:#fff; }
+  /* ── Diseño "AHORA": la entrega que toca resalta; las demás quedan en filas simples ── */
+  .rp-head h2 { font-size:1.75rem; }
+  .rp-head { align-items:flex-end; }
+  .rp-avance { height:6px; background:#E2E4DC; border-radius:6px; overflow:hidden; margin:-4px 0 14px; }
+  .rp-avance i { display:block; height:100%; background:#3E6B22; border-radius:6px; }
+  .rp-card.ahora { background:#2E5117; border:0; color:#fff; padding:18px; border-radius:22px;
+                   box-shadow:0 10px 24px rgba(46,81,23,.35); }
+  .rp-ahora-tag { display:inline-flex; align-items:center; gap:6px; background:#A6C34A; color:#1A2A0E; font-weight:800;
+                  font-size:.74rem; letter-spacing:.8px; padding:5px 11px; border-radius:999px; margin-bottom:10px; }
+  .rp-ahora-tag .pt { width:7px; height:7px; border-radius:50%; background:#1A2A0E; }
+  .ahora .rp-num { display:none; }
+  .ahora .rp-nombre, .ahora .rp-monto { color:#fff; font-size:1.45rem; }
+  .ahora .rp-dir { color:rgba(255,255,255,.85); font-size:.95rem; }
+  .ahora .rp-iniciar { background:#fff; color:#2E5117; font-size:1.12rem; padding:16px; }
+  .ahora .rp-entregar > summary { border-color:rgba(255,255,255,.85); color:#fff; }
+  .ahora .rp-entregar[open] > summary { background:rgba(255,255,255,.12); }
+  .ahora .rp-pago-lab { color:#fff; }
+  .ahora .rp-contacto a { color:#fff; }
+  .ahora .rp-contacto .bi-whatsapp, .ahora .rp-contacto .bi-telephone { color:#CFE39A; }
+  .ahora .rp-mas { border-top-color:rgba(255,255,255,.18); }
+  .ahora .rp-mas > summary { color:rgba(255,255,255,.85); }
+  .ahora .rp-mas-cuerpo { background:#fff; color:#1A1C18; border-radius:14px; padding:12px; margin-top:6px; }
+  .ahora .rp-confirmar { background:#fff; }
+  .ahora .rp-estado.rojo { background:#FBE4E1; }
+  .rp-lbl { margin:18px 4px 8px; color:#6E6E69; font-weight:700; font-size:.78rem; letter-spacing:1px; }
+  .rp-card.compacta { padding:12px 14px; border-radius:14px; margin-bottom:8px; box-shadow:none; }
+  .compacta .rp-top { align-items:center; cursor:pointer; }
+  .compacta .rp-num { width:30px; height:30px; min-width:30px; flex:0 0 30px; font-size:.9rem; }
+  .compacta .rp-nombre { font-weight:600; font-size:1.05rem; }
+  .compacta .rp-monto { font-weight:600; font-size:1rem; color:#6E6E69; }
+  .compacta .rp-dir, .compacta .rp-estado.camino { display:none; }
+  .compacta .rp-estado.rojo { margin-top:4px; font-size:.78rem; padding:2px 9px; }
+  .compacta .rp-mini { font-size:.95rem; margin-left:4px; }
+  .compacta .rp-cuerpo { display:none; }
+  .compacta.abierta .rp-cuerpo { display:block; }
+  .compacta.abierta .rp-dir { display:block; }
+  .compacta.abierta { box-shadow:0 4px 14px rgba(26,28,24,.08); }
+  .rp-hechos { margin:16px 4px 8px; }
+  .rp-hechos > summary { list-style:none; cursor:pointer; color:#6E6E69; font-weight:600; font-size:.92rem; }
+  .rp-hechos > summary::-webkit-details-marker { display:none; }
+  .rp-hechos ul { list-style:none; padding:0; margin:8px 0 0; }
+  .rp-hechos li { display:flex; justify-content:space-between; gap:10px; padding:8px 12px; background:#fff; border-radius:12px;
+                  margin-bottom:6px; font-size:.9rem; color:#4A4A45; }
+  .rp-hechos li span { white-space:nowrap; }
+  .rp-pie { text-align:center; margin:18px 0 8px; }
+  .rp-pie a { color:#6E6E69; font-size:.88rem; font-weight:600; text-decoration:none; }
   a.rp-mapa { text-decoration:none; }
   .rp-entregar { margin-top:10px; }
   .rp-entregar > summary { list-style:none; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;
@@ -165,11 +211,12 @@
 
 <div class="rp-head">
   <div>
-    <h2 class="fw-bold mb-0" style="color:#3E6B22"><i class="bi bi-truck me-2"></i>Reparto</h2>
-    {% if ruta %}<div class="rp-sub">{{ ruta|length }} entrega{{ '' if ruta|length == 1 else 's' }} · {{ colones(total) }}{% if km %} · ~{{ "%.0f"|format(km) }} km{% if minutos %}, ~{{ "%.0f"|format(minutos) }} min{% if trafico %} con tráfico{% endif %}{% endif %}{% endif %}</div>{% endif %}
+    <h2 class="fw-bold mb-0" style="color:#2E5117">Reparto</h2>
   </div>
-  <a href="{{ url_for('reparto_bp.cierre') }}" class="btn btn-outline-success btn-sm text-nowrap"><i class="bi bi-calculator me-1"></i>Cierre</a>
+  {% if ruta %}<div class="rp-sub text-end">{{ ruta|length }} por entregar{% if minutos %} · ~{{ "%.0f"|format(minutos) }} min{% if trafico %} con tráfico{% endif %}{% endif %}</div>{% endif %}
 </div>
+{% set total_dia = entregados|length + ruta|length %}
+{% if total_dia %}<div class="rp-avance"><i style="width:{{ (100 * entregados|length / total_dia)|round|int }}%"></i></div>{% endif %}
 {% if manual %}
 <form method="post" action="{{ url_for('reparto_bp.recalcular') }}" class="rp-manual">
   <span><i class="bi bi-hand-index me-1"></i>Orden puesto a mano</span>
@@ -222,22 +269,29 @@
   </div>
 {% endmacro %}
 
+{% set ns = namespace(lbl=false) %}
 {% for e in ruta %}
-{% set es_sig = loop.first %}
+{% set es_sig = loop.first and not e.fallida %}
+{% if not es_sig and not ns.lbl %}{% set ns.lbl = true %}<div class="rp-lbl">{{ 'DESPUÉS' if not loop.first else 'POR ENTREGAR' }}</div>{% endif %}
 {% set movible = not e.fallida and ruta|length > 1 %}
 {% set ultimo_movible = loop.last or (ruta[loop.index] is defined and ruta[loop.index].fallida) %}
 {% set url_mapa %}{% if e.lat is not none %}https://www.google.com/maps/dir/?api=1&destination={{ e.lat }},{{ e.lng }}&travelmode=driving&dir_action=navigate{% else %}https://www.google.com/maps/dir/?api=1&destination={{ e.direccion|urlencode }}&travelmode=driving&dir_action=navigate{% endif %}{% endset %}
-<div class="rp-card {{ 'siguiente' if es_sig }} {{ 'fallida' if e.fallida }} {{ 'camino' if e.en_camino }}" {% if movible %}data-id="{{ e.id }}"{% endif %}>
+{% set sin_dir = (not e.direccion) or e.direccion.lower().startswith('punto marcado') %}
+<div class="rp-card {{ 'ahora' if es_sig else 'compacta' }} {{ 'fallida' if e.fallida }} {{ 'camino' if e.en_camino }}" {% if movible %}data-id="{{ e.id }}"{% endif %}>
+  {% if es_sig %}
+  <div class="rp-ahora-tag"><span class="pt"></span>{% if e.en_camino %}EN CAMINO{% if e.llega %} · LLEGA {{ e.llega|upper }}{% endif %}{% else %}AHORA · {{ entregados|length + 1 }} DE {{ total_dia }}{% endif %}</div>
+  {% endif %}
   <div class="rp-top">
-    <div class="rp-num" {% if movible %}title="Mantené presionado y arrastrá para cambiar el orden"{% endif %}>{{ loop.index }}</div>
+    <div class="rp-num" {% if movible %}title="Mantené presionado y arrastrá para cambiar el orden"{% endif %}>{{ entregados|length + loop.index }}</div>
     <div class="rp-info">
-      <div class="rp-fila1"><span class="rp-nombre">{{ e.nombre }}</span><span class="rp-monto">{{ colones(e.total) }}</span></div>
-      <div class="rp-dir">{{ e.direccion or 'Sin dirección' }}{% if e.lat is none %} · <span class="text-danger">sin punto en el mapa</span>{% endif %}</div>
-      {% if e.en_camino %}<div class="rp-estado camino"><i class="bi bi-truck"></i> En camino{% if e.llega %} · llega aprox. {{ e.llega }}{% endif %}</div>{% endif %}
+      <div class="rp-fila1"><span class="rp-nombre">{{ e.nombre }}{% if not es_sig and e.huevos %}<span class="rp-mini" title="Lleva huevos">🥚</span>{% endif %}</span><span class="rp-monto">{{ colones(e.total) }}</span></div>
+      {% if not sin_dir or e.lat is none %}<div class="rp-dir">{% if not sin_dir %}{{ e.direccion }}{% endif %}{% if e.lat is none %}{% if not sin_dir %} · {% endif %}<span class="{{ '' if es_sig else 'text-danger' }}">Sin punto en el mapa</span>{% endif %}</div>{% endif %}
+      {% if e.en_camino and not es_sig %}<div class="rp-estado camino"><i class="bi bi-truck"></i> En camino{% if e.llega %} · llega aprox. {{ e.llega }}{% endif %}</div>{% endif %}
       {% if e.fallida %}<div class="rp-estado rojo"><i class="bi bi-exclamation-circle"></i> No se entregó antes: {{ e.fallida }}</div>{% endif %}
     </div>
   </div>
 
+  <div class="rp-cuerpo">
   {% if e.nota %}
   <div class="rp-notas">
     <i class="bi bi-chat-left-text ic"></i>
@@ -266,6 +320,12 @@
       <button type="button" class="js-salir">Sí, salir</button>
     </div>
   </div>
+  {% if es_sig and e.cel8 %}
+  <div class="rp-contacto">
+    <a hx-boost="false" href="tel:+506{{ e.cel8 }}"><i class="bi bi-telephone"></i> Llamar</a>
+    <a target="_blank" rel="noopener" hx-boost="false" href="https://wa.me/506{{ e.cel8 }}"><i class="bi bi-whatsapp"></i> WhatsApp</a>
+  </div>
+  {% endif %}
   {% else %}
   <a class="rp-iniciar rp-mapa" target="_blank" rel="noopener" hx-boost="false" href="{{ url_mapa }}"
      data-lat="{{ e.lat if e.lat is not none else '' }}" data-lng="{{ e.lng if e.lng is not none else '' }}" data-dir="{{ e.direccion }}">
@@ -338,8 +398,17 @@
       </details>
     </div>
   </details>
+  </div>{# rp-cuerpo #}
 </div>
 {% endfor %}
+
+{% if entregados %}
+<details class="rp-hechos">
+  <summary>✓ Entregados hoy ({{ entregados|length }}) ▾</summary>
+  <ul>{% for d in entregados %}<li><b>{{ d.nombre }}</b><span>{{ colones(d.total) }} · {{ d.pago }}</span></li>{% endfor %}</ul>
+</details>
+{% endif %}
+<div class="rp-pie"><a href="{{ url_for('reparto_bp.cierre') }}"><i class="bi bi-calculator me-1"></i>Cierre del día</a></div>
 
 <div class="rp-modal" id="rpModal" role="dialog" aria-modal="true" aria-labelledby="rpModalTitulo">
   <div class="caja">
@@ -413,6 +482,7 @@
     function soltar() {
       if (espera) { clearTimeout(espera.timer); espera = null; }
       if (!activa) return;
+      window.rpFinArrastre = Date.now();
       cancelAnimationFrame(scrollTimer);
       var c = activa; activa = null;
       document.body.classList.remove('rp-arrastrando');
@@ -540,6 +610,15 @@
   })();
 </script>
 
+<script>
+  // Filas simples: un toque abre o cierra la entrega (sin estorbar al arrastrar para reordenar)
+  document.querySelectorAll('.rp-card.compacta .rp-top').forEach(function (t) {
+    t.addEventListener('click', function () {
+      if (document.body.classList.contains('rp-arrastrando') || Date.now() - (window.rpFinArrastre || 0) < 600) return;
+      t.closest('.rp-card').classList.toggle('abierta');
+    });
+  });
+</script>
 <script>
   // Iniciar entrega: 1) "Iniciar entrega" muestra la confirmación  2) "Sí, salir" avisa al
   // cliente y la tarjeta pasa a "En camino" con el botón "Abrir Google Maps".

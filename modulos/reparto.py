@@ -424,6 +424,14 @@ def reparto():
                              AND wamid IS NOT NULL AND recibido::date = %s""",
                         ([e["id"] for e in ruta], _ahora().date()))
             avisados = {f[0] for f in cur.fetchall()}
+        # Lo que ya se entregó hoy (para el avance "3 de 5" y la lista plegada de abajo)
+        cur.execute("""SELECT COALESCE(c.nombre, p.nombre_contacto), p.total_estimado, p.pago_reparto
+                       FROM pedidos p LEFT JOIN clientes c ON c.id = p.cliente_id
+                       WHERE p.estado = 'Resuelto' AND p.pago_reparto IS NOT NULL AND p.gestionado::date = %s
+                       ORDER BY p.gestionado""", (_ahora().date(),))
+        pagos = {"efectivo": "Efectivo", "sinpe": "SINPE", "no": "Por cobrar"}
+        entregados = [{"nombre": n or "", "total": float(t or 0), "pago": pagos.get(pg, pg)}
+                      for n, t, pg in cur.fetchall()]
     hoy = _ahora().date()
     for e in ruta:
         # Entrega iniciada hoy: "En camino · llega aprox. 3:40 p. m."
@@ -433,7 +441,7 @@ def reparto():
     return render_template("reparto.html", ruta=ruta, km=km, motivos=MOTIVOS,
                            minutos=info.get("minutos"), carretera=info.get("carretera"),
                            manual=info.get("manual"), trafico=info.get("trafico"),
-                           total=sum(e["total"] for e in ruta))
+                           total=sum(e["total"] for e in ruta), entregados=entregados)
 
 
 @reparto_bp.route("/reparto/<int:id>/mover", methods=["POST"])
