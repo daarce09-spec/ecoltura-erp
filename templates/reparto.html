@@ -543,6 +543,10 @@
 <script>
   // Iniciar entrega: confirmación en la tarjeta; "Sí, salir" abre Google Maps (enlace normal)
   // y al mismo tiempo avisa al cliente por WhatsApp con la hora aproximada.
+  var pendienteRecargar = false;
+  function volver() { if (pendienteRecargar && document.visibilityState === 'visible') { pendienteRecargar = false; location.reload(); } }
+  document.addEventListener('visibilitychange', volver);
+  window.addEventListener('pageshow', volver);
   (function () {
     function ubicacion() {
       return new Promise(function (ok) {
@@ -559,15 +563,23 @@
         ubicacion().then(function (p) { pos = p; });     // se pide mientras confirma
       });
       caja.querySelector('.js-cancelar').addEventListener('click', function () { caja.hidden = true; b.hidden = false; });
-      caja.querySelector('.js-salir').addEventListener('click', function () {
-        // No se detiene el enlace: el celular abre Google Maps como siempre.
-        fetch('/reparto/' + b.dataset.id + '/iniciar', {
-          method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos)
-        }).then(function (r) { return r.json(); }).then(function (d) {
-          if (!d.ok) alert(d.error || 'No se pudo iniciar la entrega.');
-        }).catch(function () {});
-        setTimeout(function () { location.reload(); }, 1200);   // al volver se ve "En camino"
-      });
+      // Al enlace NO se le pone ningún "click": así el celular lo trata igual que el botón
+      // Google Maps del detalle del pedido y abre la app con la ruta.
+      // El aviso se manda al apoyar el dedo, con sendBeacon (sigue aunque se cambie de app).
+      var salir = caja.querySelector('.js-salir'), enviado = false;
+      salir.addEventListener('pointerdown', function () {
+        if (enviado) return;
+        enviado = true;
+        var url = '/reparto/' + b.dataset.id + '/iniciar';
+        var datos = new Blob([JSON.stringify(pos)], { type: 'application/json' });
+        if (!(navigator.sendBeacon && navigator.sendBeacon(url, datos))) {
+          fetch(url, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+                       body: JSON.stringify(pos) }).catch(function () {});
+        }
+        pendienteRecargar = true;
+        // Si por algo Maps no se abrió, igual se refresca para ver "En camino"
+        setTimeout(volver, 3000);
+      }, { passive: true });
     });
   })();
 </script>
