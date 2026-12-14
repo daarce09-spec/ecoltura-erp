@@ -28,7 +28,8 @@ def _serie(filas, paso, etiqueta):
     salida, k, fin = [], min(datos), max(datos)
     while k <= fin and len(salida) < 2000:
         cant, monto = datos.get(k, (0, 0.0))
-        salida.append({"fecha": etiqueta(k), "cantidad": cant, "monto": monto})
+        salida.append({"fecha": etiqueta(k), "cantidad": cant, "monto": monto,
+                       "ticket": round(monto / cant) if cant else 0})
         k = paso(k)
     return salida
 
