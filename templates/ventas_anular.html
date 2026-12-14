@@ -4,8 +4,9 @@
 
 <style>
     :root {
-        --eco-green-dark: #1e5651;   /* Verde Principal ECOLTURA */
-        --eco-red-action: #d94352;   /* Rojo solo para el botón de acción crítica */
+        --eco-green-dark: #2E5117;   /* Verde oscuro ECOLTURA (títulos) */
+        --eco-green: #3E6B22;        /* Verde ECOLTURA (botones) */
+        --eco-red-action: #b3261e;   /* Rojo de acciones críticas (igual que Reparto) */
         --eco-bg: #FFFFFF;
     }
 
@@ -13,34 +14,34 @@
     .main-title { 
         color: var(--eco-green-dark); 
         font-weight: 700; 
-        font-size: 2.8rem; 
-        margin-top: 20px;
-        margin-bottom: 5px; 
+        font-size: 1.75rem; 
+        margin-top: 8px;
+        margin-bottom: 2px; 
     }
     
-    .subtitle { color: #6c757d; font-size: 1.1rem; margin-bottom: 30px; }
+    .subtitle { color: #6E6E69; font-size: .95rem; margin-bottom: 18px; }
 
     /* Contenedor de Búsqueda */
     .card-eco { 
         background: white; 
         border-radius: 20px; 
-        padding: 30px; 
-        box-shadow: 0 10px 30px rgba(0,0,0,0.08); 
-        margin-bottom: 40px; 
+        padding: 20px; 
+        border: 1px solid #E6E6E2 !important;
+        box-shadow: 0 1px 6px rgba(0,0,0,.05); 
+        margin-bottom: 24px; 
         border: none; 
     }
     
-    .filter-label { font-weight: 700; color: #333; margin-bottom: 8px; font-size: 0.95rem; }
+    .filter-label { font-weight: 600; color: #1A1C18; margin-bottom: 8px; font-size: 0.95rem; }
 
     /* Botón Buscar Verde */
     .btn-buscar-verde { 
-        background-color: var(--eco-green-dark) !important; 
+        background-color: var(--eco-green) !important; 
         color: white !important; 
         border-radius: 12px; 
         padding: 12px; 
         border: none; 
         font-weight: 700;
-        text-transform: uppercase;
     }
 
     /* Botón Anular Rojo (Solo en la tabla para advertir) */
@@ -57,7 +58,7 @@
 
     /* Tabla */
     .table-container { background: white; border-radius: 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; box-shadow: 0 5px 15px rgba(0,0,0,0.05); }
-    .table thead { background-color: #f1f4f3; }
+    .table thead { background-color: #EFF5EA; }
     .table thead th { color: var(--eco-green-dark); font-weight: 700; padding: 15px; border: none; }
     
     /* Celular: cada venta se muestra como una tarjeta (sin deslizar de lado, el botón siempre a la vista) */
@@ -77,11 +78,11 @@
     }
 
     /* Estilos de Modales */
-    .modal-eco { border-radius: 25px; overflow: hidden; border: none; }
+    .modal-eco { border-radius: 20px; overflow: hidden; border: none; }
     .modal-header-verde { background: var(--eco-green-dark); color: white; border: none; padding: 20px; }
 </style>
 
-<div class="container-fluid px-5">
+<div class="container-fluid px-0 px-md-3">
     
     <h1 class="main-title">Anular venta</h1>
     <p class="subtitle">Seleccione la transacción que desea revertir del sistema.</p>
@@ -111,7 +112,7 @@
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <button type="submit" class="btn-buscar-verde w-100">BUSCAR VENTA</button>
+                    <button type="submit" class="btn-buscar-verde w-100">Buscar venta</button>
                 </div>
             </div>
         </form>
@@ -183,7 +184,7 @@
             </div>
             <div class="modal-body text-center py-5">
                 <div class="mb-3">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="50" height="50" fill="#28a745" class="bi bi-check-circle-fill" viewBox="0 0 16 16">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="50" height="50" fill="#3E6B22" class="bi bi-check-circle-fill" viewBox="0 0 16 16">
                         <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z"/>
                     </svg>
                 </div>
@@ -220,4 +221,4 @@
     })();
 </script>
 
-{% endblock %}
+{% endblock %}
