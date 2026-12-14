@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-Avisos automáticos por WhatsApp al cliente (plantillas aprobadas por Meta, vía Dualhook).
+Avisos automáticos por WhatsApp al cliente (plantillas aprobadas por Meta).
+Se mandan directo a Meta (Cloud API) si existe META_WHATSAPP_TOKEN; si no, por Dualhook.
 
   pedido_recibido     → pedido nuevo desde la tienda           (nombre, total, botón al pedido)
   pedido_actualizado  → el cliente cambió o sumó a su pedido   (nombre, total, botón al pedido)
@@ -12,7 +13,10 @@ Avisos automáticos por WhatsApp al cliente (plantillas aprobadas por Meta, vía
   pedido_entregado    → se entregó                             (nombre)
 
 Variables en Railway (Admin y tienda):
-  DUALHOOK_API_KEY   → clave de Dualhook (sin ella no se manda nada)
+  META_WHATSAPP_TOKEN → llave permanente del usuario del sistema "ecoltura-api" (Meta directo).
+                        Si Meta rechaza la llave y existe DUALHOOK_API_KEY, se reintenta por Dualhook.
+  DUALHOOK_API_KEY   → clave de Dualhook (respaldo, o el único camino si no hay llave de Meta)
+  META_GRAPH_VERSION → opcional, versión de la API de Meta (por defecto v25.0)
   WHATSAPP_PHONE_ID  → identificador del número en Meta
   WHATSAPP_IDIOMA    → opcional, código del idioma de las plantillas (por defecto es_CR)
   WHATSAPP_SOLO_A    → opcional, celulares (8 dígitos, separados por coma) a los que SÍ se manda.
@@ -30,7 +34,29 @@ import urllib.error
 from db.conexion import obtener_conexion
 import modulos.whatsapp  # noqa: F401  (crea la tabla whatsapp_mensajes)
 
-API = "https://api.dualhook.com/v25.0/{}/messages"
+API_DUALHOOK = "https://api.dualhook.com/v25.0/{}/messages"
+API_META = "https://graph.facebook.com/{}/{}/messages"
+# Errores de Meta que significan "la llave no sirve / sin permiso": el mensaje NO salió,
+# así que se puede reintentar por Dualhook sin riesgo de mandarlo dos veces.
+_ERR_LLAVE = {190, 10, 200, 3}
+
+
+def _caminos():
+    """[(nombre, url, llave)] en orden: Meta directo primero, Dualhook de respaldo."""
+    phone = os.environ.get("WHATSAPP_PHONE_ID", "").strip()
+    meta = os.environ.get("META_WHATSAPP_TOKEN", "").strip()
+    dual = os.environ.get("DUALHOOK_API_KEY", "").strip()
+    version = os.environ.get("META_GRAPH_VERSION", "").strip() or "v25.0"
+    caminos = []
+    if meta:
+        caminos.append(("meta", API_META.format(version, phone), meta))
+    if dual:
+        caminos.append(("dualhook", API_DUALHOOK.format(phone), dual))
+    return caminos
+
+
+def configurado():
+    return bool(os.environ.get("WHATSAPP_PHONE_ID")) and bool(_caminos())
 UNA_VEZ = ("pedido_recibido", "pedido_cancelado", "pedido_en_camino", "pedido_en_ruta", "pedido_entregado")
 CON_BOTON = ("pedido_recibido", "pedido_actualizado", "pedido_en_camino", "pedido_en_ruta")
 A_DOMICILIO = ("pedido_en_camino", "pedido_en_ruta")
@@ -94,11 +120,23 @@ def _cuerpo(cel8, plantilla, idioma, nombre, total, token, extra=None, imagen=No
 
 
 def _post(cuerpo):
+    ok, resp = False, {"error": {"message": "WhatsApp sin configurar"}}
+    for nombre, url, llave in _caminos():
+        ok, resp = _post_a(url, llave, cuerpo)
+        resp["_via"] = nombre
+        if ok:
+            return ok, resp
+        codigo = (resp.get("error") or {}).get("code")
+        if nombre != "meta" or codigo not in _ERR_LLAVE:
+            break                                   # error del mensaje en sí: no se reintenta
+        print("WhatsApp: Meta rechazó la llave, se usa Dualhook:", (resp.get("error") or {}).get("message"))
+    return ok, resp
+
+
+def _post_a(url, llave, cuerpo):
     req = urllib.request.Request(
-        API.format(os.environ.get("WHATSAPP_PHONE_ID", "").strip()),
-        data=json.dumps(cuerpo).encode("utf-8"), method="POST",
-        headers={"Authorization": "Bearer " + os.environ.get("DUALHOOK_API_KEY", "").strip(),
-                 "Content-Type": "application/json"})
+        url, data=json.dumps(cuerpo).encode("utf-8"), method="POST",
+        headers={"Authorization": "Bearer " + llave, "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             return True, json.loads(r.read() or b"{}")
@@ -181,7 +219,7 @@ def _enviar(pedido_id, plantilla, extra=None, imagen=None, respaldo=False):
 
 def motivo_sin_envio(pedido_id):
     """None si el aviso se va a intentar; si no, la razón en palabras simples (para el repartidor)."""
-    if not os.environ.get("DUALHOOK_API_KEY") or not os.environ.get("WHATSAPP_PHONE_ID"):
+    if not configurado():
         return "No se mandó WhatsApp: faltan las variables de WhatsApp en este servidor."
     try:
         with obtener_conexion() as conn:
@@ -201,7 +239,7 @@ def motivo_sin_envio(pedido_id):
 def avisar(pedido_id, plantilla, extra=None, imagen=None):
     """Manda el aviso en segundo plano. Nunca frena ni rompe lo que lo llama.
     extra = textos para las variables que siguen al nombre; imagen = enlace para el encabezado."""
-    if not pedido_id or not os.environ.get("DUALHOOK_API_KEY") or not os.environ.get("WHATSAPP_PHONE_ID"):
+    if not pedido_id or not configurado():
         return
     try:
         threading.Thread(target=_enviar, args=(pedido_id, plantilla, extra, imagen), daemon=True).start()
