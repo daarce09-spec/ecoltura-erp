@@ -1,7 +1,7 @@
 # Bitácora de ECOLTURA
 
 Documento de referencia del proyecto: cómo está armado, cómo se trabaja, qué se decidió y qué falta.
-Actualizado: 14 de diciembre de 2026.
+Actualizado: 14 de diciembre de 2026 (tarde).
 
 > No guardar aquí contraseñas, llaves, URLs de base de datos ni datos de clientes.
 > Las llaves viven solo en Railway (Variables).
@@ -59,7 +59,7 @@ Proyecto **"Ecoltura"**:
 | `WHATSAPP_SOLO_A` | staging | Celulares a los que sí se manda WhatsApp en pruebas |
 | `WHATSAPP_PHONE_ID` | Admin y tienda | Identificador del número en Meta |
 | `META_WHATSAPP_TOKEN` | Admin y tienda | Llave permanente del usuario del sistema `ecoltura-api` (Meta directo) |
-| `WHATSAPP_WABA_ID` | Admin | Identificador de la cuenta de mensajes de WhatsApp |
+| `WHATSAPP_WABA_ID` | Admin (opcional) | Identificador de la cuenta de mensajes; solo lo usa la página `/admin/whatsapp/meta` |
 | `WHATSAPP_VERIFY_TOKEN` | Admin | Clave para que Meta verifique el webhook |
 | `WHATSAPP_APP_SECRET` | Admin | Secreto de la app "Ecoltura Avisos" (firma de los avisos). Acepta varios separados por coma |
 | `DUALHOOK_API_KEY` | Admin y tienda | Respaldo mientras exista Dualhook (se quita al salir) |
@@ -76,14 +76,14 @@ Proyecto **"Ecoltura"**:
   - `pedido_en_ruta`: nueva, con imagen del comprobante, hora aproximada y botón "Ver mi pedido" (**en revisión en Meta**)
 - **Envío:** `modulos/whatsapp_avisos.py`. Si existe `META_WHATSAPP_TOKEN`, sale directo por Meta; si Meta rechaza la llave, reintenta por Dualhook. Cada envío queda en `whatsapp_mensajes` (en `datos` se anota `_via`: meta o dualhook).
 - **Recepción:** `modulos/whatsapp.py`, webhook `/api/whatsapp/webhook` (respuestas, estados, y lo que Sandoval escribe desde el celular por coexistencia).
-- **Meta (portafolio `ecoltura_cr`):** app "Ecoltura Avisos", usuario del sistema `ecoltura-api` con acceso total a la app y a la cuenta de WhatsApp. Campos del webhook activos: `messages`, `smb_message_echoes`, plantillas. Pendiente: activar `account_update`.
+- **Meta (portafolio `ecoltura_cr`):** app "Ecoltura Avisos", usuario del sistema `ecoltura-api` con acceso total a la app y a la cuenta de WhatsApp. Campos del webhook activos: `messages`, `smb_message_echoes`, `account_update`, plantillas. Webhook apuntando a producción (`admin.ecoltura.com`). 
 - Página de control: `/admin/whatsapp/meta` (ver apps suscritas) y `?accion=suscribir`.
 - **Coexistencia:** Sandoval sigue usando WhatsApp Business en el celular. Tiene que abrirlo al menos cada pocos días: si pasa unos 14 días sin abrirlo, Meta corta la conexión.
 - En pruebas no se manda a nadie salvo a `WHATSAPP_SOLO_A`. El botón de las plantillas siempre lleva a www.ecoltura.com.
 - Meta a veces retiene 1 o 2 minutos los mensajes de plantilla ("held_for_quality_assessment"). Es normal.
 
 ### Salida de Dualhook
-- Ecoltura está en la **prueba gratis**; el primer cobro sería el **17 de diciembre de 2026**.
+- Ecoltura estaba en la **prueba gratis**. El plan se canceló el 14 de diciembre y termina el **17 de diciembre de 2026**, sin cobro.
 - Dualhook confirmó por soporte: el número, la cuenta y las plantillas son de Ecoltura y no se borran. Al cancelar, el servicio sigue hasta el 17 y ese día ellos quitan su app y su llave.
 - Documentación de Meta: un número con coexistencia no se puede desregistrar por la API. Lo que corta la coexistencia es desconectarse desde el celular, inactividad (unos 14 días) o un bloqueo.
 - No quitar a Dualhook como "socio" a mano en Meta; dejar que se retire solo.
@@ -151,10 +151,12 @@ Proyecto **"Ecoltura"**:
 
 **Ahora**
 - [ ] Que Meta apruebe `pedido_en_ruta` y probar el mensaje completo.
-- [ ] Producción: `GOOGLE_MAPS_KEY` en Admin; `META_WHATSAPP_TOKEN` en Admin y Mi Ecoltura; `WHATSAPP_WABA_ID` y `WHATSAPP_APP_SECRET` en Admin.
-- [ ] Cambiar el webhook de la app "Ecoltura Avisos" a `https://admin.ecoltura.com/api/whatsapp/webhook` (hoy apunta a pruebas).
-- [ ] Activar el campo `account_update` en el webhook.
-- [ ] Cancelar el plan de Dualhook antes del 17 y revisar ese día que todo siga funcionando.
+- [x] Producción: `GOOGLE_MAPS_KEY` en Admin; `META_WHATSAPP_TOKEN` en Admin y Mi Ecoltura. Tienda y Admin ya mandan por Meta (14 dic).
+- [x] Webhook de la app "Ecoltura Avisos" apuntando a `https://admin.ecoltura.com/api/whatsapp/webhook` (14 dic).
+- [x] Campo `account_update` activado en el webhook (14 dic).
+- [x] Plan de Dualhook cancelado (14 dic): termina el 17 dic 2026, sin cobro.
+- [ ] El 17 o 18: pedido de prueba y mensaje entrante para revisar que todo siga funcionando sin Dualhook.
+- [ ] **El 17, después de que Dualhook se retire:** crear de nuevo `WHATSAPP_APP_SECRET` en el Admin de producción, **solo** con el secreto de la app "Ecoltura Avisos" (se borró el 14 porque el valor combinado rechazaba los avisos con 403), y borrar `DUALHOOK_API_KEY` de Admin y Mi Ecoltura.
 - [ ] Lista de preparación: menos espacio entre renglones para ahorrar hojas (esperando a Sandoval: ¿una hoja por pedido o varios por hoja?).
 
 **Backlog**
