@@ -4,8 +4,8 @@ Imagen del comprobante de un pedido (PNG), para mandarla arriba del WhatsApp.
 
   GET /pedido/<token>/comprobante.png   (la sirve la tienda; el código largo es la llave)
 
-Se dibuja con Pillow: logo, número y fecha, productos con cantidad y monto (con el
-descuento de la línea si tiene), envío, total y cómo pagar. La letra es Inter y viene
+Se dibuja con Pillow: logo, número y fecha, productos con cantidad y monto (precio
+normal), envío y abajo el resumen: subtotal, descuento, IVA (ya incluido) y total. La letra es Inter y viene
 dentro del proyecto (static/fonts), así se ve igual siempre.
 Si algo falla se devuelve None y quien llama usa una imagen genérica.
 """
@@ -16,6 +16,7 @@ from datetime import datetime
 from PIL import Image, ImageDraw, ImageFont
 
 from modulos.correo import _cantidad
+from modulos.iva import iva_incluido
 
 ANCHO = 900
 VERDE, VERDE_OS, NEGRO, GRIS, LINEA, CREMA = "#3E6B22", "#2E5117", "#1A1C18", "#6E6E69", "#E6E8E1", "#F7F6F1"
@@ -57,16 +58,28 @@ def _leer(cur, token):
     if not p:
         return None
     cur.execute("""SELECT d.producto_id, pr.nombre, pr.unidad, d.cantidad, d.precio_unitario,
-                          COALESCE(d.descuento_tipo, 'monto'), COALESCE(d.descuento_valor, 0)
+                          COALESCE(d.descuento_tipo, 'monto'), COALESCE(d.descuento_valor, 0),
+                          COALESCE(pr.iva_pct, 13)
                    FROM pedidos_detalle d JOIN productos pr ON pr.id = d.producto_id
                    WHERE d.pedido_id = %s ORDER BY (d.producto_id = %s), pr.nombre""", (p[0], ID_EXPRESS))
     lineas = []
-    for pid, nom, uni, cant, precio, tipo, valor in cur.fetchall():
+    for pid, nom, uni, cant, precio, tipo, valor, iva_pct in cur.fetchall():
         base = float(round(float(cant) * float(precio)))
         neto = base - _desc(base, tipo, valor)
         lineas.append({"envio": pid == ID_EXPRESS, "nombre": nom, "cant": _cantidad(cant, uni),
-                       "neto": neto, "pct": float(valor) if tipo == "porcentaje" and float(valor or 0) > 0 else 0})
-    return {"id": p[0], "nombre": p[1] or "", "creado": p[2], "total": float(p[3] or 0),
+                       "base": base, "neto": neto, "iva_pct": float(iva_pct),
+                       "pct": float(valor) if tipo == "porcentaje" and float(valor or 0) > 0 else 0})
+    total = float(p[3] or 0)
+    subtotal = max(sum(l["base"] for l in lineas), total)
+    # Descuento = todo lo que baja del precio normal (líneas y descuento del pedido)
+    descuento = max(subtotal - total, 0.0)
+    # IVA: los precios ya lo incluyen; se reparte el total entre las líneas según su neto
+    suma_neto = sum(l["neto"] for l in lineas) or 1
+    iva = sum(iva_incluido(l["neto"] * total / suma_neto, l["iva_pct"]) for l in lineas)
+    pcts = {l["pct"] for l in lineas if not l["envio"]}
+    pct_unico = pcts.pop() if len(pcts) == 1 else 0
+    return {"id": p[0], "nombre": p[1] or "", "creado": p[2], "total": total,
+            "subtotal": subtotal, "descuento": descuento, "iva": round(iva), "pct": pct_unico,
             "entrega": p[6], "pagado": bool(p[7]) and p[7] != "Por cobrar", "lineas": lineas}
 
 
@@ -84,7 +97,8 @@ def dibujar(datos, sinpe=""):
     M = 56                                  # margen
     productos = [l for l in datos["lineas"] if not l["envio"]]
     envio = [l for l in datos["lineas"] if l["envio"]]
-    alto = 330 + 78 * len(productos) + 56 * len(envio) + 150
+    filas = 2 + (1 if datos.get("descuento") else 0)          # subtotal, (descuento), IVA
+    alto = 330 + 78 * len(productos) + 56 * len(envio) + 46 * filas + 130
     im = Image.new("RGB", (ANCHO, alto), "white")
     d = ImageDraw.Draw(im)
     y = 44
@@ -111,16 +125,29 @@ def dibujar(datos, sinpe=""):
     for l in productos:
         nombre = _cortar(d, l["nombre"], _f("SemiBold", 30), ANCHO - 2 * M - 210)
         d.text((M, y), nombre, font=_f("SemiBold", 30), fill=NEGRO)
-        monto = _colones(l["neto"])
+        monto = _colones(l.get("base", l["neto"]))
         d.text((ANCHO - M - d.textlength(monto, font=_f("SemiBold", 30)), y), monto, font=_f("SemiBold", 30), fill=NEGRO)
-        sub = l["cant"] + (f"  ·  {l['pct']:g}% de descuento" if l["pct"] else "")
-        d.text((M, y + 38), sub, font=_f("Regular", 24), fill=VERDE if l["pct"] else GRIS)
+        d.text((M, y + 38), l["cant"], font=_f("Regular", 24), fill=GRIS)
         y += 78
     for l in envio:
         d.text((M, y), "Envío a domicilio", font=_f("Regular", 26), fill=GRIS)
-        monto = _colones(l["neto"])
+        monto = _colones(l.get("base", l["neto"]))
         d.text((ANCHO - M - d.textlength(monto, font=_f("Regular", 26)), y), monto, font=_f("Regular", 26), fill=GRIS)
         y += 56
+    # Resumen: subtotal, descuento, IVA
+    y += 6
+    d.line((M, y, ANCHO - M, y), fill=LINEA, width=2)
+    y += 18
+    def fila(etq, valor, color=GRIS):
+        nonlocal y
+        d.text((M, y), etq, font=_f("Regular", 27), fill=color)
+        d.text((ANCHO - M - d.textlength(valor, font=_f("Regular", 27)), y), valor, font=_f("Regular", 27), fill=color)
+        y += 46
+    fila("Subtotal", _colones(datos.get("subtotal", datos["total"])))
+    if datos.get("descuento"):
+        etq = "Descuento" + (f" ({datos['pct']:g}%)" if datos.get("pct") else "")
+        fila(etq, "−" + _colones(datos["descuento"]), VERDE)
+    fila("IVA (incluido)", _colones(datos.get("iva", 0)))
     y += 6
     d.line((M, y, ANCHO - M, y), fill=VERDE, width=3)
     y += 22
