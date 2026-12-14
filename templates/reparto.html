@@ -2,6 +2,8 @@
 {% block title %}Reparto{% endblock %}
 {% block content %}
 {% macro colones(x) %}₡{{ "{:,.0f}".format(x) }}{% endmacro %}
+{# 45 → "45 min" · 139 → "2 h 19 min" · 120 → "2 h" #}
+{% macro duracion(m) %}{% set t = m|round|int %}{% if t < 60 %}{{ t }} min{% else %}{{ t // 60 }} h{% if t % 60 %} {{ t % 60 }} min{% endif %}{% endif %}{% endmacro %}
 
 <style>
   .rp-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px; }
@@ -213,7 +215,7 @@
   <div>
     <h2 class="fw-bold mb-0" style="color:#2E5117">Reparto</h2>
   </div>
-  {% if ruta %}<div class="rp-sub text-end">{{ ruta|length }} por entregar{% if minutos %} · ~{{ "%.0f"|format(minutos) }} min{% if trafico %} con tráfico{% endif %}{% endif %}</div>{% endif %}
+  {% if ruta %}<div class="rp-sub text-end">{{ ruta|length }} por entregar{% if minutos %} · ~{{ duracion(minutos) }}{% if trafico %} con tráfico{% endif %}{% endif %}</div>{% endif %}
 </div>
 {% set total_dia = entregados|length + ruta|length %}
 {% if total_dia %}<div class="rp-avance"><i style="width:{{ (100 * entregados|length / total_dia)|round|int }}%"></i></div>{% endif %}
