@@ -129,13 +129,16 @@ def dibujar(datos, sinpe=""):
     d.text((ANCHO - M - d.textlength(total, font=_f("Bold", 44)), y), total, font=_f("Bold", 44), fill=VERDE_OS)
     y += 86
     # Pago
-    d.rounded_rectangle((M, y, ANCHO - M, y + 74), radius=16, fill=CREMA)
+    def centro(t, f, yy, color):
+        t = _cortar(d, t, f, ANCHO - 2 * M - 40)
+        d.text(((ANCHO - d.textlength(t, font=f)) / 2, yy), t, font=f, fill=color)
     if datos["pagado"]:
-        t = "Pago recibido. ¡Gracias!"
+        d.rounded_rectangle((M, y, ANCHO - M, y + 74), radius=16, fill=CREMA)
+        centro("Pago recibido. ¡Gracias!", _f("SemiBold", 26), y + 22, VERDE_OS)
     else:
-        t = "Pagás al recibir: efectivo o SINPE Móvil" + (f" {sinpe}" if sinpe else "")
-    t = _cortar(d, t, _f("SemiBold", 26), ANCHO - 2 * M - 40)
-    d.text(((ANCHO - d.textlength(t, font=_f("SemiBold", 26))) / 2, y + 22), t, font=_f("SemiBold", 26), fill=VERDE_OS)
+        # La invitación a pagar va en el texto del mensaje; aquí solo el recordatorio
+        d.rounded_rectangle((M, y, ANCHO - M, y + 74), radius=16, fill=CREMA)
+        centro("Pago al recibir: efectivo o SINPE Móvil" + (f" {sinpe}" if sinpe else ""), _f("SemiBold", 26), y + 22, VERDE_OS)
     salida = io.BytesIO()
     im.save(salida, "PNG", optimize=True)
     return salida.getvalue()
