@@ -138,7 +138,7 @@ def _ya_enviado(pedido_id, plantilla):
         return False
 
 
-def _enviar(pedido_id, plantilla, extra=None, imagen=None):
+def _enviar(pedido_id, plantilla, extra=None, imagen=None, respaldo=False):
     try:
         with obtener_conexion() as conn:
             cur = conn.cursor()
@@ -155,7 +155,7 @@ def _enviar(pedido_id, plantilla, extra=None, imagen=None):
         cel8 = _cel8(celular)
         if not cel8 or not _permitido(cel8):
             return
-        if plantilla in UNA_VEZ and _ya_enviado(pedido_id, plantilla):
+        if plantilla in UNA_VEZ and not respaldo and _ya_enviado(pedido_id, plantilla):
             return
         idiomas = [os.environ.get("WHATSAPP_IDIOMA", "").strip() or "es_CR"]
         idiomas += [i for i in ("es_CR", "es") if i not in idiomas]
@@ -174,9 +174,28 @@ def _enviar(pedido_id, plantilla, extra=None, imagen=None):
         print(f"WhatsApp {plantilla} → pedido #{pedido_id} falló: {err.get('message') or resp}")
         # Mientras Meta no apruebe pedido_en_ruta, sale el aviso viejo (sin hora ni imagen)
         if plantilla == "pedido_en_ruta" and err.get("code") == 132001:
-            _enviar(pedido_id, "pedido_en_camino")
+            _enviar(pedido_id, "pedido_en_camino", respaldo=True)
     except Exception as ex:
         print(f"WhatsApp {plantilla} → pedido #{pedido_id} error: {ex}")
+
+
+def motivo_sin_envio(pedido_id):
+    """None si el aviso se va a intentar; si no, la razón en palabras simples (para el repartidor)."""
+    if not os.environ.get("DUALHOOK_API_KEY") or not os.environ.get("WHATSAPP_PHONE_ID"):
+        return "No se mandó WhatsApp: faltan las variables de WhatsApp en este servidor."
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT celular FROM pedidos WHERE id = %s", (pedido_id,))
+            fila = cur.fetchone()
+    except Exception:
+        return None
+    cel8 = _cel8(fila[0]) if fila else ""
+    if not cel8:
+        return "No se mandó WhatsApp: el pedido no tiene un celular válido."
+    if not _permitido(cel8):
+        return "No se mandó WhatsApp: en pruebas solo se le manda a los números autorizados."
+    return None
 
 
 def avisar(pedido_id, plantilla, extra=None, imagen=None):

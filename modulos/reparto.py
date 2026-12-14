@@ -329,7 +329,8 @@ def reparto():
         if ruta:
             cur.execute("""SELECT DISTINCT pedido_id FROM whatsapp_mensajes
                            WHERE pedido_id = ANY(%s) AND plantilla IN ('pedido_en_ruta', 'pedido_en_camino')
-                             AND wamid IS NOT NULL""", ([e["id"] for e in ruta],))
+                             AND wamid IS NOT NULL AND recibido::date = %s""",
+                        ([e["id"] for e in ruta], _ahora().date()))
             avisados = {f[0] for f in cur.fetchall()}
     hoy = _ahora().date()
     for e in ruta:
@@ -545,12 +546,21 @@ def iniciar_entrega(id):
             seg, con_trafico = segundos_hasta(origen, (float(lat), float(lng)))
             eta = ahora + timedelta(seconds=seg)
         texto = llega_texto(eta)
-        ya_avisado = en_ruta_en is not None and en_ruta_en.date() == ahora.date()
+        # Ya se le avisó HOY (mensaje que de verdad salió): no se repite
+        cur.execute("""SELECT 1 FROM whatsapp_mensajes
+                       WHERE pedido_id = %s AND plantilla IN ('pedido_en_ruta', 'pedido_en_camino')
+                         AND wamid IS NOT NULL AND recibido::date = %s LIMIT 1""", (id, ahora.date()))
+        ya_avisado = cur.fetchone() is not None
         cur.execute("UPDATE pedidos SET en_ruta_en = %s, eta = %s, eta_aviso = %s WHERE id = %s",
-                    (en_ruta_en if ya_avisado else ahora, eta, texto[:60], id))
+                    (en_ruta_en if en_ruta_en is not None and en_ruta_en.date() == ahora.date() else ahora,
+                     eta, texto[:60], id))
         conn.commit()
-    if not ya_avisado:
-        from modulos.whatsapp_avisos import avisar
+    if ya_avisado:
+        flash("Ya se le había avisado hoy por WhatsApp; no se le mandó otro.", "info")
+    else:
+        from modulos.whatsapp_avisos import avisar, motivo_sin_envio
+        motivo = motivo_sin_envio(id)
+        flash(motivo or "Se le avisó al cliente por WhatsApp que va en camino.", "warning" if motivo else "success")
         imagen = f"{_base_publica()}/pedido/{token}/comprobante.png?v={int(time.time())}" if token else None
         avisar(id, "pedido_en_ruta", extra=[texto], imagen=imagen)
     return jsonify({"ok": True, "llega": texto, "trafico": con_trafico, "avisado": not ya_avisado})
