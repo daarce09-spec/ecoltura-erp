@@ -92,9 +92,83 @@ def _clave(todos):
     return tuple((round(a, 5), round(b, 5)) for a, b in todos)
 
 
+# ── Tiempos con TRÁFICO (Google Route Matrix) ────────────────────
+# Se guarda cada par de puntos por 30 min: al entregar un pedido la ruta se recalcula
+# desde esa casa y casi todo ya está guardado, así se gasta poco (plan gratis de Google).
+GOOGLE_MATRIZ_URL = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix"
+_pares = {}                    # ((lat,lng),(lat,lng)) -> (hora, minutos, km)
+_PAR_VIGENCIA = 30 * 60
+
+
+def _wp(p):
+    return {"waypoint": {"location": {"latLng": {"latitude": p[0], "longitude": p[1]}}}}
+
+
+def _pedir_google(origenes, destinos):
+    """Pide a Google los pares origen→destino (con tráfico) y los guarda. True si funcionó."""
+    cuerpo = json.dumps({"origins": [_wp(o) for o in origenes], "destinations": [_wp(d) for d in destinos],
+                         "travelMode": "DRIVE", "routingPreference": "TRAFFIC_AWARE"}).encode()
+    req = urllib.request.Request(GOOGLE_MATRIZ_URL, data=cuerpo, method="POST", headers={
+        "X-Goog-Api-Key": GOOGLE_KEY, "Content-Type": "application/json",
+        "X-Goog-FieldMask": "originIndex,destinationIndex,duration,distanceMeters,condition"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            datos = json.load(r)
+    except Exception as ex:
+        print("Google (ruta con tráfico) no disponible:", ex)
+        return False
+    ahora = time.time()
+    for el in datos if isinstance(datos, list) else []:
+        o, d = origenes[el.get("originIndex", 0)], destinos[el.get("destinationIndex", 0)]
+        if el.get("condition") == "ROUTE_EXISTS" and el.get("duration"):
+            minutos = float(str(el["duration"]).rstrip("s")) / 60
+            km = float(el.get("distanceMeters") or 0) / 1000
+        else:                                   # sin calle: línea recta x1,5 a 35 km/h
+            km = _km(o, d) * 1.5
+            minutos = km / 35 * 60
+        _pares[(o, d)] = (ahora, minutos, km)
+    return True
+
+
+def _matriz_google(todos, permitir_api=True):
+    """(minutos[][], km[][]) con el tráfico de ahora, o None."""
+    if not GOOGLE_KEY or len(todos) < 2:
+        return None
+    pts = [(round(a, 5), round(b, 5)) for a, b in todos]
+    ahora = time.time()
+    if len(_pares) > 5000:
+        _pares.clear()
+
+    def vigente(o, d):
+        v = _pares.get((o, d))
+        return v and ahora - v[0] < _PAR_VIGENCIA
+
+    faltan = [o for o in dict.fromkeys(pts) if any(o != d and not vigente(o, d) for d in pts)]
+    if faltan:
+        if not permitir_api:
+            return None
+        destinos = list(dict.fromkeys(pts))
+        por_vez = max(1, 600 // len(destinos))          # Google: hasta 625 pares por consulta
+        for i in range(0, len(faltan), por_vez):
+            if not _pedir_google(faltan[i:i + por_vez], destinos):
+                return None
+    n = len(pts)
+    minutos = [[0.0] * n for _ in range(n)]
+    kms = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            if pts[i] != pts[j]:
+                _, minutos[i][j], kms[i][j] = _pares[(pts[i], pts[j])]
+    return minutos, kms
+
+
 def _matriz_carretera(todos, permitir_api=True):
     """(minutos[][], km[][]) manejando entre cada par de puntos, o None si no se puede.
+    Primero Google con tráfico; si no hay llave o falla, OpenRouteService (sin tráfico).
     Se guarda en memoria: mientras no cambien las paradas no se vuelve a pedir."""
+    m = _matriz_google(todos, permitir_api)
+    if m:
+        return m
     if not ORS_KEY or len(todos) < 2:
         return None
     clave = _clave(todos)
@@ -292,12 +366,26 @@ def armar_ruta(cur, permitir_api=True, info=None):
             "eta": eta, "en_ruta": en_ruta, "token": token,
         })
 
-    # Orden: con ubicación (ruta optimizada) → sin ubicación → los que ya fallaron, al final
-    con_ubic = [e for e in entregas if e["lat"] is not None and not e["fallida"]]
-    sin_ubic = [e for e in entregas if e["lat"] is None and not e["fallida"]]
+    # Orden: en camino → con ubicación (ruta optimizada) → sin ubicación → los que ya fallaron
+    hoy = _ahora().date()
+    activas = [e for e in entregas if not e["fallida"]]
+    camino = sorted([e for e in activas if e["en_ruta"] and e["en_ruta"].date() == hoy],
+                    key=lambda e: e["en_ruta"])
+    con_ubic = [e for e in activas if e["lat"] is not None and e not in camino]
+    sin_ubic = [e for e in activas if e["lat"] is None and e not in camino]
     fallidas = [e for e in entregas if e["fallida"]]
+    # La ruta se calcula desde donde está el repartidor: la casa a la que va ahora,
+    # o la última que entregó hoy; si no ha salido, desde la finca.
+    salida = next(((e["lat"], e["lng"]) for e in reversed(camino) if e["lat"] is not None), None)
+    if salida is None:
+        cur.execute("""SELECT lat, lng FROM pedidos
+                       WHERE estado = 'Resuelto' AND pago_reparto IS NOT NULL AND lat IS NOT NULL
+                         AND gestionado::date = %s
+                       ORDER BY gestionado DESC LIMIT 1""", (hoy,))
+        ult = cur.fetchone()
+        salida = (float(ult[0]), float(ult[1])) if ult else FINCA
     puntos = [(e["lat"], e["lng"]) for e in con_ubic]
-    orden, km, minutos, carretera = ordenar_ruta(puntos, permitir_api=permitir_api)
+    orden, km, minutos, carretera = ordenar_ruta(puntos, salida=salida, permitir_api=permitir_api)
     automatica = [con_ubic[i] for i in orden] + sin_ubic
     # Orden manual del repartidor: primero los que acomodó (en su orden), después los
     # nuevos que llegaron, en el orden calculado. Los fallidos siempre al final.
@@ -308,13 +396,14 @@ def armar_ruta(cur, permitir_api=True, info=None):
         # km y minutos del recorrido tal como quedó
         idx = {id(e): i for i, e in enumerate(con_ubic)}
         seguido = [idx[id(e)] for e in automatica if id(e) in idx]
-        _, kms, mins, _ = _medidas(puntos, permitir_api=False) if puntos else (None, None, None, False)
+        _, kms, mins, _ = _medidas(puntos, salida, permitir_api=False) if puntos else (None, None, None, False)
         if puntos:
             km = _recorrido(seguido, kms)
             minutos = _recorrido(seguido, mins) if mins else None
-    ruta = automatica + fallidas
+    ruta = camino + automatica + fallidas
     if info is not None:
-        info.update({"minutos": minutos, "carretera": carretera, "manual": manual})
+        info.update({"minutos": minutos, "carretera": carretera, "manual": manual,
+                     "trafico": carretera and bool(GOOGLE_KEY), "desde_finca": salida == FINCA})
     return ruta, km
 
 
@@ -340,7 +429,8 @@ def reparto():
         e["llega"] = llega_texto(e["eta"]).replace("a las ", "") if e["en_camino"] and e["eta"] else ""
     return render_template("reparto.html", ruta=ruta, km=km, motivos=MOTIVOS,
                            minutos=info.get("minutos"), carretera=info.get("carretera"),
-                           manual=info.get("manual"), total=sum(e["total"] for e in ruta))
+                           manual=info.get("manual"), trafico=info.get("trafico"),
+                           total=sum(e["total"] for e in ruta))
 
 
 @reparto_bp.route("/reparto/<int:id>/mover", methods=["POST"])

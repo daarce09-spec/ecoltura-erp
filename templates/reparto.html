@@ -166,7 +166,7 @@
 <div class="rp-head">
   <div>
     <h2 class="fw-bold mb-0" style="color:#3E6B22"><i class="bi bi-truck me-2"></i>Reparto</h2>
-    {% if ruta %}<div class="rp-sub">{{ ruta|length }} entrega{{ '' if ruta|length == 1 else 's' }} · {{ colones(total) }}{% if km %} · ~{{ "%.0f"|format(km) }} km{% if minutos %}, ~{{ "%.0f"|format(minutos) }} min{% endif %}{% endif %}</div>{% endif %}
+    {% if ruta %}<div class="rp-sub">{{ ruta|length }} entrega{{ '' if ruta|length == 1 else 's' }} · {{ colones(total) }}{% if km %} · ~{{ "%.0f"|format(km) }} km{% if minutos %}, ~{{ "%.0f"|format(minutos) }} min{% if trafico %} con tráfico{% endif %}{% endif %}{% endif %}</div>{% endif %}
   </div>
   <a href="{{ url_for('reparto_bp.cierre') }}" class="btn btn-outline-success btn-sm text-nowrap"><i class="bi bi-calculator me-1"></i>Cierre</a>
 </div>
