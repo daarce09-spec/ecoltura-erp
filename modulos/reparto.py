@@ -272,6 +272,8 @@ def _medidas(puntos, salida=FINCA, permitir_api=True):
     """Matrices para ordenar: (costo[][], km[][], minutos[][] o None, por_carretera)."""
     todos = [salida] + list(puntos)
     m = _matriz_carretera(todos, permitir_api)
+    # ¿Los tiempos salieron de Google (con tráfico)? Solo si ya están todos guardados
+    _medidas.con_trafico = len(todos) >= 2 and _matriz_google(todos, permitir_api=False) is not None
     if m:
         minutos, kms = m
         return minutos, kms, minutos, True
@@ -403,7 +405,8 @@ def armar_ruta(cur, permitir_api=True, info=None):
     ruta = camino + automatica + fallidas
     if info is not None:
         info.update({"minutos": minutos, "carretera": carretera, "manual": manual,
-                     "trafico": carretera and bool(GOOGLE_KEY), "desde_finca": salida == FINCA})
+                     "trafico": bool(puntos) and getattr(_medidas, "con_trafico", False),
+                     "desde_finca": salida == FINCA})
     return ruta, km
 
 
