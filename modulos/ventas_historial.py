@@ -137,9 +137,7 @@ def ventas_historial():
         GROUP BY v.estado
     """
 
-    # Tendencia por día, por SEMANA DE VENTA y por mes (sobre el conjunto completo filtrado).
-    # Semana de venta: de viernes 1:00 p. m. a viernes 1:00 p. m. (así vende Ecoltura).
-    # Se corre la hora 13 h hacia atrás y se toma el viernes de esa fecha (isodow 5 = viernes).
+    # Tendencia por día, por semana (lunes a domingo) y por mes (sobre el conjunto completo filtrado).
     def _sql_tendencia(clave):
         return f"""
             SELECT {clave} AS k, COUNT(*) AS cantidad, COALESCE(SUM(v.total), 0) AS monto
@@ -150,9 +148,7 @@ def ventas_historial():
             ORDER BY k
         """
     sql_tendencia = _sql_tendencia("v.fecha_venta::date")
-    sql_tendencia_semana = _sql_tendencia(
-        "((v.fecha_venta - INTERVAL '13 hours')::date"
-        " - ((EXTRACT(ISODOW FROM (v.fecha_venta - INTERVAL '13 hours'))::int + 2) %% 7))")
+    sql_tendencia_semana = _sql_tendencia("date_trunc('week', v.fecha_venta)::date")   # lunes
     sql_tendencia_mes = _sql_tendencia("date_trunc('month', v.fecha_venta)::date")
 
     # Top clientes por MONTO (sobre el conjunto completo filtrado)
