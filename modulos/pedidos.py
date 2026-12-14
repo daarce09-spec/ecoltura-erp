@@ -347,11 +347,11 @@ def _clase_caja():
 
     class Caja(Flowable):
         def wrap(self, w, h):
-            return 6*mm, 6*mm
+            return 4.5*mm, 4.5*mm
 
         def draw(self):
-            self.canv.setLineWidth(1.2)
-            self.canv.rect(0, 0, 5*mm, 5*mm)
+            self.canv.setLineWidth(1)
+            self.canv.rect(0, 0, 4*mm, 4*mm)
     return Caja
 
 
@@ -416,11 +416,11 @@ def _elementos_lista(items, n_pendientes, fecha):
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
             ("FONTNAME", (2, 1), (2, -1), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, -1), 11),
+            ("FONTSIZE", (0, 0), (-1, -1), 10),
             ("ALIGN", (2, 0), (2, -1), "RIGHT"),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 1), (-1, -1), 8),
-            ("BOTTOMPADDING", (0, 1), (-1, -1), 8),
+            ("TOPPADDING", (0, 1), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 1), (-1, -1), 2),
             ("LINEBELOW", (0, 1), (-1, -1), 0.5, colors.HexColor("#999999")),
         ]
         t.setStyle(TableStyle(estilo))
@@ -592,11 +592,11 @@ def _elementos_proveedores(proveedores, sin_proveedor, fecha):
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
             ("FONTNAME", (2, 1), (2, -1), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, -1), 11),
+            ("FONTSIZE", (0, 0), (-1, -1), 10),
             ("ALIGN", (2, 0), (2, -1), "RIGHT"),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 1), (-1, -1), 8),
-            ("BOTTOMPADDING", (0, 1), (-1, -1), 8),
+            ("TOPPADDING", (0, 1), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 1), (-1, -1), 2),
             ("LINEBELOW", (0, 1), (-1, -1), 0.5, colors.HexColor("#999999")),
         ]))
         elementos.append(t)
@@ -646,76 +646,66 @@ def exportar_pdf():
 
 
 def _elementos_hojas(pedidos, fecha):
+    """Hojas para alistar: los pedidos van SEGUIDOS (varios por hoja) para ahorrar papel.
+    De cada pedido solo lo necesario para alistar: número, cliente, nota, y por producto
+    la casilla, la cantidad y el nombre. Un pedido nunca queda partido entre dos hojas
+    (salvo que por sí solo no quepa en una). Entre pedidos, una línea punteada para cortar."""
     from xml.sax.saxutils import escape
     from reportlab.lib.units import mm
     from reportlab.lib import colors
-    from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.platypus import (Paragraph, Table, TableStyle,
-                                    Spacer, PageBreak)
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import Paragraph, Table, TableStyle, Spacer, KeepTogether
+    from reportlab.platypus.flowables import Flowable
 
     Caja = _clase_caja()
     est = getSampleStyleSheet()
-    elementos = []
+    titulo = ParagraphStyle("pedido", parent=est["Normal"], fontName="Helvetica-Bold", fontSize=12, leading=14)
+    nota = ParagraphStyle("nota", parent=est["Normal"], fontSize=8.5, leading=10, textColor=colors.HexColor("#444444"))
+    item = ParagraphStyle("item", parent=est["Normal"], fontSize=10, leading=11.5)
 
+    class Corte(Flowable):
+        """Línea punteada para cortar entre pedidos."""
+        def wrap(self, w, h):
+            self.ancho = w
+            return w, 5*mm
+
+        def draw(self):
+            self.canv.setDash(2, 2)
+            self.canv.setStrokeColor(colors.HexColor("#999999"))
+            self.canv.setLineWidth(0.6)
+            self.canv.line(0, 2.5*mm, self.ancho, 2.5*mm)
+
+    elementos = [Paragraph(f"<font size=9 color='#777777'>Hojas para alistar · {len(pedidos)} pedido"
+                           f"{'' if len(pedidos) == 1 else 's'} · {fecha}</font>", est["Normal"]),
+                 Spacer(1, 2*mm)]
     if not pedidos:
         elementos.append(Paragraph("No hay pedidos pendientes.", est["Normal"]))
 
     for i, p in enumerate(pedidos):
+        bloque = []
         if i > 0:
-            elementos.append(PageBreak())
-        elementos.append(Paragraph(f"Pedido #{p['id']} — {escape(_texto_pdf(p['cliente']))}", est["Title"]))
-        datos_cliente = []
-        if p["celular"]:
-            datos_cliente.append(f"Celular: {escape(p['celular'])}")
-        if p["cedula"]:
-            datos_cliente.append(f"Cédula: {escape(p['cedula'])}")
-        if p["fecha"]:
-            datos_cliente.append(f"Pedido: {p['fecha']}")
-        if datos_cliente:
-            elementos.append(Paragraph(" · ".join(datos_cliente), est["Normal"]))
+            bloque.append(Corte())
+        bloque.append(Paragraph(f"Pedido #{p['id']} — {escape(_texto_pdf(p['cliente']))}", titulo))
         if p["notas"]:
-            elementos.append(Spacer(1, 3*mm))
-            elementos.append(Paragraph(f"<b>Notas / dirección:</b> {escape(_texto_pdf(p['notas'])).replace(chr(10), '<br/>')}",
-                                       est["Normal"]))
-        elementos.append(Spacer(1, 6*mm))
-
-        filas = [["", "Producto", "Cantidad", "Subtotal (colones)"]]
-        for nombre, cant, sub, d_l in p["lineas"]:
-            texto = escape(_texto_pdf(nombre))
-            if d_l > 0:
-                texto += f"<br/><font size=8 color='#b3261e'>Descuento: - {_miles(d_l)}</font>"
-            filas.append([Caja(), Paragraph(texto, est["Normal"]), cant, _miles(sub)])
-        t = Table(filas, colWidths=[12*mm, 85*mm, 40*mm, 43*mm], repeatRows=1)
-        t.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#3E6B22")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTNAME", (2, 1), (2, -1), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, -1), 11),
-            ("ALIGN", (2, 0), (3, -1), "RIGHT"),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("TOPPADDING", (0, 1), (-1, -1), 7),
-            ("BOTTOMPADDING", (0, 1), (-1, -1), 7),
-            ("LINEBELOW", (0, 1), (-1, -1), 0.5, colors.HexColor("#999999")),
-        ]))
-        elementos.append(t)
-        elementos.append(Spacer(1, 4*mm))
-
-        totales = [["Subtotal" + (" (ya con descuentos por producto)" if p["desc_lineas"] > 0 else ""), _miles(p["subtotal"])]]
-        if p["descuento"] > 0:
-            totales.append(["Descuento", "- " + _miles(p["descuento"])])
-        totales.append(["Total estimado (colones)", _miles(p["total"])])
-        tt = Table(totales, colWidths=[137*mm, 43*mm])
-        tt.setStyle(TableStyle([
-            ("ALIGN", (1, 0), (1, -1), "RIGHT"),
-            ("ALIGN", (0, 0), (0, -1), "RIGHT"),
-            ("FONTSIZE", (0, 0), (-1, -1), 11),
-            ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
-            ("LINEABOVE", (0, -1), (-1, -1), 1, colors.black),
-        ]))
-        elementos.append(tt)
-        elementos.append(Spacer(1, 6*mm))
-        elementos.append(Paragraph(f"<font size=8 color='#777777'>Generado {fecha}</font>", est["Normal"]))
+            bloque.append(Paragraph(escape(_texto_pdf(p["notas"])).replace(chr(10), " · "), nota))
+        bloque.append(Spacer(1, 1.5*mm))
+        filas = [[Caja(), cant, Paragraph(escape(_texto_pdf(nombre)), item)]
+                 for nombre, cant, sub, d_l in p["lineas"]]
+        if filas:
+            t = Table(filas, colWidths=[9*mm, 30*mm, 141*mm])
+            t.setStyle(TableStyle([
+                ("FONTNAME", (1, 0), (1, -1), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 10),
+                ("ALIGN", (1, 0), (1, -1), "RIGHT"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 1.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+                ("RIGHTPADDING", (1, 0), (1, -1), 8),
+                ("LINEBELOW", (0, 0), (-1, -1), 0.3, colors.HexColor("#CCCCCC")),
+            ]))
+            bloque.append(t)
+        bloque.append(Spacer(1, 1*mm))
+        elementos.append(KeepTogether(bloque))
 
     return elementos
 
