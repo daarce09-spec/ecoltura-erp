@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-WhatsApp (API de Meta, conectada por Dualhook en modo coexistencia).
+WhatsApp (API de Meta en modo coexistencia: Sandoval sigue usando WhatsApp Business en el celular).
 
 Webhook: https://admin.ecoltura.com/api/whatsapp/webhook
   GET  → Meta verifica la dirección: si hub.verify_token coincide con la variable
@@ -9,11 +9,21 @@ Webhook: https://admin.ecoltura.com/api/whatsapp/webhook
          whatsapp_mensajes y se responde 200 de inmediato (si no, Meta reintenta).
 
 Si existe la variable WHATSAPP_APP_SECRET, se valida la firma X-Hub-Signature-256.
+Puede tener varios secretos separados por coma (por ejemplo, el de Dualhook y el de la
+app "Ecoltura Avisos" mientras se hace el cambio): vale si coincide con cualquiera.
+
+Conectar la app propia de Meta (sin Dualhook):
+  GET  /admin/whatsapp/meta       → muestra qué apps reciben los avisos de la cuenta
+  GET  /admin/whatsapp/meta?accion=suscribir → suscribe la app "Ecoltura Avisos" a la cuenta
+                                    (se abre desde el navegador con la sesión del Admin)
+  Usa META_WHATSAPP_TOKEN y WHATSAPP_WABA_ID (identificador de la cuenta de WhatsApp).
 """
 import os
 import hmac
 import json
 import hashlib
+import urllib.request
+import urllib.error
 from flask import Blueprint, request, jsonify, abort
 from db.conexion import obtener_conexion
 
@@ -48,12 +58,12 @@ asegurar_tablas()
 
 
 def _firma_valida(cuerpo):
-    secreto = os.environ.get("WHATSAPP_APP_SECRET", "")
-    if not secreto:
+    secretos = [x.strip() for x in os.environ.get("WHATSAPP_APP_SECRET", "").split(",") if x.strip()]
+    if not secretos:
         return True   # sin secreto configurado no se valida
     firma = request.headers.get("X-Hub-Signature-256", "")
-    esperada = "sha256=" + hmac.new(secreto.encode(), cuerpo, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(firma, esperada)
+    return any(hmac.compare_digest(firma, "sha256=" + hmac.new(x.encode(), cuerpo, hashlib.sha256).hexdigest())
+               for x in secretos)
 
 
 def _texto_de(m):
@@ -124,3 +134,40 @@ def webhook_recibir():
         print("Webhook WhatsApp: no se pudo guardar:", ex)
     # Siempre 200: si no, Meta reintenta y termina desactivando el webhook
     return jsonify(ok=True)
+
+
+# ─────────────────────────────────────────────
+#  Conectar la app propia de Meta a la cuenta de WhatsApp (para dejar Dualhook)
+# ─────────────────────────────────────────────
+def _graph(metodo, ruta):
+    token = os.environ.get("META_WHATSAPP_TOKEN", "").strip()
+    version = os.environ.get("META_GRAPH_VERSION", "").strip() or "v25.0"
+    req = urllib.request.Request(f"https://graph.facebook.com/{version}/{ruta}", method=metodo,
+                                 data=b"" if metodo == "POST" else None,
+                                 headers={"Authorization": "Bearer " + token})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return json.loads(e.read() or b"{}")
+        except ValueError:
+            return {"error": {"message": f"HTTP {e.code}"}}
+    except Exception as e:
+        return {"error": {"message": str(e)}}
+
+
+@whatsapp_bp.route("/admin/whatsapp/meta", methods=["GET", "POST"])
+def whatsapp_meta():
+    waba = os.environ.get("WHATSAPP_WABA_ID", "").strip()
+    if not waba or not os.environ.get("META_WHATSAPP_TOKEN"):
+        return jsonify(ok=False, error="Faltan las variables META_WHATSAPP_TOKEN o WHATSAPP_WABA_ID."), 400
+    if request.method == "POST" or request.args.get("accion") == "suscribir":
+        r = _graph("POST", f"{waba}/subscribed_apps")
+        if r.get("error"):
+            return jsonify(ok=False, paso="suscribir", error=r["error"].get("message")), 400
+    r = _graph("GET", f"{waba}/subscribed_apps")
+    if r.get("error"):
+        return jsonify(ok=False, error=r["error"].get("message")), 400
+    apps = [((a.get("whatsapp_business_api_data") or {}).get("name") or "?") for a in r.get("data", [])]
+    return jsonify(ok=True, apps_que_reciben_avisos=apps)
