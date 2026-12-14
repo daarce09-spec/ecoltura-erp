@@ -19,6 +19,24 @@ def _etq_dia(d):
     return f"{d.day:02d} {MESES[d.month - 1]}"
 
 
+def _serie(filas, paso, etiqueta):
+    """Lista para el gráfico, rellenando con 0 los días/semanas/meses sin ventas
+    (si no, la línea "salta" por encima de los períodos vacíos)."""
+    datos = {f[0]: (f[1], float(f[2] or 0)) for f in filas}
+    if not datos:
+        return []
+    salida, k, fin = [], min(datos), max(datos)
+    while k <= fin and len(salida) < 2000:
+        cant, monto = datos.get(k, (0, 0.0))
+        salida.append({"fecha": etiqueta(k), "cantidad": cant, "monto": monto})
+        k = paso(k)
+    return salida
+
+
+def _mes_siguiente(d):
+    return d.replace(year=d.year + (d.month == 12), month=d.month % 12 + 1, day=1)
+
+
 def _filas_a_top_productos(filas):
     """Convierte filas (nombre, unidad, cantidad, monto) al formato que
     usa el gráfico de Top Productos, con la etiqueta de unidades (kg/u)
@@ -209,14 +227,11 @@ def ventas_historial():
                    for fila in cur.fetchall()}
 
         cur.execute(sql_tendencia, params)
-        tendencia = [{"fecha": _etq_dia(fila[0]), "cantidad": fila[1], "monto": float(fila[2] or 0)}
-                     for fila in cur.fetchall()]
+        tendencia = _serie(cur.fetchall(), lambda d: d + timedelta(days=1), _etq_dia)
         cur.execute(sql_tendencia_semana, params)
-        tendencia_semana = [{"fecha": "Sem. " + _etq_dia(fila[0]), "cantidad": fila[1], "monto": float(fila[2] or 0)}
-                            for fila in cur.fetchall()]
+        tendencia_semana = _serie(cur.fetchall(), lambda d: d + timedelta(days=7), lambda d: "Sem. " + _etq_dia(d))
         cur.execute(sql_tendencia_mes, params)
-        tendencia_mes = [{"fecha": f"{MESES[fila[0].month - 1]} {fila[0].year}", "cantidad": fila[1],
-                          "monto": float(fila[2] or 0)} for fila in cur.fetchall()]
+        tendencia_mes = _serie(cur.fetchall(), _mes_siguiente, lambda d: f"{MESES[d.month - 1]} {d.year}")
 
         cur.execute(sql_top_clientes_monto, params)
         top_clientes_monto = [{"nombre": fila[0], "cantidad": fila[1], "monto": float(fila[2] or 0)}
