@@ -558,14 +558,14 @@
     .wa-flotante { position: fixed; left: 20px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 140;
                    width: 56px; height: 56px; border-radius: 50%; background: #25D366; color: #fff;
                    display: flex; align-items: center; justify-content: center; text-decoration: none;
-                   box-shadow: 0 6px 18px rgba(0,0,0,.22); transition: transform .2s ease, box-shadow .2s ease, bottom .3s ease; }
+                   box-shadow: 0 6px 18px rgba(0,0,0,.22); transition: transform .3s ease, box-shadow .2s ease, opacity .3s ease; }
+    /* En la portada no se ve: aparece al bajar a la tienda */
+    .wa-flotante.oculto { opacity: 0; transform: translateY(16px) scale(.9); pointer-events: none; }
     .wa-flotante .bi { font-size: 28px; line-height: 1; }
     @media (hover: hover) { .wa-flotante:hover { transform: scale(1.06); box-shadow: 0 8px 22px rgba(0,0,0,.28); } }
     /* En el celular queda encima de la barra del carrito */
     @media (max-width: 960px) { .wa-flotante { left: 16px; width: 52px; height: 52px;
-                                               bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
-                                /* En la portada la barra del carrito se esconde: el botón baja a la esquina */
-                                body:has(.barra-movil.en-portada) .wa-flotante { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); } }
+                                               bottom: calc(84px + env(safe-area-inset-bottom, 0px)); } }
     @keyframes pulso { 0% { scale: 1; } 40% { scale: 1.05; } 100% { scale: 1; } }
     /* El modal nunca es más alto que la pantalla: título y botones quedan fijos
        y solo la lista de productos hace scroll (antes se cortaba con pedidos largos) */
@@ -1029,7 +1029,7 @@
     </aside>
   </div>
 
-  <a class="wa-flotante" href="https://wa.me/50689935973?text=Hola%2C%20tengo%20una%20consulta" target="_blank" rel="noopener"
+  <a class="wa-flotante oculto" href="https://wa.me/50689935973?text=Hola%2C%20tengo%20una%20consulta" target="_blank" rel="noopener"
      aria-label="Escríbanos por WhatsApp" title="Escríbanos por WhatsApp">
     <i class="bi bi-whatsapp" aria-hidden="true"></i>
   </a>
@@ -2301,9 +2301,14 @@ function mostrarAgregado(id) {
 (function () {
   const hero = document.querySelector(".hero");
   const barra = document.querySelector(".barra-movil");
-  if (!hero || !barra || !("IntersectionObserver" in window)) return;
+  const wa = document.querySelector(".wa-flotante");      // botón de WhatsApp: igual que la barra
+  if (!hero || !("IntersectionObserver" in window)) { if (wa) wa.classList.remove("oculto"); return; }
   new IntersectionObserver(entradas => {
-    entradas.forEach(e => barra.classList.toggle("en-portada", e.isIntersecting && e.intersectionRatio > 0.35));
+    entradas.forEach(e => {
+      const enPortada = e.isIntersecting && e.intersectionRatio > 0.35;
+      if (barra) barra.classList.toggle("en-portada", enPortada);
+      if (wa) wa.classList.toggle("oculto", enPortada);
+    });
   }, { threshold: [0, 0.35, 0.6, 1] }).observe(hero);
 })();
 
