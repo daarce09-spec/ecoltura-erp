@@ -25,6 +25,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Mi Ecoltura">
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <!-- Bootstrap Icons (la misma librería del Admin): ícono de WhatsApp del botón flotante -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;1,9..144,300&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 
   <style>
@@ -557,7 +559,7 @@
                    width: 56px; height: 56px; border-radius: 50%; background: #25D366; color: #fff;
                    display: flex; align-items: center; justify-content: center; text-decoration: none;
                    box-shadow: 0 6px 18px rgba(0,0,0,.22); transition: transform .2s ease, box-shadow .2s ease, bottom .3s ease; }
-    .wa-flotante svg { width: 28px; height: 28px; }
+    .wa-flotante .bi { font-size: 28px; line-height: 1; }
     @media (hover: hover) { .wa-flotante:hover { transform: scale(1.06); box-shadow: 0 8px 22px rgba(0,0,0,.28); } }
     /* En el celular queda encima de la barra del carrito */
     @media (max-width: 960px) { .wa-flotante { left: 16px; width: 52px; height: 52px;
@@ -1029,10 +1031,7 @@
 
   <a class="wa-flotante" href="https://wa.me/50689935973?text=Hola%2C%20tengo%20una%20consulta" target="_blank" rel="noopener"
      aria-label="Escríbanos por WhatsApp" title="Escríbanos por WhatsApp">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5Z"/>
-      <path d="M8.5 10.5h7M8.5 13.5h4.5"/>
-    </svg>
+    <i class="bi bi-whatsapp" aria-hidden="true"></i>
   </a>
   <div class="barra-movil" onclick="tocarBarraMovil()">
     <span id="barraCarrito"><b id="cantMovil">0</b> <span id="palabraMovil">productos</span> · <b id="totalMovil">₡0</b></span>
