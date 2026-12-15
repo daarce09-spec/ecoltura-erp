@@ -552,6 +552,18 @@
                    pointer-events: none; animation: okfade 1.3s ease forwards; z-index: 2; }
     @keyframes okfade { 0% { opacity: 0; } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
     .barra-movil.pulso { animation: pulso .45s ease; }
+    /* Botón flotante para escribir por WhatsApp (debajo de modales y de la barra del carrito) */
+    .wa-flotante { position: fixed; left: 20px; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 140;
+                   width: 56px; height: 56px; border-radius: 50%; background: #25D366; color: #fff;
+                   display: flex; align-items: center; justify-content: center; text-decoration: none;
+                   box-shadow: 0 6px 18px rgba(0,0,0,.22); transition: transform .2s ease, box-shadow .2s ease, bottom .3s ease; }
+    .wa-flotante svg { width: 28px; height: 28px; }
+    @media (hover: hover) { .wa-flotante:hover { transform: scale(1.06); box-shadow: 0 8px 22px rgba(0,0,0,.28); } }
+    /* En el celular queda encima de la barra del carrito */
+    @media (max-width: 960px) { .wa-flotante { left: 16px; width: 52px; height: 52px;
+                                               bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+                                /* En la portada la barra del carrito se esconde: el botón baja a la esquina */
+                                body:has(.barra-movil.en-portada) .wa-flotante { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); } }
     @keyframes pulso { 0% { scale: 1; } 40% { scale: 1.05; } 100% { scale: 1; } }
     /* El modal nunca es más alto que la pantalla: título y botones quedan fijos
        y solo la lista de productos hace scroll (antes se cortaba con pedidos largos) */
@@ -1015,6 +1027,13 @@
     </aside>
   </div>
 
+  <a class="wa-flotante" href="https://wa.me/50689935973?text=Hola%2C%20tengo%20una%20consulta" target="_blank" rel="noopener"
+     aria-label="Escríbanos por WhatsApp" title="Escríbanos por WhatsApp">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5Z"/>
+      <path d="M8.5 10.5h7M8.5 13.5h4.5"/>
+    </svg>
+  </a>
   <div class="barra-movil" onclick="tocarBarraMovil()">
     <span id="barraCarrito"><b id="cantMovil">0</b> <span id="palabraMovil">productos</span> · <b id="totalMovil">₡0</b></span>
     <span id="barraPedido" style="display:none">🧺 Pedido en preparación</span>
@@ -3089,7 +3108,7 @@ async function refrescarFranjaPedido() {
     const nProd = (d.items || []).filter(i => !i.envio).length;
     document.getElementById("franjaTitulo").textContent = "Tu pedido está en preparación";
     document.getElementById("franjaDetalle").textContent = d.viernes
-      ? "Lo estamos preparando con cariño 🌱 ¿Un cambio? Escribinos por WhatsApp"
+      ? "Lo estamos preparando con cariño 🌱 ¿Un cambio? Escríbanos por WhatsApp"
       : `${nProd} producto${nProd === 1 ? "" : "s"} · ₡${Math.round(d.total).toLocaleString('es-CR')}`;
     document.getElementById("franjaSalir").style.display = "none";
     franja.style.display = "flex";
