@@ -213,11 +213,10 @@ def index():
 #  El "id" es el id del producto en Ecoltura: así, cuando un cliente manda un carrito
 #  por WhatsApp, se sabe exactamente qué producto pidió.
 # ─────────────────────────────────────────────
-@web_bp.route("/catalogo-whatsapp.csv")
-def catalogo_whatsapp():
-    import csv
-    import io
-    base = (os.environ.get("DOMINIO_PRINCIPAL") or request.url_root).rstrip("/")
+def productos_catalogo(base):
+    """Productos que van al catálogo de WhatsApp (los mismos que lee Meta cada hora).
+    Lista de dicts: id, titulo, detalle, en_stock, precio (por kg si se vende por gramo),
+    link, imagen, categoria."""
     with obtener_conexion() as conn:
         cur = conn.cursor()
         cur.execute("""
@@ -256,10 +255,7 @@ def catalogo_whatsapp():
     def tiene_foto(pid):
         return pid in con_foto or os.path.exists(os.path.join(CARPETA_FOTOS, f"{pid}.jpg"))
 
-    salida = io.StringIO()
-    w = csv.writer(salida)
-    w.writerow(["id", "title", "description", "availability", "condition", "price",
-                "link", "image_link", "brand", "product_type"])
+    salida = []
     for pid, nombre, categoria, unidad, descripcion, precio, grupo_id, stock in filas:
         foto = pid if tiene_foto(pid) else foto_grupo.get(grupo_id)
         if not foto or not tiene_foto(foto):
@@ -273,10 +269,26 @@ def catalogo_whatsapp():
         detalle = (descripcion or "").strip() or f"{titulo} · Ecoltura, agricultura regenerativa."
         if unidad and unidad.lower() not in detalle.lower():
             detalle = f"Por {unidad}. {detalle}"
-        w.writerow([str(pid), titulo, detalle[:5000],
-                    "in stock" if float(stock or 0) > 0 else "out of stock", "new",
-                    f"{float(precio):.2f} CRC", f"{base}/?producto={pid}",
-                    f"{base}/foto/producto/{foto}.jpg", "Ecoltura", categoria])
+        salida.append({"id": pid, "titulo": titulo, "detalle": detalle[:5000],
+                       "en_stock": float(stock or 0) > 0, "precio": float(precio),
+                       "link": f"{base}/?producto={pid}", "imagen": f"{base}/foto/producto/{foto}.jpg",
+                       "categoria": categoria})
+    return salida
+
+
+@web_bp.route("/catalogo-whatsapp.csv")
+def catalogo_whatsapp():
+    import csv
+    import io
+    base = (os.environ.get("DOMINIO_PRINCIPAL") or request.url_root).rstrip("/")
+    salida = io.StringIO()
+    w = csv.writer(salida)
+    w.writerow(["id", "title", "description", "availability", "condition", "price",
+                "link", "image_link", "brand", "product_type"])
+    for p in productos_catalogo(base):
+        w.writerow([str(p["id"]), p["titulo"], p["detalle"],
+                    "in stock" if p["en_stock"] else "out of stock", "new",
+                    f"{p['precio']:.2f} CRC", p["link"], p["imagen"], "Ecoltura", p["categoria"]])
     resp = make_response(salida.getvalue())
     resp.headers["Content-Type"] = "text/csv; charset=utf-8"
     resp.headers["Cache-Control"] = "public, max-age=300"
