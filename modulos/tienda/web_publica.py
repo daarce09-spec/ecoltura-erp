@@ -206,6 +206,84 @@ def index():
 
 
 # ─────────────────────────────────────────────
+#  CATÁLOGO PARA WHATSAPP (Meta Commerce Manager)
+#  Meta lee esta dirección cada hora ("fuente de datos programada") y copia los productos
+#  al catálogo de WhatsApp. Sale de la misma base que la tienda: si se agrega un producto,
+#  cambia un precio, se oculta o se agota, WhatsApp se actualiza solo.
+#  El "id" es el id del producto en Ecoltura: así, cuando un cliente manda un carrito
+#  por WhatsApp, se sabe exactamente qué producto pidió.
+# ─────────────────────────────────────────────
+@web_bp.route("/catalogo-whatsapp.csv")
+def catalogo_whatsapp():
+    import csv
+    import io
+    base = (os.environ.get("DOMINIO_PRINCIPAL") or request.url_root).rstrip("/")
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT p.id, p.nombre, COALESCE(p.categoria, 'General'), COALESCE(p.unidad, ''),
+                   COALESCE(to_jsonb(p)->>'descripcion', ''), p.precio, p.grupo_id,
+                   (SELECT COALESCE(SUM(cantidad), 0) FROM inventario_movimientos
+                     WHERE producto_id = p.id AND tipo = 'C')
+                 - (SELECT COALESCE(SUM(CASE WHEN tipo = 'F' THEN cantidad
+                                             WHEN tipo = 'A' THEN -cantidad ELSE 0 END), 0)
+                      FROM inventario_movimientos WHERE producto_id = p.id) AS stock
+            FROM productos p
+            WHERE p.visible_web = TRUE AND p.id <> 118 AND COALESCE(p.precio, 0) > 0
+            ORDER BY p.nombre
+        """)
+        filas = cur.fetchall()
+        # Productos con foto subida desde el Admin (y no quitada)
+        con_foto = set()
+        try:
+            cur.execute("SAVEPOINT cw")
+            cur.execute("SELECT producto_id FROM producto_fotos WHERE imagen IS NOT NULL")
+            con_foto = {r[0] for r in cur.fetchall()}
+            cur.execute("RELEASE SAVEPOINT cw")
+        except Exception:
+            cur.execute("ROLLBACK TO SAVEPOINT cw")
+        # Foto del grupo (la de la opción más cara), para variantes sin foto propia
+        foto_grupo = {}
+        try:
+            cur.execute("SAVEPOINT cg")
+            cur.execute("""SELECT DISTINCT ON (grupo_id) grupo_id, id FROM productos
+                           WHERE grupo_id IS NOT NULL ORDER BY grupo_id, precio DESC, id""")
+            foto_grupo = {r[0]: r[1] for r in cur.fetchall()}
+            cur.execute("RELEASE SAVEPOINT cg")
+        except Exception:
+            cur.execute("ROLLBACK TO SAVEPOINT cg")
+
+    def tiene_foto(pid):
+        return pid in con_foto or os.path.exists(os.path.join(CARPETA_FOTOS, f"{pid}.jpg"))
+
+    salida = io.StringIO()
+    w = csv.writer(salida)
+    w.writerow(["id", "title", "description", "availability", "condition", "price",
+                "link", "image_link", "brand", "product_type"])
+    for pid, nombre, categoria, unidad, descripcion, precio, grupo_id, stock in filas:
+        foto = pid if tiene_foto(pid) else foto_grupo.get(grupo_id)
+        if not foto or not tiene_foto(foto):
+            continue                     # Meta no acepta productos sin foto
+        titulo = (nombre or "").strip()[:150]
+        # Lo que se vende por gramo se publica por kilo (si no, WhatsApp mostraría ₡2,50).
+        # Al convertir un carrito de WhatsApp en pedido: cantidad × 1000 gramos.
+        por_gramo = unidad.strip().lower() in ("gramo", "gramos", "g")
+        if por_gramo:
+            precio, unidad = float(precio) * 1000, "kg"
+        detalle = (descripcion or "").strip() or f"{titulo} · Ecoltura, agricultura regenerativa."
+        if unidad and unidad.lower() not in detalle.lower():
+            detalle = f"Por {unidad}. {detalle}"
+        w.writerow([str(pid), titulo, detalle[:5000],
+                    "in stock" if float(stock or 0) > 0 else "out of stock", "new",
+                    f"{float(precio):.2f} CRC", f"{base}/?producto={pid}",
+                    f"{base}/foto/producto/{foto}.jpg", "Ecoltura", categoria])
+    resp = make_response(salida.getvalue())
+    resp.headers["Content-Type"] = "text/csv; charset=utf-8"
+    resp.headers["Cache-Control"] = "public, max-age=300"
+    return resp
+
+
+# ─────────────────────────────────────────────
 #  API: PRODUCTOS VISIBLES EN LA WEB
 # ─────────────────────────────────────────────
 @web_bp.route("/api/productos")

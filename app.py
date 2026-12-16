@@ -106,6 +106,7 @@ RUTAS_PUBLICAS = (
     "/static/", "/sw.js", "/favicon.ico", "/foto/",
     "/api/whatsapp/webhook",
     "/api/cuenta/", "/cuenta/",
+    "/catalogo-whatsapp.csv",
 )
 
 # ── Dominio principal de la tienda ────────────────────────────────
