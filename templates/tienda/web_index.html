@@ -1727,6 +1727,7 @@ function totalGramosProducto(id) {
 
 function abrirModalPeso(id) { conPedidoEnCurso(() => _abrirModalPeso(id)); }
 function _abrirModalPeso(id) {
+  medirProducto(id, "ver");
   modalPesoIdActual = id;
   renderModalPeso();
   abrirModal('overlayPeso');
@@ -1738,7 +1739,7 @@ function cerrarModalPeso() {
 }
 
 function cambiarCantidadPeso(id, gramos, delta) {
-  if (delta > 0) medirVisita("carrito");
+  if (delta > 0) { medirVisita("carrito"); medirProducto(id, "agregar"); }
   const clave = `${id}_${gramos}`;
   const nuevo = Math.max(0, (pedido[clave] || 0) + delta);
   if (nuevo === 0) delete pedido[clave];
@@ -1860,6 +1861,8 @@ let modalVarianteGrupoId = null;
 
 function abrirModalVariante(grupoId) { conPedidoEnCurso(() => _abrirModalVariante(grupoId)); }
 function _abrirModalVariante(grupoId) {
+  const g = PRODUCTOS.find(p => p.id === grupoId);
+  if (g && g.variantes && g.variantes[0]) medirProducto(g.variantes[0].id, "ver");
   modalVarianteGrupoId = grupoId;
   renderModalVariante();
   abrirModal('overlayVariante');
@@ -1951,6 +1954,8 @@ function buscarProducto() {
   const hay = document.getElementById("buscar").value.trim() !== "";
   caja.classList.toggle("con-texto", hay);
   renderProductos();
+  const qMed = normalizarTexto(document.getElementById("buscar").value).trim();
+  medirBusqueda(qMed, PRODUCTOS.filter(p => p.id !== ID_EXPRESS && normalizarTexto(p.nombre).includes(qMed)).length);
   if (hay) {
     const grid = document.getElementById("gridProductos");
     const tope = caja.getBoundingClientRect().bottom;
@@ -2159,6 +2164,18 @@ function fuenteVisita() {
   return r;
 }
 const EVENTO_PIXEL = { carrito: "AddToCart", checkout: "InitiateCheckout", pedido: "Purchase" };
+function enviarVisita(datos) {
+  const cuerpo = JSON.stringify(Object.assign({ v: visitanteId() }, datos));
+  try {
+    if (navigator.sendBeacon) navigator.sendBeacon("/api/visita-tienda", new Blob([cuerpo], { type: "application/json" }));
+    else fetch("/api/visita-tienda", { method: "POST", headers: { "Content-Type": "application/json" }, body: cuerpo, keepalive: true });
+  } catch (e) {}
+}
+function celularGuardado() {
+  // Solo existe si ya hizo un pedido desde este navegador: así se reconoce al cliente
+  try { return ((JSON.parse(localStorage.getItem("ecoltura_cliente") || "{}").celular) || "").replace(/\D/g, ""); }
+  catch (e) { return ""; }
+}
 function medirVisita(evento, valor) {
   try {
     if (evento !== "pedido") {
@@ -2167,11 +2184,7 @@ function medirVisita(evento, valor) {
     }
   } catch (e) {}
   const fu = fuenteVisita();
-  const cuerpo = JSON.stringify({ v: visitanteId(), e: evento, f: fu.f, c: fu.c });
-  try {
-    if (navigator.sendBeacon) navigator.sendBeacon("/api/visita-tienda", new Blob([cuerpo], { type: "application/json" }));
-    else fetch("/api/visita-tienda", { method: "POST", headers: { "Content-Type": "application/json" }, body: cuerpo, keepalive: true });
-  } catch (e) {}
+  enviarVisita({ e: evento, f: fu.f, c: fu.c, cel: celularGuardado() });
   try {
     if (window.fbq && EVENTO_PIXEL[evento]) {
       if (evento === "pedido") fbq("track", "Purchase", { value: Number(valor) || 0, currency: "CRC" });
@@ -2179,10 +2192,24 @@ function medirVisita(evento, valor) {
     }
   } catch (e) {}
 }
+const _productosMedidos = {};
+function medirProducto(id, accion) {
+  const clave = accion + "_" + id;
+  if (!id || _productosMedidos[clave]) return;
+  _productosMedidos[clave] = 1;
+  enviarVisita({ tipo: "producto", p: id, a: accion });
+}
+let _relojBusqueda = null;
+function medirBusqueda(texto, resultados) {
+  clearTimeout(_relojBusqueda);
+  if (!texto || texto.trim().length < 3) return;
+  // Se manda cuando deja de escribir (1,5 s), no letra por letra
+  _relojBusqueda = setTimeout(() => enviarVisita({ tipo: "busqueda", t: texto.trim(), n: resultados }), 1500);
+}
 document.addEventListener("DOMContentLoaded", () => medirVisita("vista"));
 
 function _actualizarPedido(id, delta) {
-  if (delta > 0) medirVisita("carrito");
+  if (delta > 0) { medirVisita("carrito"); medirProducto(id, "agregar"); }
   pedido[id] = Math.max(0, (pedido[id] || 0) + delta);
   if (pedido[id] === 0) delete pedido[id];
   renderProductos();
