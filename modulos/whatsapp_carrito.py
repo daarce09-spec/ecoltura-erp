@@ -12,7 +12,7 @@ Pedidos por el catálogo de WhatsApp.
 2. Pedido nuevo: se le pregunta con dos botones "A domicilio" / "Recoger en la feria".
    - Feria: sin envío. Se manda pedido_recibido.
    - Domicilio: se agrega el Express. Si ya tenemos su punto en el mapa, se le manda el pin
-     y se pregunta "¿Se lo llevamos a esta ubicación?" [Sí, a esa ubicación] [Otra ubicación].
+     y se pregunta "¿Te lo llevamos a esta ubicación?" [Sí, a esa ubicación] [Otra ubicación].
      Si no tenemos punto (u "Otra ubicación"), se le pide que mande la ubicación por WhatsApp.
      La ubicación nueva se guarda en su ficha solo si no tenía una (si no, vale solo para
      ese pedido). Al final se manda pedido_recibido.
@@ -188,8 +188,8 @@ def recibir_carrito(telefono, nombre_perfil, order):
         items, fuera = leer_items(cur, order.get("product_items"))
         if not items:
             conn.rollback()
-            _texto(telefono, "Gracias por escribirnos. Los productos de su carrito no están disponibles "
-                             "en este momento. En un ratito le ayudamos por aquí.", "carrito_vacio")
+            _texto(telefono, "Gracias por escribirnos. Los productos de tu carrito no están disponibles "
+                             "en este momento. En un ratito te ayudamos por aquí.", "carrito_vacio")
             return None
 
         # Cliente por celular (si no existe, se crea con el nombre de su perfil de WhatsApp)
@@ -287,8 +287,8 @@ def preguntar_entrega(telefono, pedido_id, nombre, extra=""):
         "type": "interactive",
         "interactive": {
             "type": "button",
-            "body": {"text": (f"¡Gracias, {WA._primer_nombre(nombre)}! Recibimos su pedido #{pedido_id}. "
-                              f"¿Cómo lo quiere recibir?{extra}{viernes}")[:1024]},
+            "body": {"text": (f"¡Gracias, {WA._primer_nombre(nombre)}! Recibimos tu pedido #{pedido_id}. "
+                              f"¿Cómo lo querés recibir?{extra}{viernes}")[:1024]},
             "footer": {"text": envio[:60]} if envio else None,
             "action": {"buttons": [
                 {"type": "reply", "reply": {"id": f"ent:dom:{pedido_id}", "title": "A domicilio"}},
@@ -320,7 +320,7 @@ def elegir_entrega(telefono, pedido_id, opcion):
         fila = _pedido_del_cliente(cur, telefono, pedido_id)
         if not fila:
             conn.rollback()
-            _texto(telefono, "Ese pedido ya no se puede cambiar por aquí. Escríbanos y con gusto le ayudamos.",
+            _texto(telefono, "Ese pedido ya no se puede cambiar por aquí. Escribinos y con gusto te ayudamos.",
                    "carrito_cerrado")
             return None
         _, cliente_id, notas, p_lat, c_lat, c_lng, direccion = fila
@@ -356,23 +356,23 @@ def elegir_entrega(telefono, pedido_id, opcion):
 
 
 def pedir_ubicacion(telefono, pedido_id, otra=False):
-    inicio = "Con gusto. Envíenos la ubicación donde lo quiere recibir" if otra else \
-             "Para llevárselo, envíenos su ubicación por aquí"
-    _texto(telefono, f"{inicio}: toque 📎 (o +) → Ubicación → Enviar su ubicación actual, "
-                     "o mueva el mapa hasta el lugar y toque Enviar esta ubicación.",
+    inicio = "Con gusto. Mandanos la ubicación donde lo querés recibir" if otra else \
+             "Para llevártelo, mandanos tu ubicación por aquí"
+    _texto(telefono, f"{inicio}: tocá 📎 (o +) → Ubicación → Enviar tu ubicación actual, "
+                     "o mové el mapa hasta el lugar y tocá Enviar esta ubicación.",
            "carrito_ubicacion", pedido_id)
 
 
 def preguntar_misma_ubicacion(telefono, pedido_id, lat, lng, direccion=""):
     """Le muestra el punto guardado (pin en el mapa) y pregunta si se lo llevamos ahí."""
     direccion = (direccion or "").strip()
-    pin = {"latitude": float(lat), "longitude": float(lng), "name": "Su ubicación guardada"}
+    pin = {"latitude": float(lat), "longitude": float(lng), "name": "Tu ubicación guardada"}
     if direccion:
         pin["address"] = direccion[:200]
     _mandar(telefono, {"type": "location", "location": pin}, "carrito_pin", pedido_id)
-    texto = "¿Se lo llevamos a esta ubicación?"
+    texto = "¿Te lo llevamos a esta ubicación?"
     if direccion:
-        texto = f"Tenemos guardada esta ubicación: {direccion}\n\n¿Se lo llevamos ahí?"
+        texto = f"Tenemos guardada esta ubicación: {direccion}\n\n¿Te lo llevamos ahí?"
     cuerpo = {
         "type": "interactive",
         "interactive": {
@@ -395,7 +395,7 @@ def confirmar_ubicacion(telefono, pedido_id, opcion):
         fila = _pedido_del_cliente(cur, telefono, pedido_id)
         if not fila:
             conn.rollback()
-            _texto(telefono, "Ese pedido ya no se puede cambiar por aquí. Escríbanos y con gusto le ayudamos.",
+            _texto(telefono, "Ese pedido ya no se puede cambiar por aquí. Escribinos y con gusto te ayudamos.",
                    "carrito_cerrado")
             return None
         _, _, notas, p_lat, c_lat, c_lng, _ = fila
@@ -461,8 +461,8 @@ def confirmado(telefono, pedido_id):
         "type": "interactive",
         "interactive": {
             "type": "button",
-            "body": {"text": f"Su pedido #{pedido_id} quedó confirmado. ¿Tiene alguna preferencia? "
-                             "(por ejemplo, qué tan madura la fruta). Escríbala aquí."},
+            "body": {"text": f"Tu pedido #{pedido_id} quedó confirmado. ¿Tenés alguna preferencia? "
+                             "(por ejemplo, qué tan madura la fruta). Escribila aquí."},
             "action": {"buttons": [
                 {"type": "reply", "reply": {"id": f"nota:no:{pedido_id}", "title": "Sin preferencias"}},
             ]},
@@ -511,14 +511,14 @@ def anotar_preferencia(telefono, texto):
                     (f" 📝 {texto}", pedido_id))
         conn.commit()
     if not _hay(pedido_id, "carrito_nota_ok"):     # se contesta solo la primera vez
-        _texto(telefono, "Anotado ✅ Si quiere agregar algo más, escríbalo aquí.", "carrito_nota_ok", pedido_id)
+        _texto(telefono, "Anotado ✅ Si querés agregar algo más, escribilo aquí.", "carrito_nota_ok", pedido_id)
     return pedido_id
 
 
 def sin_preferencias(telefono, pedido_id):
     if _hay(pedido_id, "carrito_nota_fin"):
         return None
-    _texto(telefono, "Perfecto, ¡gracias! Le avisamos cuando su pedido vaya en camino.", "carrito_nota_fin", pedido_id)
+    _texto(telefono, "Perfecto, ¡gracias! Te avisamos cuando tu pedido vaya en camino.", "carrito_nota_fin", pedido_id)
     return pedido_id
 
 
@@ -579,8 +579,8 @@ def mandar_catalogo(telefono):
         "interactive": {
             "type": "product_list",
             "header": {"type": "text", "text": "Productos de Ecoltura"},
-            "body": {"text": "Toque un producto para verlo, agréguelo al carrito y envíenos el carrito. "
-                             "Ahí le preguntamos si lo quiere a domicilio o en la feria."},
+            "body": {"text": "Tocá un producto para verlo, agregalo al carrito y mandanos el carrito. "
+                             "Ahí te preguntamos si lo querés a domicilio o en la feria."},
             "footer": {"text": "Precios con IVA incluido"},
             "action": {"catalog_id": os.environ.get("WHATSAPP_CATALOG_ID", "").strip() or CATALOGO_ID_ECOLTURA,
                        "sections": secciones},
@@ -594,7 +594,7 @@ def mandar_catalogo(telefono):
         "type": "interactive",
         "interactive": {
             "type": "catalog_message",
-            "body": {"text": "Aquí está nuestro catálogo. Agregue al carrito lo que guste y envíenoslo."},
+            "body": {"text": "Aquí está nuestro catálogo. Agregá al carrito lo que gustés y mandánoslo."},
             "action": {"name": "catalog_message",
                        "parameters": {"thumbnail_product_retailer_id": secciones[0]["product_items"][0]["product_retailer_id"]}},
         },
