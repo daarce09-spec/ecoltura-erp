@@ -11,9 +11,11 @@ Pedidos por el catálogo de WhatsApp.
      - si ya tiene un pedido en curso, se suma a ese (igual que la tienda).
 2. Pedido nuevo: se le pregunta con dos botones "A domicilio" / "Recoger en la feria".
    - Feria: sin envío. Se manda pedido_recibido.
-   - Domicilio: se agrega el Express. Si ya tenemos su punto en el mapa se usa y se manda
-     pedido_recibido; si no, se le pide la ubicación y, cuando la manda, se guarda y se
-     manda pedido_recibido.
+   - Domicilio: se agrega el Express. Si ya tenemos su punto en el mapa, se le manda el pin
+     y se pregunta "¿Se lo llevamos a esta ubicación?" [Sí, a esa ubicación] [Otra ubicación].
+     Si no tenemos punto (u "Otra ubicación"), se le pide que mande la ubicación por WhatsApp.
+     La ubicación nueva se guarda en su ficha solo si no tenía una (si no, vale solo para
+     ese pedido). Al final se manda pedido_recibido.
    Si no contesta, el pedido queda igual en el kanban (a domicilio, "ubicación pendiente").
 3. Si el cliente escribe solo "catálogo", "menú" o "quiero pedir", se le manda una lista
    ordenada por secciones (Verduras, Frutas…) con los productos que más se venden (máx. 30).
@@ -84,6 +86,8 @@ def procesar(m, nombre_perfil=None):
         partes = (boton.get("id") or "").split(":")
         if len(partes) == 3 and partes[0] == "ent" and partes[2].isdigit():
             return elegir_entrega(tel, int(partes[2]), partes[1])
+        if len(partes) == 3 and partes[0] == "ubi" and partes[2].isdigit():
+            return confirmar_ubicacion(tel, int(partes[2]), partes[1])
     if tipo == "location":
         loc = m.get("location") or {}
         return recibir_ubicacion(tel, loc.get("latitude"), loc.get("longitude"))
@@ -320,10 +324,12 @@ def elegir_entrega(telefono, pedido_id, opcion):
                 cur.execute("UPDATE clientes SET cliente_feria = TRUE WHERE id = %s", (cliente_id,))
             falta_punto = False
         else:
-            lat, lng = (p_lat, None) if p_lat is not None else (c_lat, c_lng)
+            # Punto guardado: el del pedido o, si no tiene, el de su ficha
             if p_lat is None and c_lat is not None:
                 cur.execute("UPDATE pedidos SET lat = %s, lng = %s WHERE id = %s", (c_lat, c_lng, pedido_id))
-            falta_punto = lat is None
+            cur.execute("SELECT lat, lng FROM pedidos WHERE id = %s", (pedido_id,))
+            g_lat, g_lng = cur.fetchone()
+            falta_punto = g_lat is None
             prefijo = "📍 " + (direccion.strip() or (W.SIN_PUNTO if falta_punto else W.PUNTO_MAPA))
             cur.execute("UPDATE pedidos SET entrega = 'domicilio', notas = %s WHERE id = %s",
                         (W._cambiar_prefijo(notas, prefijo), pedido_id))
@@ -333,10 +339,68 @@ def elegir_entrega(telefono, pedido_id, opcion):
         W._recalcular_total_pedido(cur, pedido_id)
         conn.commit()
 
-    if falta_punto:
-        _texto(telefono, "Para llevárselo, envíenos su ubicación por aquí: toque 📎 (o +) → Ubicación → "
-                         "Enviar su ubicación actual, o muévala en el mapa hasta su casa.",
-               "carrito_ubicacion", pedido_id)
+    if opcion == "fer":
+        WA.avisar(pedido_id, "pedido_recibido")
+    elif falta_punto:
+        pedir_ubicacion(telefono, pedido_id)
+    else:
+        preguntar_misma_ubicacion(telefono, pedido_id, g_lat, g_lng, direccion)
+    return pedido_id
+
+
+def pedir_ubicacion(telefono, pedido_id, otra=False):
+    inicio = "Con gusto. Envíenos la ubicación donde lo quiere recibir" if otra else \
+             "Para llevárselo, envíenos su ubicación por aquí"
+    _texto(telefono, f"{inicio}: toque 📎 (o +) → Ubicación → Enviar su ubicación actual, "
+                     "o mueva el mapa hasta el lugar y toque Enviar esta ubicación.",
+           "carrito_ubicacion", pedido_id)
+
+
+def preguntar_misma_ubicacion(telefono, pedido_id, lat, lng, direccion=""):
+    """Le muestra el punto guardado (pin en el mapa) y pregunta si se lo llevamos ahí."""
+    direccion = (direccion or "").strip()
+    pin = {"latitude": float(lat), "longitude": float(lng), "name": "Su ubicación guardada"}
+    if direccion:
+        pin["address"] = direccion[:200]
+    _mandar(telefono, {"type": "location", "location": pin}, "carrito_pin", pedido_id)
+    texto = "¿Se lo llevamos a esta ubicación?"
+    if direccion:
+        texto = f"Tenemos guardada esta ubicación: {direccion}\n\n¿Se lo llevamos ahí?"
+    cuerpo = {
+        "type": "interactive",
+        "interactive": {
+            "type": "button",
+            "body": {"text": texto[:1024]},
+            "action": {"buttons": [
+                {"type": "reply", "reply": {"id": f"ubi:misma:{pedido_id}", "title": "Sí, a esa ubicación"}},
+                {"type": "reply", "reply": {"id": f"ubi:otra:{pedido_id}", "title": "Otra ubicación"}},
+            ]},
+        },
+    }
+    return _mandar(telefono, cuerpo, "carrito_misma", pedido_id)
+
+
+def confirmar_ubicacion(telefono, pedido_id, opcion):
+    """Respuesta a "¿Se lo llevamos a esta ubicación?"."""
+    W = _web()
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        fila = _pedido_del_cliente(cur, telefono, pedido_id)
+        if not fila:
+            conn.rollback()
+            _texto(telefono, "Ese pedido ya no se puede cambiar por aquí. Escríbanos y con gusto le ayudamos.",
+                   "carrito_cerrado")
+            return None
+        _, _, notas, p_lat, c_lat, c_lng, _ = fila
+        if opcion == "otra":
+            # La ubicación nueva vale solo para este pedido: la de su ficha no se toca
+            cur.execute("UPDATE pedidos SET lat = NULL, lng = NULL, notas = %s WHERE id = %s",
+                        (W._cambiar_prefijo(notas, "📍 " + W.SIN_PUNTO), pedido_id))
+        elif p_lat is None and c_lat is not None:
+            cur.execute("UPDATE pedidos SET lat = %s, lng = %s WHERE id = %s", (c_lat, c_lng, pedido_id))
+        conn.commit()
+    if opcion == "otra":
+        pedir_ubicacion(telefono, pedido_id, otra=True)
     else:
         WA.avisar(pedido_id, "pedido_recibido")
     return pedido_id
@@ -367,7 +431,8 @@ def recibir_ubicacion(telefono, lat, lng):
         cur.execute("UPDATE pedidos SET lat = %s, lng = %s, notas = %s WHERE id = %s",
                     (round(lat, 6), round(lng, 6), nuevo, pedido_id))
         if cliente_id:
-            cur.execute("UPDATE clientes SET lat = %s, lng = %s WHERE id = %s",
+            # Si ya tenía punto guardado, este vale solo para este pedido
+            cur.execute("""UPDATE clientes SET lat = %s, lng = %s WHERE id = %s AND lat IS NULL""",
                         (round(lat, 6), round(lng, 6), cliente_id))
         conn.commit()
     WA.avisar(pedido_id, "pedido_recibido")
