@@ -838,6 +838,23 @@
     /* En celular la barra del carrito tapa el final del pie: se deja espacio para que la firma se vea */
     @media (max-width: 960px) { footer { padding-bottom: 110px; } }
   </style>
+  {% if meta_pixel_id %}
+  <!-- Píxel de Meta (publicidad en Facebook e Instagram): solo con la variable META_PIXEL_ID -->
+  <script>
+  !function(f,b,e,v,n,t,s)
+  {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+  n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+  if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+  n.queue=[];t=b.createElement(e);t.async=!0;
+  t.src=v;s=b.getElementsByTagName(e)[0];
+  s.parentNode.insertBefore(t,s)}(window, document,'script',
+  'https://connect.facebook.net/en_US/fbevents.js');
+  fbq('init', '{{ meta_pixel_id }}');
+  fbq('track', 'PageView');
+  </script>
+  <noscript><img height="1" width="1" style="display:none" alt=""
+  src="https://www.facebook.com/tr?id={{ meta_pixel_id }}&ev=PageView&noscript=1"/></noscript>
+  {% endif %}
 </head>
 <body>
 {% if ENTORNO_PRUEBAS %}<div style="position:fixed;top:0;left:0;right:0;z-index:99999;background:#e67e00;color:#fff;font:700 12px/22px sans-serif;text-align:center;letter-spacing:.5px;pointer-events:none;">ENTORNO DE PRUEBAS — los datos no son reales</div><div style="height:22px"></div>{% endif %}
@@ -1721,6 +1738,7 @@ function cerrarModalPeso() {
 }
 
 function cambiarCantidadPeso(id, gramos, delta) {
+  if (delta > 0) medirVisita("carrito");
   const clave = `${id}_${gramos}`;
   const nuevo = Math.max(0, (pedido[clave] || 0) + delta);
   if (nuevo === 0) delete pedido[clave];
@@ -2105,7 +2123,66 @@ function actualizarPedido(id, delta) {
   if (delta > 0) conPedidoEnCurso(() => _actualizarPedido(id, delta));
   else _actualizarPedido(id, delta);
 }
+// ── Medición de visitas (para la publicidad) ─────────────────────────
+// Anónimo: un código al azar en este navegador. Se cuenta una vez por evento y por visita.
+// Pantalla en el Admin: Ventas → Visitas a la tienda. Si hay Píxel de Meta, también le avisa.
+function visitanteId() {
+  try {
+    let id = localStorage.getItem("eco_vid");
+    if (!id) {
+      id = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2))).replace(/-/g, "");
+      localStorage.setItem("eco_vid", id);
+    }
+    return id;
+  } catch (e) { return ""; }
+}
+function fuenteVisita() {
+  try {
+    const guardada = sessionStorage.getItem("eco_fuente");
+    if (guardada) return JSON.parse(guardada);
+  } catch (e) {}
+  const q = new URLSearchParams(location.search);
+  let f = (q.get("utm_source") || "").toLowerCase(), c = q.get("utm_campaign") || "";
+  if (!f && q.get("fbclid")) f = "facebook";
+  if (!f && q.get("gclid")) f = "google";
+  if (!f && document.referrer) {
+    let h = "";
+    try { h = new URL(document.referrer).hostname.toLowerCase(); } catch (e) {}
+    if (h.includes("instagram")) f = "instagram";
+    else if (h.includes("facebook") || h === "fb.me" || h.startsWith("l.facebook") || h.startsWith("lm.facebook")) f = "facebook";
+    else if (h.includes("google")) f = "google";
+    else if (h.includes("whatsapp") || h === "wa.me") f = "whatsapp";
+    else if (h && !h.includes(location.hostname.replace(/^www\./, ""))) f = h.replace(/^www\./, "");
+  }
+  const r = { f: f || "directo", c: c };
+  try { sessionStorage.setItem("eco_fuente", JSON.stringify(r)); } catch (e) {}
+  return r;
+}
+const EVENTO_PIXEL = { carrito: "AddToCart", checkout: "InitiateCheckout", pedido: "Purchase" };
+function medirVisita(evento, valor) {
+  try {
+    if (evento !== "pedido") {
+      if (sessionStorage.getItem("eco_m_" + evento)) return;
+      sessionStorage.setItem("eco_m_" + evento, "1");
+    }
+  } catch (e) {}
+  const fu = fuenteVisita();
+  const cuerpo = JSON.stringify({ v: visitanteId(), e: evento, f: fu.f, c: fu.c });
+  try {
+    if (navigator.sendBeacon) navigator.sendBeacon("/api/visita-tienda", new Blob([cuerpo], { type: "application/json" }));
+    else fetch("/api/visita-tienda", { method: "POST", headers: { "Content-Type": "application/json" }, body: cuerpo, keepalive: true });
+  } catch (e) {}
+  try {
+    if (window.fbq && EVENTO_PIXEL[evento]) {
+      if (evento === "pedido") fbq("track", "Purchase", { value: Number(valor) || 0, currency: "CRC" });
+      else fbq("track", EVENTO_PIXEL[evento]);
+    }
+  } catch (e) {}
+}
+document.addEventListener("DOMContentLoaded", () => medirVisita("vista"));
+
 function _actualizarPedido(id, delta) {
+  if (delta > 0) medirVisita("carrito");
   pedido[id] = Math.max(0, (pedido[id] || 0) + delta);
   if (pedido[id] === 0) delete pedido[id];
   renderProductos();
@@ -2496,6 +2573,7 @@ function armarAyudaWa(a) {
 function abrirModalConfirmacion(reabrir) {
   asegurarExpress();
   if (lineasReales().length === 0) { alert(modoEdicion ? "El pedido no puede quedar vacío. Si ya no lo querés, podés cancelarlo desde «Mi pedido»." : "Agregá al menos un producto."); return; }
+  if (!modoEdicion) medirVisita("checkout");
   document.getElementById("bloqueEntrega").style.display = modoEdicion ? "none" : "";
   if (modoEdicion) irPaso(3);
   else if (reabrir === true) irPaso(pasoActual);
@@ -2909,6 +2987,7 @@ async function enviarPedido() {
       } catch(e) {}
       // Guardar el enlace privado del pedido para mostrarlo mientras siga en preparación
       try { localStorage.setItem("ecoltura_pedido", JSON.stringify({ token: data.token, numero: data.pedido_id })); } catch(e) {}
+      medirVisita("pedido", data.total);
       mostrarBotonVerPedido(data.token);
       // textContent: el nombre lo escribe el cliente, no se inserta como HTML
       document.getElementById("tituloExito").textContent = data.unido ? "¡Pedido actualizado!" : "¡Pedido recibido!";

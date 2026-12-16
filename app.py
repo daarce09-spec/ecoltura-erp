@@ -46,6 +46,7 @@ from modulos.tienda.cuentas import cuentas_bp
 
 # ── Listas de precios por cliente ──
 from modulos.listas_precios import listas_bp
+from modulos.trafico import trafico_bp
 
 app = Flask(__name__, template_folder="templates")
 # La llave que firma las sesiones se toma de la variable SECRET_KEY de Railway.
@@ -92,6 +93,7 @@ app.register_blueprint(whatsapp_bp)
 app.register_blueprint(passkeys_bp)
 app.register_blueprint(cuentas_bp)
 app.register_blueprint(listas_bp)
+app.register_blueprint(trafico_bp)
 
 # ── Un solo link público ───────────────────────────────────────────
 # Dos servicios de Railway corren este mismo código. Se separan por variables:
@@ -106,7 +108,7 @@ RUTAS_PUBLICAS = (
     "/static/", "/sw.js", "/favicon.ico", "/foto/",
     "/api/whatsapp/webhook",
     "/api/cuenta/", "/cuenta/",
-    "/catalogo-whatsapp.csv",
+    "/catalogo-whatsapp.csv", "/api/visita-tienda",
 )
 
 # ── Dominio principal de la tienda ────────────────────────────────
@@ -344,6 +346,7 @@ MENU_GRUPOS = {
         {"href": "/ventas/registrar", "icono": "bi-cart-plus",      "nombre": "Registrar venta",     "tag": "Venta directa"},
         {"href": "/ventas/anular",    "icono": "bi-x-circle",       "nombre": "Anular venta",        "tag": "Corregir"},
         {"href": "/ventas/historial", "icono": "bi-clock-history",  "nombre": "Historial de ventas", "tag": "Reportes"},
+        {"href": "/ventas/visitas-tienda", "icono": "bi-graph-up-arrow", "nombre": "Visitas a la tienda", "tag": "Publicidad"},
     ]),
     # "Más" de la barra de abajo en el celular
     "mas": ("Más", [

@@ -202,7 +202,9 @@ SQL_CEL_LIMPIO = "RIGHT(REGEXP_REPLACE(COALESCE(celular, ''), '[^0-9]', '', 'g')
 def index():
     return render_template("tienda/web_index.html", viernes_cerrado=_es_viernes(),
                            es_viernes_hoy=_ahora_cr().weekday() == 4,
-                           turnstile_site_key=TURNSTILE_SITE_KEY if TURNSTILE_SECRET else "")
+                           turnstile_site_key=TURNSTILE_SITE_KEY if TURNSTILE_SECRET else "",
+                           # Píxel de Meta (publicidad): solo si existe la variable en Railway
+                           meta_pixel_id="".join(c for c in os.environ.get("META_PIXEL_ID", "") if c.isdigit()))
 
 
 # ─────────────────────────────────────────────
@@ -797,7 +799,7 @@ def api_pedidos():
                 pass
         print(f"Freno activo: {recientes} pedidos en 10 min; pedido #{pedido_id} sin correo ni aviso.")
         return jsonify({"ok": True, "pedido_id": pedido_id, "token": token, "unido": unido,
-                        "proximo_viernes": _es_viernes() and not unido, "correo": ""})
+                        "proximo_viernes": _es_viernes() and not unido, "correo": "", "total": total})
 
     # Aviso al celular de quienes tienen activadas las notificaciones del admin
     try:
@@ -819,7 +821,7 @@ def api_pedidos():
 
     return jsonify({"ok": True, "pedido_id": pedido_id, "token": token, "unido": unido,
                     "proximo_viernes": _es_viernes() and not unido,
-                    "correo": correo if os.environ.get("RESEND_API_KEY") else ""})
+                    "correo": correo if os.environ.get("RESEND_API_KEY") else "", "total": total})
 
 
 # ─────────────────────────────────────────────

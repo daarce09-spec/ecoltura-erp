@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Visitas a la tienda{% endblock %}
+{% block content %}
+
+<style>
+  .vt-card { background:white; border-radius:16px; padding:18px 22px;
+             box-shadow:0 2px 12px rgba(0,0,0,.06); border:1px solid #f0f0f0; margin-bottom:18px; }
+  .vt-periodo { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .vt-periodo a { text-decoration:none; font-size:.82rem; font-weight:600; padding:6px 14px;
+                  border-radius:999px; border:1px solid #DCE8D2; color:#3E6B22; background:#fff; }
+  .vt-periodo a.activa { background:#3E6B22; border-color:#3E6B22; color:#fff; }
+  .vt-embudo { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+  @media (max-width: 640px) { .vt-embudo { grid-template-columns:repeat(2, 1fr); } }
+  .vt-paso { background:#F6FAF2; border-radius:12px; padding:12px 14px; }
+  .vt-paso .n { font-size:1.6rem; font-weight:800; color:#2E5117; line-height:1.1; }
+  .vt-paso .t { font-size:.8rem; color:#5b6b52; }
+  .vt-paso .p { font-size:.75rem; color:#8a9a80; }
+  .vt-tabla td, .vt-tabla th { font-size:.85rem; padding:6px 8px; }
+  .vt-ayuda { font-size:.8rem; color:#6c757d; }
+  .vt-ayuda code { background:#F6FAF2; color:#2E5117; padding:1px 6px; border-radius:6px; }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+  <div>
+    <h2 class="fw-bold mb-1" style="color:#3E6B22"><i class="bi bi-graph-up-arrow me-2"></i>Visitas a la tienda</h2>
+    <small class="text-muted">Cuánta gente entra a la página, de dónde viene y cuántos terminan pidiendo</small>
+  </div>
+  <a href="/menu/ventas" class="btn btn-outline-secondary btn-sm">← Ventas</a>
+</div>
+
+<div class="vt-periodo">
+  <a href="?dias=7"  class="{{ 'activa' if dias == 7 }}">7 días</a>
+  <a href="?dias=30" class="{{ 'activa' if dias == 30 }}">30 días</a>
+  <a href="?dias=90" class="{{ 'activa' if dias == 90 }}">90 días</a>
+</div>
+
+<div class="vt-card">
+  <div class="vt-embudo">
+    <div class="vt-paso"><div class="n">{{ totales.vista }}</div><div class="t">Entraron a la página</div><div class="p">personas distintas</div></div>
+    <div class="vt-paso"><div class="n">{{ totales.carrito }}</div><div class="t">Agregaron al carrito</div><div class="p">{{ pct_carrito }} de los que entraron</div></div>
+    <div class="vt-paso"><div class="n">{{ totales.checkout }}</div><div class="t">Empezaron a pedir</div><div class="p">{{ pct_checkout }}</div></div>
+    <div class="vt-paso"><div class="n">{{ totales.pedido }}</div><div class="t">Hicieron pedido</div><div class="p">{{ pct_pedido }}</div></div>
+  </div>
+</div>
+
+<div class="vt-card">
+  <div class="fw-bold mb-2" style="color:#2E5117">Por día</div>
+  <div style="position:relative; height:240px"><canvas id="vtGrafico"></canvas></div>
+</div>
+
+<div class="vt-card">
+  <div class="fw-bold mb-2" style="color:#2E5117">De dónde vienen</div>
+  {% if fuentes %}
+  <div class="table-responsive">
+    <table class="table vt-tabla mb-0">
+      <thead><tr><th>Fuente</th><th>Campaña</th><th class="text-end">Entraron</th><th class="text-end">Carrito</th><th class="text-end">Pedidos</th></tr></thead>
+      <tbody>
+        {% for f in fuentes %}
+        <tr><td>{{ f.fuente|capitalize }}</td><td>{{ f.campana or '—' }}</td>
+            <td class="text-end">{{ f.vistas }}</td><td class="text-end">{{ f.carrito }}</td><td class="text-end fw-bold">{{ f.pedidos }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="text-muted">Todavía no hay visitas registradas en este período.</div>
+  {% endif %}
+  <div class="vt-ayuda mt-3">
+    Para saber qué anuncio trajo a la gente, el enlace del anuncio lleva una etiqueta, por ejemplo:<br>
+    <code>https://www.ecoltura.com/?utm_source=instagram&amp;utm_campaign=navidad</code><br>
+    Sin etiqueta se detecta sola la red (Instagram, Facebook, Google, WhatsApp) o sale "Directo".
+  </div>
+</div>
+
+<script>
+(function () {
+  const serie = {{ serie|tojson }};
+  const lienzo = document.getElementById("vtGrafico");
+  if (!lienzo || typeof Chart === "undefined") return;
+  if (lienzo._grafico) lienzo._grafico.destroy();
+  lienzo._grafico = new Chart(lienzo, {
+    type: "line",
+    data: { labels: serie.dias, datasets: [
+      { label: "Entraron", data: serie.vistas, borderColor: "#3E6B22", backgroundColor: "rgba(62,107,34,.12)", fill: true, tension: .3, pointRadius: 2 },
+      { label: "Pedidos", data: serie.pedidos, borderColor: "#C77D2E", backgroundColor: "#C77D2E", tension: .3, pointRadius: 2 }
+    ]},
+    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+               scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+               plugins: { legend: { position: "bottom" } } }
+  });
+})();
+</script>
+{% endblock %}
