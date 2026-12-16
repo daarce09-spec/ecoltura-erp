@@ -80,6 +80,9 @@ def _texto_de(m):
     if tipo == "location":
         loc = m.get("location") or {}
         return f"[ubicación {loc.get('latitude')},{loc.get('longitude')}]"
+    if tipo == "order":
+        n = len((m.get("order") or {}).get("product_items") or [])
+        return f"[carrito de WhatsApp: {n} productos]"
     return f"[{tipo}]"
 
 
@@ -101,6 +104,7 @@ def webhook_recibir():
         datos = json.loads(cuerpo or b"{}")
     except ValueError:
         return jsonify(ok=True)
+    nuevos = []          # mensajes que llegan por primera vez (Meta a veces repite)
     try:
         with obtener_conexion() as conn:
             cur = conn.cursor()
@@ -117,6 +121,8 @@ def webhook_recibir():
                                        ON CONFLICT (wamid) DO NOTHING""",
                                     (m.get("id"), m.get("from"), nombres.get(m.get("from")),
                                      m.get("type"), _texto_de(m)[:4000], json.dumps(m)[:20000]))
+                        if cur.rowcount == 1:
+                            nuevos.append((m, nombres.get(m.get("from"))))
                     # Mensajes que Sando escribe desde la app (coexistencia)
                     for m in v.get("message_echoes") or []:
                         cur.execute("""INSERT INTO whatsapp_mensajes
@@ -132,6 +138,14 @@ def webhook_recibir():
             conn.commit()
     except Exception as ex:
         print("Webhook WhatsApp: no se pudo guardar:", ex)
+        nuevos = []
+    # Carritos del catálogo → pedidos (en segundo plano; ver modulos/whatsapp_carrito.py)
+    if nuevos:
+        try:
+            from modulos.whatsapp_carrito import procesar_en_fondo
+            procesar_en_fondo(nuevos)
+        except Exception as ex:
+            print("Webhook WhatsApp: no se pudo procesar el carrito:", ex)
     # Siempre 200: si no, Meta reintenta y termina desactivando el webhook
     return jsonify(ok=True)
 
