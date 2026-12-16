@@ -213,6 +213,12 @@ def index():
 #  El "id" es el id del producto en Ecoltura: así, cuando un cliente manda un carrito
 #  por WhatsApp, se sabe exactamente qué producto pidió.
 # ─────────────────────────────────────────────
+# Categorías que Meta no permite en el catálogo (Políticas de comercio: "animales y productos de
+# origen animal" incluye huevos, carne y pescado crudos). Se siguen vendiendo en la tienda y por
+# mensaje; solo no se publican en WhatsApp, para no acumular rechazos en la cuenta de comercio.
+CATEGORIAS_FUERA_DE_META = {"huevos"}
+
+
 def productos_catalogo(base):
     """Productos que van al catálogo de WhatsApp (los mismos que lee Meta cada hora).
     Lista de dicts: id, titulo, detalle, en_stock, precio (por kg si se vende por gramo),
@@ -259,6 +265,8 @@ def productos_catalogo(base):
 
     salida = []
     for pid, nombre, categoria, unidad, descripcion, precio, grupo_id, stock, variante, destacado in filas:
+        if (categoria or "").strip().lower() in CATEGORIAS_FUERA_DE_META:
+            continue                     # Meta no permite venderlos en su catálogo (ver arriba)
         foto = pid if tiene_foto(pid) else foto_grupo.get(grupo_id)
         if not foto or not tiene_foto(foto):
             continue                     # Meta no acepta productos sin foto
