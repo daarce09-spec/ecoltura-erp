@@ -4,7 +4,8 @@ Visitas a la tienda (para medir la publicidad).
 
 La tienda manda avisos cortos a /api/visita-tienda:
   tipo "evento"   → vista (entró), carrito (primer producto), checkout (abrió "Terminar tu
-                    pedido"), pedido (lo mandó)
+                    pedido"), pedido (lo mandó), mipedido (revisó su pedido en curso),
+                    finca (reservó una visita a la finca)
   tipo "producto" → abrió (ver) o agregó (agregar) un producto
   tipo "busqueda" → lo que escribió en el buscador y cuántos resultados le salieron
 Cada visitante es un código al azar guardado en su navegador. No se guarda la IP.
@@ -27,7 +28,7 @@ from db.conexion import obtener_conexion
 
 trafico_bp = Blueprint("trafico_bp", __name__)
 
-EVENTOS = ("vista", "carrito", "checkout", "pedido")
+EVENTOS = ("vista", "carrito", "checkout", "pedido", "mipedido", "finca")
 _LIMPIO = re.compile(r"[^a-z0-9_\-. ]+")
 _BOTS = re.compile(r"bot|crawl|spider|slurp|facebookexternalhit|preview|headless|lighthouse", re.I)
 SQL_CEL = "RIGHT(REGEXP_REPLACE(COALESCE(celular, ''), '[^0-9]', '', 'g'), 8)"
@@ -325,6 +326,25 @@ def datos(desde, hasta, agrupar):
                        WHERE evento = 'vista' AND cliente_id IS NULL AND dia BETWEEN %s AND %s""", rango)
         anonimos = cur.fetchone()[0]
 
+        # Qué vino a hacer cada persona (lo más importante que hizo en el período)
+        cur.execute("""SELECT BOOL_OR(evento = 'pedido'), BOOL_OR(evento = 'checkout'), BOOL_OR(evento = 'carrito'),
+                              BOOL_OR(evento = 'mipedido'), BOOL_OR(evento = 'finca')
+                       FROM trafico_web WHERE dia BETWEEN %s AND %s GROUP BY visitante""", rango)
+        motivos = {"pidio": 0, "no_termino": 0, "carrito": 0, "mipedido": 0, "finca": 0, "miro": 0}
+        for pidio, checkout, carrito, mipedido, finca in cur.fetchall():
+            if pidio:
+                motivos["pidio"] += 1
+            elif checkout:
+                motivos["no_termino"] += 1
+            elif carrito:
+                motivos["carrito"] += 1
+            elif finca:
+                motivos["finca"] += 1
+            elif mipedido:
+                motivos["mipedido"] += 1
+            else:
+                motivos["miro"] += 1
+
     etiquetas, vistas, carrito, pedidos = [], [], [], []
     p = _inicio(desde, agrupar)
     while p <= hasta:                                 # períodos sin visitas también salen (en cero)
@@ -340,7 +360,7 @@ def datos(desde, hasta, agrupar):
         "horas": [horas.get(h, 0) for h in range(24)],
         "dias_semana": {"etiquetas": DIAS_SEMANA, "valores": [dias_sem.get(i, 0) for i in range(1, 8)]},
         "aparatos": aparatos, "fuentes": fuentes, "productos": productos, "busquedas": busquedas,
-        "clientes": clientes, "anonimos": anonimos,
+        "clientes": clientes, "anonimos": anonimos, "motivos": motivos,
     }
 
 

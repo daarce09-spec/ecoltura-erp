@@ -291,5 +291,25 @@ setInterval(() => { if (!document.hidden) cargar(); }, 30000);
     }, true);
   })();
 </script>
+<script>
+  // Visitas a la tienda (Admin → Ventas → Visitas a la tienda): "revisó su pedido".
+  // Anónimo; no cuenta en los aparatos marcados con ?no_contar=1.
+  (function () {
+    try {
+      if (localStorage.getItem('eco_no_contar') === '1') return;
+      if (/bot|crawl|spider|headless/i.test(navigator.userAgent)) return;
+      var vid = localStorage.getItem('eco_vid');
+      if (!vid) {
+        vid = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2))).replace(/-/g, '');
+        localStorage.setItem('eco_vid', vid);
+      }
+      var cli = {};
+      try { cli = JSON.parse(localStorage.getItem('ecoltura_cliente') || '{}'); } catch (e) {}
+      var cuerpo = JSON.stringify({ v: vid, e: 'mipedido', f: 'directo', c: '',
+                                    cel: String(cli.celular || '').replace(/\D/g, '') });
+      if (navigator.sendBeacon) navigator.sendBeacon('/api/visita-tienda', new Blob([cuerpo], { type: 'application/json' }));
+    } catch (e) {}
+  })();
+</script>
 </body>
 </html>

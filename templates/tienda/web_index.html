@@ -3119,6 +3119,7 @@ function cantidadItemTexto(i) {
 async function abrirMiPedido() {
   const token = tokenActivo();
   if (!token) return;
+  medirVisita("mipedido");
   const cuerpo = document.getElementById("miPedidoCuerpo");
   cuerpo.textContent = "Cargando…";
   abrirModal("overlayMiPedido");
@@ -3357,6 +3358,7 @@ async function enviarReserva() {
     });
     const data = await r.json();
     if (data.ok) {
+      medirVisita("finca");
       alert(`¡Reservación recibida, ${nombre}! Te confirmamos por WhatsApp.`);
       document.getElementById("visNombre").value = "";
       document.getElementById("visCelular").value = "";
