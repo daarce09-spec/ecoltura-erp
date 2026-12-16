@@ -2234,6 +2234,29 @@ function medirProducto(id, accion) {
   _productosMedidos[clave] = 1;
   enviarVisita({ tipo: "producto", p: id, a: accion });
 }
+// Tiempo en la tienda: solo cuenta con la página a la vista y con actividad en los últimos 5 min
+let _vistaDesde = document.visibilityState === "visible" ? Date.now() : null, _segAcum = 0, _ultimaAct = Date.now();
+["pointerdown", "scroll", "keydown", "touchstart"].forEach(ev =>
+  window.addEventListener(ev, () => { _ultimaAct = Date.now(); }, { passive: true }));
+function _cortarTiempo() {
+  if (_vistaDesde) {
+    const fin = Math.min(Date.now(), _ultimaAct + 5 * 60 * 1000);
+    if (fin > _vistaDesde) _segAcum += (fin - _vistaDesde) / 1000;
+    _vistaDesde = null;
+  }
+}
+function _mandarTiempo() {
+  _cortarTiempo();
+  const s = Math.round(_segAcum);
+  if (s >= 1) { _segAcum = 0; enviarVisita({ tipo: "tiempo", s: s }); }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") _mandarTiempo();
+  else { _vistaDesde = Date.now(); _ultimaAct = Date.now(); }
+});
+window.addEventListener("pagehide", _mandarTiempo);
+setInterval(() => { if (document.visibilityState === "visible") { _mandarTiempo(); _vistaDesde = Date.now(); } }, 60000);
+
 let _relojBusqueda = null;
 function medirBusqueda(texto, resultados) {
   clearTimeout(_relojBusqueda);

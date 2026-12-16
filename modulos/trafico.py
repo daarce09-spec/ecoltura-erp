@@ -8,6 +8,7 @@ La tienda manda avisos cortos a /api/visita-tienda:
                     finca (reservó una visita a la finca)
   tipo "producto" → abrió (ver) o agregó (agregar) un producto
   tipo "busqueda" → lo que escribió en el buscador y cuántos resultados le salieron
+  tipo "tiempo"   → segundos con la tienda a la vista (si cambia de app no cuenta)
 Cada visitante es un código al azar guardado en su navegador. No se guarda la IP.
 Se cuenta una vez por visitante, por día y por evento / producto / búsqueda.
 
@@ -22,7 +23,7 @@ Pantalla en el Admin: /ventas/visitas-tienda (Ventas → Visitas a la tienda)
 """
 import re
 import unicodedata
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from flask import Blueprint, request, render_template, redirect
 from db.conexion import obtener_conexion
 
@@ -65,6 +66,14 @@ def asegurar_tabla():
                     producto_id INTEGER     NOT NULL,
                     accion      VARCHAR(8)  NOT NULL,
                     PRIMARY KEY (dia, visitante, producto_id, accion)
+                )
+            """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS trafico_tiempo (
+                    dia        DATE        NOT NULL,
+                    visitante  VARCHAR(40) NOT NULL,
+                    segundos   INTEGER     NOT NULL DEFAULT 0,
+                    PRIMARY KEY (dia, visitante)
                 )
             """)
             cur.execute("""
@@ -151,6 +160,19 @@ def registrar():
                 cur.execute(f"""INSERT INTO trafico_productos (dia, visitante, producto_id, accion)
                                 VALUES ({HOY_CR}::date, %s, %s, %s) ON CONFLICT DO NOTHING""",
                             (visitante, pid, accion))
+            elif tipo == "tiempo":
+                # Segundos con la tienda a la vista desde el último aviso (máx. 2 h por día)
+                try:
+                    seg = max(0, min(int(d.get("s") or 0), 1800))
+                except (TypeError, ValueError):
+                    seg = 0
+                if not seg:
+                    return "", 204
+                cur.execute(f"""INSERT INTO trafico_tiempo (dia, visitante, segundos)
+                                VALUES ({HOY_CR}::date, %s, %s)
+                                ON CONFLICT (dia, visitante) DO UPDATE
+                                SET segundos = LEAST(trafico_tiempo.segundos + EXCLUDED.segundos, 7200)""",
+                            (visitante, seg))
             elif tipo == "busqueda":
                 texto = _texto_busqueda(d.get("t"))
                 if len(texto) < 3:
@@ -226,6 +248,8 @@ def _inicio(d, agrupar):
 
 
 def _siguiente(d, agrupar):
+    if agrupar == "hora":
+        return d + timedelta(hours=1)
     if agrupar == "semana":
         return d + timedelta(days=7)
     if agrupar == "mes":
@@ -233,7 +257,13 @@ def _siguiente(d, agrupar):
     return d + timedelta(days=1)
 
 
-def _etiqueta(d, agrupar):
+def _hora_txt(h):
+    return f"{h % 12 or 12}{'a' if h < 12 else 'p'}"
+
+
+def _etiqueta(d, agrupar, varios_dias=False):
+    if agrupar == "hora":
+        return (f"{d.day:02d}/{d.month:02d} " if varios_dias else "") + _hora_txt(d.hour)
     if agrupar == "mes":
         return f"{MESES[d.month - 1]} {d.year}"
     if agrupar == "semana":
@@ -249,118 +279,244 @@ def _cuando(t):
     return f"{t.day:02d}/{t.month:02d} · {h}:{t.minute:02d} {'a. m.' if t.hour < 12 else 'p. m.'}"
 
 
-def datos(desde, hasta, agrupar):
+def _duracion(seg):
+    seg = int(round(seg or 0))
+    if seg < 60:
+        return f"{seg} s"
+    m, s = divmod(seg, 60)
+    return f"{m} min {s} s" if m < 10 and s else f"{m} min"
+
+
+def _mediana(valores):
+    v = sorted(x for x in valores if x)
+    if not v:
+        return 0
+    n = len(v)
+    return v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2
+
+
+# Qué vino a hacer cada visitante (lo más importante que hizo en el período)
+MOTIVOS = [
+    ("pidio", "Hicieron un pedido", ""),
+    ("no_termino", "Empezaron a pedir y no terminaron", "llegaron hasta sus datos"),
+    ("carrito", "Agregaron al carrito y se fueron", ""),
+    ("finca", "Reservaron una visita a la finca", ""),
+    ("mipedido", "Revisaron su pedido en curso", "clientes viendo cómo va su pedido"),
+    ("miro", "Solo miraron", "entraron y no tocaron nada"),
+]
+NOMBRE_MOTIVO = {m[0]: m[1] for m in MOTIVOS}
+SQL_MOTIVOS = """
+    SELECT visitante,
+           CASE WHEN BOOL_OR(evento = 'pedido')   THEN 'pidio'
+                WHEN BOOL_OR(evento = 'checkout') THEN 'no_termino'
+                WHEN BOOL_OR(evento = 'carrito')  THEN 'carrito'
+                WHEN BOOL_OR(evento = 'finca')    THEN 'finca'
+                WHEN BOOL_OR(evento = 'mipedido') THEN 'mipedido'
+                ELSE 'miro' END AS motivo
+    FROM trafico_web WHERE dia BETWEEN %s AND %s GROUP BY visitante
+"""
+TIEMPOS = [(0, 10, "Menos de 10 s"), (10, 60, "10 s a 1 min"), (60, 180, "1 a 3 min"),
+           (180, 600, "3 a 10 min"), (600, 10 ** 9, "Más de 10 min")]
+
+
+def _resumen_basico(cur, desde, hasta):
+    """Visitantes, pedidos y tiempo típico de un período (para comparar con el anterior)."""
+    cur.execute("""SELECT COUNT(DISTINCT visitante) FILTER (WHERE evento = 'vista'),
+                          COUNT(DISTINCT visitante) FILTER (WHERE evento = 'pedido')
+                   FROM trafico_web WHERE dia BETWEEN %s AND %s""", (desde, hasta))
+    vistas, pedidos = cur.fetchone()
+    cur.execute("""SELECT SUM(segundos) FROM trafico_tiempo WHERE dia BETWEEN %s AND %s
+                   GROUP BY visitante""", (desde, hasta))
+    tiempo = _mediana([r[0] for r in cur.fetchall()])
+    return {"vistas": vistas or 0, "pedidos": pedidos or 0, "tiempo": tiempo,
+            "conversion": (100.0 * pedidos / vistas) if vistas else 0.0}
+
+
+def _cambio(actual, antes, puntos=False):
+    """Texto y dirección del cambio contra el período anterior."""
+    if puntos:
+        dif = actual - antes
+        if abs(dif) < 0.05:
+            return {"txt": "igual", "dir": "igual"}
+        return {"txt": f"{'+' if dif > 0 else '−'}{abs(dif):.1f} pts", "dir": "sube" if dif > 0 else "baja"}
+    if not antes:
+        return {"txt": "nuevo" if actual else "—", "dir": "igual"}
+    pct = 100.0 * (actual - antes) / antes
+    if abs(pct) < 0.5:
+        return {"txt": "igual", "dir": "igual"}
+    return {"txt": f"{'+' if pct > 0 else '−'}{abs(pct):.0f}%", "dir": "sube" if pct > 0 else "baja"}
+
+
+def datos(desde, hasta, agrupar, segmento=""):
+    rango = (desde, hasta)
+    # Filtro de segmento ("solo los que pidieron", etc.) para todo el detalle
+    if segmento in NOMBRE_MOTIVO:
+        f_sql = f" AND visitante IN (SELECT visitante FROM ({SQL_MOTIVOS}) m WHERE motivo = %s)"
+        f_par = (desde, hasta, segmento)
+        ft_sql = f_sql.replace("visitante IN", "t.visitante IN")
+    else:
+        segmento, f_sql, f_par, ft_sql = "", "", (), ""
+
     with obtener_conexion() as conn:
         cur = conn.cursor()
-        rango = (desde, hasta)
 
+        # ── Cifras principales y comparación con el período anterior (siempre de todos)
+        actual = _resumen_basico(cur, desde, hasta)
+        largo = (hasta - desde).days + 1
+        antes = _resumen_basico(cur, desde - timedelta(days=largo), desde - timedelta(days=1))
+        kpis = {
+            "vistas": {"valor": actual["vistas"], "cambio": _cambio(actual["vistas"], antes["vistas"])},
+            "pedidos": {"valor": actual["pedidos"], "cambio": _cambio(actual["pedidos"], antes["pedidos"])},
+            "conversion": {"valor": f"{actual['conversion']:.1f}%",
+                           "cambio": _cambio(actual["conversion"], antes["conversion"], puntos=True)},
+            "tiempo": {"valor": _duracion(actual["tiempo"]) if actual["tiempo"] else "—",
+                       "cambio": _cambio(actual["tiempo"], antes["tiempo"])},
+        }
+
+        # ── Embudo (todos)
         cur.execute("""SELECT evento, COUNT(DISTINCT visitante) FROM trafico_web
                        WHERE dia BETWEEN %s AND %s GROUP BY evento""", rango)
         totales = {e: 0 for e in EVENTOS}
         totales.update({r[0]: r[1] for r in cur.fetchall()})
 
-        trunc = {"dia": "day", "semana": "week", "mes": "month"}[agrupar]
-        cur.execute(f"""SELECT date_trunc('{trunc}', dia)::date,
+        # ── Qué vinieron a hacer (todos)
+        cur.execute(f"SELECT motivo, COUNT(*) FROM ({SQL_MOTIVOS}) m GROUP BY motivo", rango)
+        conteo = {r[0]: r[1] for r in cur.fetchall()}
+        total_m = sum(conteo.values())
+        motivos = [{"clave": c, "texto": t, "ayuda": a, "n": conteo.get(c, 0),
+                    "pct": round(100.0 * conteo.get(c, 0) / total_m) if total_m else 0} for c, t, a in MOTIVOS]
+
+        # ── Desde aquí, todo respeta el segmento elegido
+        if agrupar == "hora":
+            cur.execute(f"""SELECT date_trunc('hour', creado),
+                                   COUNT(DISTINCT visitante) FILTER (WHERE evento = 'vista'),
+                                   COUNT(DISTINCT visitante) FILTER (WHERE evento = 'carrito'),
+                                   COUNT(DISTINCT visitante) FILTER (WHERE evento = 'pedido')
+                            FROM trafico_web WHERE dia BETWEEN %s AND %s {f_sql} GROUP BY 1""", rango + f_par)
+        else:
+            trunc = {"dia": "day", "semana": "week", "mes": "month"}[agrupar]
+            cur.execute(f"""SELECT date_trunc('{trunc}', dia)::date,
+                                   COUNT(DISTINCT visitante) FILTER (WHERE evento = 'vista'),
+                                   COUNT(DISTINCT visitante) FILTER (WHERE evento = 'carrito'),
+                                   COUNT(DISTINCT visitante) FILTER (WHERE evento = 'pedido')
+                            FROM trafico_web WHERE dia BETWEEN %s AND %s {f_sql} GROUP BY 1""", rango + f_par)
+        por_periodo = {r[0]: r[1:] for r in cur.fetchall()}
+
+        cur.execute(f"""WITH v AS (SELECT DISTINCT visitante FROM trafico_web
+                                   WHERE evento = 'vista' AND dia BETWEEN %s AND %s {f_sql}),
+                             p AS (SELECT t.visitante, MIN(t.dia) AS primera FROM trafico_web t
+                                   JOIN v ON v.visitante = t.visitante GROUP BY t.visitante)
+                        SELECT COUNT(*) FILTER (WHERE primera >= %s), COUNT(*) FILTER (WHERE primera < %s) FROM p""",
+                    rango + f_par + (desde, desde))
+        nuevos, volvieron = cur.fetchone()
+
+        cur.execute(f"""SELECT COALESCE(aparato, 'computadora'), COALESCE(sistema, 'Otro'), COUNT(DISTINCT visitante)
+                        FROM trafico_web WHERE evento = 'vista' AND dia BETWEEN %s AND %s {f_sql}
+                        GROUP BY 1, 2 ORDER BY 3 DESC""", rango + f_par)
+        aparatos = [{"aparato": r[0], "sistema": r[1], "n": r[2]} for r in cur.fetchall()]
+        total_ap = sum(a["n"] for a in aparatos)
+        for a in aparatos:
+            a["pct"] = round(100.0 * a["n"] / total_ap) if total_ap else 0
+
+        cur.execute(f"""SELECT hora, COUNT(*) FROM trafico_web
+                        WHERE evento = 'vista' AND hora IS NOT NULL AND dia BETWEEN %s AND %s {f_sql}
+                        GROUP BY hora""", rango + f_par)
+        horas = {r[0]: r[1] for r in cur.fetchall()}
+        cur.execute(f"""SELECT EXTRACT(ISODOW FROM dia)::int, COUNT(*) FROM trafico_web
+                        WHERE evento = 'vista' AND dia BETWEEN %s AND %s {f_sql} GROUP BY 1""", rango + f_par)
+        dias_sem = {r[0]: r[1] for r in cur.fetchall()}
+
+        cur.execute(f"""SELECT COALESCE(fuente, 'directo'), COALESCE(campana, ''),
                                COUNT(DISTINCT visitante) FILTER (WHERE evento = 'vista'),
                                COUNT(DISTINCT visitante) FILTER (WHERE evento = 'carrito'),
                                COUNT(DISTINCT visitante) FILTER (WHERE evento = 'pedido')
-                        FROM trafico_web WHERE dia BETWEEN %s AND %s GROUP BY 1""", rango)
-        por_periodo = {r[0]: r[1:] for r in cur.fetchall()}
+                        FROM trafico_web WHERE dia BETWEEN %s AND %s {f_sql}
+                        GROUP BY 1, 2 ORDER BY 3 DESC, 5 DESC LIMIT 30""", rango + f_par)
+        fuentes = [{"fuente": r[0], "campana": r[1], "vistas": r[2], "carrito": r[3], "pedidos": r[4],
+                    "conv": f"{100.0 * r[4] / r[2]:.0f}%" if r[2] else "—"} for r in cur.fetchall()]
 
-        # Nuevos: su primera visita (en toda la historia) cae dentro del período
-        cur.execute("""WITH v AS (SELECT DISTINCT visitante FROM trafico_web
-                                  WHERE evento = 'vista' AND dia BETWEEN %s AND %s),
-                            p AS (SELECT t.visitante, MIN(t.dia) AS primera FROM trafico_web t
-                                  JOIN v ON v.visitante = t.visitante GROUP BY t.visitante)
-                       SELECT COUNT(*) FILTER (WHERE primera >= %s), COUNT(*) FILTER (WHERE primera < %s) FROM p""",
-                    (desde, hasta, desde, desde))
-        nuevos, volvieron = cur.fetchone()
-
-        cur.execute("""SELECT COALESCE(aparato, 'computadora'), COALESCE(sistema, 'Otro'), COUNT(DISTINCT visitante)
-                       FROM trafico_web WHERE evento = 'vista' AND dia BETWEEN %s AND %s
-                       GROUP BY 1, 2 ORDER BY 3 DESC""", rango)
-        aparatos = [{"aparato": r[0], "sistema": r[1], "n": r[2]} for r in cur.fetchall()]
-
-        cur.execute("""SELECT hora, COUNT(*) FROM trafico_web
-                       WHERE evento = 'vista' AND hora IS NOT NULL AND dia BETWEEN %s AND %s
-                       GROUP BY hora""", rango)
-        horas = {r[0]: r[1] for r in cur.fetchall()}
-        cur.execute("""SELECT EXTRACT(ISODOW FROM dia)::int, COUNT(*) FROM trafico_web
-                       WHERE evento = 'vista' AND dia BETWEEN %s AND %s GROUP BY 1""", rango)
-        dias_sem = {r[0]: r[1] for r in cur.fetchall()}
-
-        cur.execute("""SELECT COALESCE(fuente, 'directo'), COALESCE(campana, ''),
-                              COUNT(DISTINCT visitante) FILTER (WHERE evento = 'vista'),
-                              COUNT(DISTINCT visitante) FILTER (WHERE evento = 'carrito'),
-                              COUNT(DISTINCT visitante) FILTER (WHERE evento = 'pedido')
-                       FROM trafico_web WHERE dia BETWEEN %s AND %s
-                       GROUP BY 1, 2 ORDER BY 3 DESC, 5 DESC LIMIT 30""", rango)
-        fuentes = [{"fuente": r[0], "campana": r[1], "vistas": r[2], "carrito": r[3], "pedidos": r[4]}
-                   for r in cur.fetchall()]
-
-        cur.execute("""SELECT p.nombre,
-                              COUNT(DISTINCT t.visitante) FILTER (WHERE t.accion = 'ver'),
-                              COUNT(DISTINCT t.visitante) FILTER (WHERE t.accion = 'agregar')
-                       FROM trafico_productos t JOIN productos p ON p.id = t.producto_id
-                       WHERE t.dia BETWEEN %s AND %s
-                       GROUP BY p.nombre ORDER BY 3 DESC, 2 DESC LIMIT 15""", rango)
+        cur.execute(f"""SELECT p.nombre,
+                               COUNT(DISTINCT t.visitante) FILTER (WHERE t.accion = 'ver'),
+                               COUNT(DISTINCT t.visitante) FILTER (WHERE t.accion = 'agregar')
+                        FROM trafico_productos t JOIN productos p ON p.id = t.producto_id
+                        WHERE t.dia BETWEEN %s AND %s {ft_sql}
+                        GROUP BY p.nombre ORDER BY 3 DESC, 2 DESC LIMIT 15""", rango + f_par)
         productos = [{"nombre": r[0], "ver": r[1], "agregar": r[2]} for r in cur.fetchall()]
 
-        cur.execute("""SELECT texto, COUNT(DISTINCT visitante), MIN(resultados) FROM trafico_busquedas
-                       WHERE dia BETWEEN %s AND %s GROUP BY texto
-                       ORDER BY (MIN(resultados) = 0) DESC, 2 DESC LIMIT 20""", rango)
+        cur.execute(f"""SELECT texto, COUNT(DISTINCT visitante), MIN(resultados) FROM trafico_busquedas
+                        WHERE dia BETWEEN %s AND %s {f_sql} GROUP BY texto
+                        ORDER BY (MIN(resultados) = 0) DESC, 2 DESC LIMIT 20""", rango + f_par)
         busquedas = [{"texto": r[0], "veces": r[1], "sin_resultados": r[2] == 0} for r in cur.fetchall()]
 
-        cur.execute("""SELECT c.id, c.nombre,
-                              COUNT(DISTINCT t.dia) FILTER (WHERE t.evento = 'vista'),
-                              MAX(t.creado),
-                              BOOL_OR(t.evento = 'carrito'), BOOL_OR(t.evento = 'pedido')
-                       FROM trafico_web t JOIN clientes c ON c.id = t.cliente_id
-                       WHERE t.dia BETWEEN %s AND %s
-                       GROUP BY c.id, c.nombre
-                       ORDER BY (BOOL_OR(t.evento = 'carrito') AND NOT BOOL_OR(t.evento = 'pedido')) DESC,
-                                MAX(t.creado) DESC LIMIT 60""", rango)
+        # ── Tiempo en la tienda
+        cur.execute(f"""SELECT t.visitante, SUM(t.segundos), COALESCE(m.motivo, 'miro')
+                        FROM trafico_tiempo t LEFT JOIN ({SQL_MOTIVOS}) m ON m.visitante = t.visitante
+                        WHERE t.dia BETWEEN %s AND %s {ft_sql}
+                        GROUP BY t.visitante, m.motivo""", rango + rango + f_par)
+        filas_t = cur.fetchall()
+        seg = [r[1] for r in filas_t]
+        tiempo = {
+            "tipico": _duracion(_mediana(seg)) if seg else "—",
+            "grupos": [sum(1 for x in seg if a <= x < b) for a, b, _ in TIEMPOS],
+            "etiquetas": [t[2] for t in TIEMPOS],
+            "pidieron": _duracion(_mediana([r[1] for r in filas_t if r[2] == "pidio"])) if any(r[2] == "pidio" for r in filas_t) else "—",
+            "no_pidieron": _duracion(_mediana([r[1] for r in filas_t if r[2] != "pidio"])) if any(r[2] != "pidio" for r in filas_t) else "—",
+        }
+
+        # ── Clientes conocidos
+        cur.execute(f"""SELECT c.id, c.nombre,
+                               COUNT(DISTINCT t.dia) FILTER (WHERE t.evento = 'vista'),
+                               MAX(t.creado),
+                               BOOL_OR(t.evento = 'carrito'), BOOL_OR(t.evento = 'pedido')
+                        FROM trafico_web t JOIN clientes c ON c.id = t.cliente_id
+                        WHERE t.dia BETWEEN %s AND %s {ft_sql}
+                        GROUP BY c.id, c.nombre
+                        ORDER BY (BOOL_OR(t.evento = 'carrito') AND NOT BOOL_OR(t.evento = 'pedido')) DESC,
+                                 MAX(t.creado) DESC LIMIT 60""", rango + f_par)
         clientes = [{"id": r[0], "nombre": r[1], "dias": r[2], "ultima": _cuando(r[3]),
                      "carrito": r[4], "pedido": r[5]} for r in cur.fetchall()]
-        cur.execute("""SELECT COUNT(DISTINCT visitante) FROM trafico_web
-                       WHERE evento = 'vista' AND cliente_id IS NULL AND dia BETWEEN %s AND %s""", rango)
+        cur.execute(f"""SELECT COUNT(DISTINCT visitante) FROM trafico_web
+                        WHERE evento = 'vista' AND cliente_id IS NULL AND dia BETWEEN %s AND %s {f_sql}""",
+                    rango + f_par)
         anonimos = cur.fetchone()[0]
+        cur.execute(f"SELECT {HOY_CR}")
+        ahora = cur.fetchone()[0]
 
-        # Qué vino a hacer cada persona (lo más importante que hizo en el período)
-        cur.execute("""SELECT BOOL_OR(evento = 'pedido'), BOOL_OR(evento = 'checkout'), BOOL_OR(evento = 'carrito'),
-                              BOOL_OR(evento = 'mipedido'), BOOL_OR(evento = 'finca')
-                       FROM trafico_web WHERE dia BETWEEN %s AND %s GROUP BY visitante""", rango)
-        motivos = {"pidio": 0, "no_termino": 0, "carrito": 0, "mipedido": 0, "finca": 0, "miro": 0}
-        for pidio, checkout, carrito, mipedido, finca in cur.fetchall():
-            if pidio:
-                motivos["pidio"] += 1
-            elif checkout:
-                motivos["no_termino"] += 1
-            elif carrito:
-                motivos["carrito"] += 1
-            elif finca:
-                motivos["finca"] += 1
-            elif mipedido:
-                motivos["mipedido"] += 1
-            else:
-                motivos["miro"] += 1
-
+    # ── Serie del gráfico (los períodos sin visitas también salen, en cero)
     etiquetas, vistas, carrito, pedidos = [], [], [], []
-    p = _inicio(desde, agrupar)
-    while p <= hasta:                                 # períodos sin visitas también salen (en cero)
+    if agrupar == "hora":
+        p = datetime.combine(desde, datetime.min.time())
+        fin = min(datetime.combine(hasta, datetime.min.time()) + timedelta(hours=23), ahora.replace(minute=0, second=0, microsecond=0))
+        varios = desde != hasta
+    else:
+        p, fin, varios = _inicio(desde, agrupar), hasta, False
+    while p <= fin:
         v, c, pe = por_periodo.get(p, (0, 0, 0))
-        etiquetas.append(_etiqueta(p, agrupar))
+        etiquetas.append(_etiqueta(p, agrupar, varios))
         vistas.append(v)
         carrito.append(c)
         pedidos.append(pe)
         p = _siguiente(p, agrupar)
+
+    embudo = []
+    base = totales["vista"] or 0
+    anterior = None
+    for clave, texto in (("vista", "Entraron a la tienda"), ("carrito", "Agregaron al carrito"),
+                         ("checkout", "Empezaron a pedir"), ("pedido", "Hicieron pedido")):
+        n = totales[clave]
+        embudo.append({"texto": texto, "n": n, "pct": round(100.0 * n / base) if base else 0,
+                       "paso": (f"{round(100.0 * n / anterior)}% del paso anterior" if anterior else "")})
+        anterior = n or None
+
     return {
-        "totales": totales, "nuevos": nuevos, "volvieron": volvieron,
+        "kpis": kpis, "embudo": embudo, "motivos": motivos, "segmento": segmento,
+        "segmento_nombre": NOMBRE_MOTIVO.get(segmento, ""),
+        "nuevos": nuevos, "volvieron": volvieron,
         "serie": {"etiquetas": etiquetas, "vistas": vistas, "carrito": carrito, "pedidos": pedidos},
-        "horas": [horas.get(h, 0) for h in range(24)],
+        "horas": {"etiquetas": [_hora_txt(h) for h in range(24)], "valores": [horas.get(h, 0) for h in range(24)]},
         "dias_semana": {"etiquetas": DIAS_SEMANA, "valores": [dias_sem.get(i, 0) for i in range(1, 8)]},
         "aparatos": aparatos, "fuentes": fuentes, "productos": productos, "busquedas": busquedas,
-        "clientes": clientes, "anonimos": anonimos, "motivos": motivos,
+        "tiempo": tiempo, "clientes": clientes, "anonimos": anonimos,
     }
 
 
@@ -374,27 +530,42 @@ def visitas_tienda():
     desde, hasta = _fecha(request.args.get("desde")), _fecha(request.args.get("hasta"))
     if rapido == "hoy":
         desde = hasta = hoy
+    elif rapido == "ayer":
+        desde = hasta = hoy - timedelta(days=1)
     elif rapido == "7":
         desde, hasta = hoy - timedelta(days=6), hoy
     elif rapido == "mes":
         desde, hasta = hoy.replace(day=1), hoy
     elif rapido == "90":
         desde, hasta = hoy - timedelta(days=89), hoy
-    elif not (desde and hasta):
+    elif rapido == "30" or not (desde and hasta):
         rapido, desde, hasta = "30", hoy - timedelta(days=29), hoy
+    else:
+        rapido = ""
     if desde > hasta:
         desde, hasta = hasta, desde
     if (hasta - desde).days > 366:
         desde = hasta - timedelta(days=366)
+    dias = (hasta - desde).days + 1
     agrupar = request.args.get("agrupar", "")
-    if agrupar not in ("dia", "semana", "mes"):
-        dias = (hasta - desde).days + 1
-        agrupar = "dia" if dias <= 45 else ("semana" if dias <= 180 else "mes")
-    d = datos(desde, hasta, agrupar)
-    vistas = d["totales"]["vista"] or 0
+    if agrupar not in ("hora", "dia", "semana", "mes") or (agrupar == "hora" and dias > 7):
+        agrupar = "hora" if dias <= 2 else ("dia" if dias <= 45 else ("semana" if dias <= 180 else "mes"))
+    segmento = request.args.get("seg", "")
+    d = datos(desde, hasta, agrupar, segmento)
+    # Parámetros para armar los enlaces sin perder lo elegido
+    base = {"desde": desde.isoformat(), "hasta": hasta.isoformat()}
+    if rapido:
+        base = {"r": rapido}
+    def url_con(**cambios):
+        """Enlace a esta misma pantalla cambiando solo lo indicado (período, agrupación o segmento)."""
+        from urllib.parse import urlencode
+        q = dict(base, agrupar=agrupar, seg=d["segmento"])
+        if "r" in cambios or "desde" in cambios:
+            q.pop("r", None), q.pop("desde", None), q.pop("hasta", None)
+            q.pop("agrupar", None)                      # al cambiar el período se elige la agrupación sola
+        q.update(cambios)
+        return "?" + urlencode({k: v for k, v in q.items() if v})
 
-    def pct(n):
-        return f"{(100.0 * n / vistas):.0f}%" if vistas else "—"
-
-    return render_template("visitas_tienda.html", d=d, rapido=rapido, agrupar=agrupar,
-                           desde=desde.isoformat(), hasta=hasta.isoformat(), pct=pct)
+    return render_template("visitas_tienda.html", d=d, rapido=rapido, agrupar=agrupar, dias=dias, url_con=url_con,
+                           desde=desde.isoformat(), hasta=hasta.isoformat(), base=base,
+                           periodo_txt=("hoy" if rapido == "hoy" else f"{desde.strftime('%d/%m/%Y')} al {hasta.strftime('%d/%m/%Y')}"))
