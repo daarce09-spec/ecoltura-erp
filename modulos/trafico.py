@@ -22,7 +22,7 @@ Pantalla en el Admin: /ventas/visitas-tienda (Ventas → Visitas a la tienda)
 import re
 import unicodedata
 from datetime import date, timedelta
-from flask import Blueprint, request, render_template
+from flask import Blueprint, request, render_template, redirect
 from db.conexion import obtener_conexion
 
 trafico_bp = Blueprint("trafico_bp", __name__)
@@ -184,6 +184,26 @@ def registrar():
     except Exception as ex:
         print("Visitas tienda: no se pudo guardar:", ex)
     return "", 204
+
+
+# ─────────────────────────────────────────────
+#  Enlaces cortos para redes y anuncios
+#  ecoltura.com/ig            → Instagram (perfil)
+#  ecoltura.com/ig/navidad    → Instagram, campaña "navidad"
+#  (fb = Facebook, wa = WhatsApp, go = Google, tk = TikTok)
+#  Llevan a la tienda con la etiqueta; la tienda la lee y la quita de la barra de direcciones.
+# ─────────────────────────────────────────────
+REDES = {"ig": "instagram", "fb": "facebook", "wa": "whatsapp", "go": "google", "tk": "tiktok"}
+
+
+def _ir(red, campana="perfil"):
+    campana = _limpio(campana, 60).replace(" ", "-") or "perfil"
+    return redirect(f"/?utm_source={REDES[red]}&utm_campaign={campana}", code=302)
+
+
+for _red in REDES:
+    trafico_bp.add_url_rule(f"/{_red}", f"ir_{_red}", lambda _r=_red: _ir(_r))
+    trafico_bp.add_url_rule(f"/{_red}/<campana>", f"ir_{_red}_campana", lambda campana, _r=_red: _ir(_r, campana))
 
 
 # ─────────────────────────────────────────────

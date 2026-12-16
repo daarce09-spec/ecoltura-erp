@@ -2168,6 +2168,15 @@ function fuenteVisita() {
   }
   const r = { f: f || "directo", c: c };
   try { sessionStorage.setItem("eco_fuente", JSON.stringify(r)); } catch (e) {}
+  // Ya se leyó la etiqueta: se quita de la barra de direcciones para que se vea limpia
+  try {
+    // (fbclid y gclid se dejan: los usan Meta y Google para saber qué anuncio fue)
+    if (q.has("utm_source") || q.has("utm_campaign")) {
+      ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"].forEach(k => q.delete(k));
+      const resto = q.toString();
+      history.replaceState(history.state, "", location.pathname + (resto ? "?" + resto : "") + location.hash);
+    }
+  } catch (e) {}
   return r;
 }
 const EVENTO_PIXEL = { carrito: "AddToCart", checkout: "InitiateCheckout", pedido: "Purchase" };

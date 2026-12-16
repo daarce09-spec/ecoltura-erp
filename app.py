@@ -109,6 +109,8 @@ RUTAS_PUBLICAS = (
     "/api/whatsapp/webhook",
     "/api/cuenta/", "/cuenta/",
     "/catalogo-whatsapp.csv", "/api/visita-tienda",
+    # Enlaces cortos de redes y anuncios (modulos/trafico.py): /ig, /ig/navidad, /fb, /wa, /go, /tk
+    "/ig", "/fb", "/wa", "/go", "/tk",
 )
 
 # ── Dominio principal de la tienda ────────────────────────────────
