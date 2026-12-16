@@ -226,7 +226,9 @@ def productos_catalogo(base):
                      WHERE producto_id = p.id AND tipo = 'C')
                  - (SELECT COALESCE(SUM(CASE WHEN tipo = 'F' THEN cantidad
                                              WHEN tipo = 'A' THEN -cantidad ELSE 0 END), 0)
-                      FROM inventario_movimientos WHERE producto_id = p.id) AS stock
+                      FROM inventario_movimientos WHERE producto_id = p.id) AS stock,
+                   COALESCE(to_jsonb(p)->>'nombre_variante', ''),
+                   COALESCE(to_jsonb(p)->>'destacado', 'false') = 'true'
             FROM productos p
             WHERE p.visible_web = TRUE AND p.id <> 118 AND COALESCE(p.precio, 0) > 0
             ORDER BY p.nombre
@@ -256,7 +258,7 @@ def productos_catalogo(base):
         return pid in con_foto or os.path.exists(os.path.join(CARPETA_FOTOS, f"{pid}.jpg"))
 
     salida = []
-    for pid, nombre, categoria, unidad, descripcion, precio, grupo_id, stock in filas:
+    for pid, nombre, categoria, unidad, descripcion, precio, grupo_id, stock, variante, destacado in filas:
         foto = pid if tiene_foto(pid) else foto_grupo.get(grupo_id)
         if not foto or not tiene_foto(foto):
             continue                     # Meta no acepta productos sin foto
@@ -272,7 +274,13 @@ def productos_catalogo(base):
         salida.append({"id": pid, "titulo": titulo, "detalle": detalle[:5000],
                        "en_stock": float(stock or 0) > 0, "precio": float(precio),
                        "link": f"{base}/?producto={pid}", "imagen": f"{base}/foto/producto/{foto}.jpg",
-                       "categoria": categoria})
+                       "categoria": categoria,
+                       # Opciones de un mismo producto (papaya pequeña / mediana / grande): Meta las
+                       # agrupa por item_group_id y muestra la opción (size) para elegir
+                       "grupo": f"g{grupo_id}" if grupo_id else "",
+                       "variante": (variante or "").strip()[:100] if grupo_id else "",
+                       # Los que Sandoval marca como destacados: conjunto "Destacados" en Meta
+                       "destacado": bool(destacado)})
     return salida
 
 
@@ -284,11 +292,13 @@ def catalogo_whatsapp():
     salida = io.StringIO()
     w = csv.writer(salida)
     w.writerow(["id", "title", "description", "availability", "condition", "price",
-                "link", "image_link", "brand", "product_type"])
+                "link", "image_link", "brand", "product_type", "item_group_id", "size", "custom_label_0"])
     for p in productos_catalogo(base):
         w.writerow([str(p["id"]), p["titulo"], p["detalle"],
                     "in stock" if p["en_stock"] else "out of stock", "new",
-                    f"{p['precio']:.2f} CRC", p["link"], p["imagen"], "Ecoltura", p["categoria"]])
+                    f"{p['precio']:.2f} CRC", p["link"], p["imagen"], "Ecoltura", p["categoria"],
+                    p["grupo"], p["variante"] or (p["titulo"] if p["grupo"] else ""),
+                    "destacado" if p["destacado"] else ""])
     resp = make_response(salida.getvalue())
     resp.headers["Content-Type"] = "text/csv; charset=utf-8"
     resp.headers["Cache-Control"] = "public, max-age=300"
