@@ -57,6 +57,9 @@ def _caminos():
 
 def configurado():
     return bool(os.environ.get("WHATSAPP_PHONE_ID")) and bool(_caminos())
+# Plantillas nuevas en vos: mismo nombre + "_vos" (pedido_recibido_vos…). Mientras Meta no las
+# apruebe, se usa la de siempre. Cuando todas estén aprobadas, se pueden borrar las viejas.
+SUFIJO_VOS = "_vos"
 UNA_VEZ = ("pedido_recibido", "pedido_cancelado", "pedido_en_camino", "pedido_en_ruta", "pedido_entregado")
 CON_BOTON = ("pedido_recibido", "pedido_actualizado", "pedido_en_camino", "pedido_en_ruta")
 A_DOMICILIO = ("pedido_en_camino", "pedido_en_ruta")
@@ -102,7 +105,7 @@ def _colones(x):
     return f"{float(x or 0):,.0f}".replace(",", ".")
 
 
-def _cuerpo(cel8, plantilla, idioma, nombre, total, token, extra=None, imagen=None):
+def _cuerpo(cel8, plantilla, idioma, nombre, total, token, extra=None, imagen=None, nombre_meta=None):
     params = [{"type": "text", "text": _primer_nombre(nombre)}]
     if plantilla in CON_TOTAL:
         params.append({"type": "text", "text": _colones(total)})
@@ -116,7 +119,7 @@ def _cuerpo(cel8, plantilla, idioma, nombre, total, token, extra=None, imagen=No
         comps.append({"type": "button", "sub_type": "url", "index": "0",
                       "parameters": [{"type": "text", "text": token or ""}]})
     return {"messaging_product": "whatsapp", "to": "506" + cel8, "type": "template",
-            "template": {"name": plantilla, "language": {"code": idioma}, "components": comps}}
+            "template": {"name": nombre_meta or plantilla, "language": {"code": idioma}, "components": comps}}
 
 
 def _post(cuerpo):
@@ -197,17 +200,24 @@ def _enviar(pedido_id, plantilla, extra=None, imagen=None, respaldo=False):
             return
         idiomas = [os.environ.get("WHATSAPP_IDIOMA", "").strip() or "es_CR"]
         idiomas += [i for i in ("es_CR", "es") if i not in idiomas]
-        for idioma in idiomas:
-            ok, resp = _post(_cuerpo(cel8, plantilla, idioma, nombre, total, token, extra, imagen))
-            if ok:
-                wamid = ((resp.get("messages") or [{}])[0]).get("id")
-                _anotar(pedido_id, plantilla, cel8, wamid, "enviado", resp)
-                print(f"WhatsApp {plantilla} → pedido #{pedido_id} enviado ({idioma}).")
-                return
-            err = resp.get("error") or {}
-            # 132001 = esa plantilla no existe en ese idioma: se prueba el siguiente código
-            if err.get("code") != 132001:
-                break
+        # Primero la versión en vos (plantilla_vos); si Meta todavía no la aprueba o no existe,
+        # sale la versión de siempre. Un error significa que no salió: reintentar no duplica.
+        err, resp = {}, {}
+        for nombre_meta in (plantilla + SUFIJO_VOS, plantilla):
+            for idioma in idiomas:
+                ok, resp = _post(_cuerpo(cel8, plantilla, idioma, nombre, total, token, extra, imagen, nombre_meta))
+                if ok:
+                    wamid = ((resp.get("messages") or [{}])[0]).get("id")
+                    resp["_plantilla"] = nombre_meta
+                    _anotar(pedido_id, plantilla, cel8, wamid, "enviado", resp)
+                    print(f"WhatsApp {nombre_meta} → pedido #{pedido_id} enviado ({idioma}).")
+                    return
+                err = resp.get("error") or {}
+                # 132001 = esa plantilla no existe en ese idioma: se prueba el siguiente código
+                if err.get("code") != 132001:
+                    break
+            if err.get("code") in _ERR_LLAVE:
+                break                               # la llave no sirve: no hay nada más que probar
         _anotar(pedido_id, plantilla, cel8, None, "error", resp)
         print(f"WhatsApp {plantilla} → pedido #{pedido_id} falló: {err.get('message') or resp}")
         # Mientras Meta no apruebe pedido_en_ruta, sale el aviso viejo (sin hora ni imagen)
