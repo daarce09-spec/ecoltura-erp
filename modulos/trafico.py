@@ -240,6 +240,14 @@ def _etiqueta(d, agrupar):
     return f"{d.day:02d}/{d.month:02d}"
 
 
+def _cuando(t):
+    """16/12 · 2:35 p. m. (la hora guardada ya es la de Costa Rica)."""
+    if not t:
+        return ""
+    h = t.hour % 12 or 12
+    return f"{t.day:02d}/{t.month:02d} · {h}:{t.minute:02d} {'a. m.' if t.hour < 12 else 'p. m.'}"
+
+
 def datos(desde, hasta, agrupar):
     with obtener_conexion() as conn:
         cur = conn.cursor()
@@ -304,14 +312,14 @@ def datos(desde, hasta, agrupar):
 
         cur.execute("""SELECT c.id, c.nombre,
                               COUNT(DISTINCT t.dia) FILTER (WHERE t.evento = 'vista'),
-                              MAX(t.dia),
+                              MAX(t.creado),
                               BOOL_OR(t.evento = 'carrito'), BOOL_OR(t.evento = 'pedido')
                        FROM trafico_web t JOIN clientes c ON c.id = t.cliente_id
                        WHERE t.dia BETWEEN %s AND %s
                        GROUP BY c.id, c.nombre
                        ORDER BY (BOOL_OR(t.evento = 'carrito') AND NOT BOOL_OR(t.evento = 'pedido')) DESC,
-                                MAX(t.dia) DESC LIMIT 60""", rango)
-        clientes = [{"id": r[0], "nombre": r[1], "dias": r[2], "ultima": r[3],
+                                MAX(t.creado) DESC LIMIT 60""", rango)
+        clientes = [{"id": r[0], "nombre": r[1], "dias": r[2], "ultima": _cuando(r[3]),
                      "carrito": r[4], "pedido": r[5]} for r in cur.fetchall()]
         cur.execute("""SELECT COUNT(DISTINCT visitante) FROM trafico_web
                        WHERE evento = 'vista' AND cliente_id IS NULL AND dia BETWEEN %s AND %s""", rango)

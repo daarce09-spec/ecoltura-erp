@@ -179,7 +179,7 @@
         <tr>
           <td>{{ c.nombre }}</td>
           <td class="text-end">{{ c.dias }}</td>
-          <td>{{ c.ultima.strftime('%d/%m') }}</td>
+          <td>{{ c.ultima }}</td>
           <td>{% if c.carrito %}<span class="vt-tag si">Sí</span>{% else %}—{% endif %}</td>
           <td>{% if c.pedido %}<span class="vt-tag si">Sí</span>{% elif c.carrito %}<span class="vt-tag no">No terminó</span>{% else %}—{% endif %}</td>
         </tr>
