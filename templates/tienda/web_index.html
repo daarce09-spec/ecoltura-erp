@@ -841,6 +841,14 @@
   {% if meta_pixel_id %}
   <!-- Píxel de Meta (publicidad en Facebook e Instagram): solo con la variable META_PIXEL_ID -->
   <script>
+  // Aparatos de la casa (?no_contar=1): no se le avisa nada a Meta
+  (function(){ try {
+    var q = new URLSearchParams(location.search);
+    if (q.get("no_contar") === "1") localStorage.setItem("eco_no_contar", "1");
+    if (q.get("contar") === "1") localStorage.removeItem("eco_no_contar");
+    window.ECO_NO_CONTAR = localStorage.getItem("eco_no_contar") === "1";
+  } catch (e) {} })();
+  if (!window.ECO_NO_CONTAR) {
   !function(f,b,e,v,n,t,s)
   {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
   n.callMethod.apply(n,arguments):n.queue.push(arguments)};
@@ -851,9 +859,8 @@
   'https://connect.facebook.net/en_US/fbevents.js');
   fbq('init', '{{ meta_pixel_id }}');
   fbq('track', 'PageView');
+  }
   </script>
-  <noscript><img height="1" width="1" style="display:none" alt=""
-  src="https://www.facebook.com/tr?id={{ meta_pixel_id }}&ev=PageView&noscript=1"/></noscript>
   {% endif %}
 </head>
 <body>
@@ -2164,7 +2171,25 @@ function fuenteVisita() {
   return r;
 }
 const EVENTO_PIXEL = { carrito: "AddToCart", checkout: "InitiateCheckout", pedido: "Purchase" };
+// Aparatos de la casa: abrir una vez www.ecoltura.com/?no_contar=1 en cada celular o
+// computadora de Ecoltura y ya no se cuentan sus visitas (con ?contar=1 se vuelve a contar).
+function noContar() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("no_contar") === "1") localStorage.setItem("eco_no_contar", "1");
+    if (q.get("contar") === "1") localStorage.removeItem("eco_no_contar");
+    return localStorage.getItem("eco_no_contar") === "1";
+  } catch (e) { return false; }
+}
+const NO_CONTAR_VISITAS = noContar();
+if (/[?&](no_contar|contar)=1/.test(location.search)) {
+  document.addEventListener("DOMContentLoaded", () => {
+    const msj = NO_CONTAR_VISITAS ? "Listo: las visitas de este aparato ya no se cuentan." : "Listo: las visitas de este aparato se vuelven a contar.";
+    if (typeof mostrarToast === "function") mostrarToast(msj, "ok"); else alert(msj);
+  });
+}
 function enviarVisita(datos) {
+  if (NO_CONTAR_VISITAS) return;
   const cuerpo = JSON.stringify(Object.assign({ v: visitanteId() }, datos));
   try {
     if (navigator.sendBeacon) navigator.sendBeacon("/api/visita-tienda", new Blob([cuerpo], { type: "application/json" }));
@@ -2177,6 +2202,7 @@ function celularGuardado() {
   catch (e) { return ""; }
 }
 function medirVisita(evento, valor) {
+  if (NO_CONTAR_VISITAS) return;
   try {
     if (evento !== "pedido") {
       if (sessionStorage.getItem("eco_m_" + evento)) return;
