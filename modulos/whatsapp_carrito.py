@@ -17,7 +17,9 @@ Pedidos por el catálogo de WhatsApp.
      La ubicación nueva se guarda en su ficha solo si no tenía una (si no, vale solo para
      ese pedido). Al final se manda pedido_recibido.
    Si no contesta, el pedido queda igual en el kanban (a domicilio, "ubicación pendiente").
-3. Si el cliente escribe solo "catálogo", "menú" o "quiero pedir", se le manda una lista
+3. Al confirmar se le pregunta si tiene alguna preferencia [Sin preferencias]. Lo que escriba en
+   los siguientes 30 minutos se agrega a las notas del pedido ("📝 …").
+4. Si el cliente escribe solo "catálogo", "menú" o "quiero pedir", se le manda una lista
    ordenada por secciones (Verduras, Frutas…) con los productos que más se venden (máx. 30).
 
 Variables en Railway (Admin):
@@ -88,11 +90,16 @@ def procesar(m, nombre_perfil=None):
             return elegir_entrega(tel, int(partes[2]), partes[1])
         if len(partes) == 3 and partes[0] == "ubi" and partes[2].isdigit():
             return confirmar_ubicacion(tel, int(partes[2]), partes[1])
+        if len(partes) == 3 and partes[0] == "nota" and partes[2].isdigit():
+            return sin_preferencias(tel, int(partes[2]))
     if tipo == "location":
         loc = m.get("location") or {}
         return recibir_ubicacion(tel, loc.get("latitude"), loc.get("longitude"))
-    if tipo == "text" and _normal((m.get("text") or {}).get("body")) in PALABRAS_CATALOGO:
-        return mandar_catalogo(tel)
+    if tipo == "text":
+        cuerpo = (m.get("text") or {}).get("body") or ""
+        if _normal(cuerpo) in PALABRAS_CATALOGO:
+            return mandar_catalogo(tel)
+        return anotar_preferencia(tel, cuerpo)
     return None
 
 
@@ -340,7 +347,7 @@ def elegir_entrega(telefono, pedido_id, opcion):
         conn.commit()
 
     if opcion == "fer":
-        WA.avisar(pedido_id, "pedido_recibido")
+        confirmado(telefono, pedido_id)
     elif falta_punto:
         pedir_ubicacion(telefono, pedido_id)
     else:
@@ -402,7 +409,7 @@ def confirmar_ubicacion(telefono, pedido_id, opcion):
     if opcion == "otra":
         pedir_ubicacion(telefono, pedido_id, otra=True)
     else:
-        WA.avisar(pedido_id, "pedido_recibido")
+        confirmado(telefono, pedido_id)
     return pedido_id
 
 
@@ -435,7 +442,83 @@ def recibir_ubicacion(telefono, lat, lng):
             cur.execute("""UPDATE clientes SET lat = %s, lng = %s WHERE id = %s AND lat IS NULL""",
                         (round(lat, 6), round(lng, 6), cliente_id))
         conn.commit()
+    confirmado(telefono, pedido_id)
+    return pedido_id
+
+
+# ── Preferencias (el carrito de WhatsApp no tiene espacio para notas) ──
+MINUTOS_NOTA = 30
+SIN_NOTA = {"no", "nada", "ninguna", "ninguno", "no gracias", "gracias", "muchas gracias", "ok", "okay",
+            "listo", "dale", "perfecto", "si", "pura vida", "esta bien", "todo bien", "sin preferencias"}
+
+
+def confirmado(telefono, pedido_id):
+    """El pedido quedó completo: pedido_recibido y la pregunta de preferencias (una sola vez)."""
     WA.avisar(pedido_id, "pedido_recibido")
+    if _hay(pedido_id, "carrito_nota"):
+        return
+    cuerpo = {
+        "type": "interactive",
+        "interactive": {
+            "type": "button",
+            "body": {"text": f"Su pedido #{pedido_id} quedó confirmado. ¿Tiene alguna preferencia? "
+                             "(por ejemplo, qué tan madura la fruta). Escríbala aquí."},
+            "action": {"buttons": [
+                {"type": "reply", "reply": {"id": f"nota:no:{pedido_id}", "title": "Sin preferencias"}},
+            ]},
+        },
+    }
+    _mandar(telefono, cuerpo, "carrito_nota", pedido_id)
+
+
+def _hay(pedido_id, etiqueta):
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("""SELECT 1 FROM whatsapp_mensajes WHERE pedido_id = %s AND plantilla = %s
+                           AND wamid IS NOT NULL LIMIT 1""", (pedido_id, etiqueta))
+            return cur.fetchone() is not None
+    except Exception:
+        return False
+
+
+def _esperando_nota(cur, cel8):
+    """Pedido al que se le preguntó la preferencia hace menos de 30 min y no la cerró."""
+    cur.execute("""SELECT m.pedido_id FROM whatsapp_mensajes m JOIN pedidos p ON p.id = m.pedido_id
+                   WHERE m.plantilla = 'carrito_nota' AND m.telefono = %s AND m.wamid IS NOT NULL
+                     AND m.recibido > NOW() - (%s * INTERVAL '1 minute') AND p.estado = 'Pendiente'
+                     AND NOT EXISTS (SELECT 1 FROM whatsapp_mensajes f WHERE f.pedido_id = m.pedido_id
+                                     AND f.plantilla = 'carrito_nota_fin')
+                   ORDER BY m.id DESC LIMIT 1""", ("506" + cel8, MINUTOS_NOTA))
+    fila = cur.fetchone()
+    return fila[0] if fila else None
+
+
+def anotar_preferencia(telefono, texto):
+    cel8 = WA._cel8(telefono)
+    texto = " ".join((texto or "").split())[:300]
+    if not cel8 or not texto:
+        return None
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        pedido_id = _esperando_nota(cur, cel8)
+        if not pedido_id:
+            return None
+        if _normal(texto) in SIN_NOTA:
+            conn.rollback()
+            return sin_preferencias(telefono, pedido_id)
+        cur.execute("UPDATE pedidos SET notas = COALESCE(notas, '') || %s WHERE id = %s",
+                    (f" 📝 {texto}", pedido_id))
+        conn.commit()
+    if not _hay(pedido_id, "carrito_nota_ok"):     # se contesta solo la primera vez
+        _texto(telefono, "Anotado ✅ Si quiere agregar algo más, escríbalo aquí.", "carrito_nota_ok", pedido_id)
+    return pedido_id
+
+
+def sin_preferencias(telefono, pedido_id):
+    if _hay(pedido_id, "carrito_nota_fin"):
+        return None
+    _texto(telefono, "Perfecto, ¡gracias! Le avisamos cuando su pedido vaya en camino.", "carrito_nota_fin", pedido_id)
     return pedido_id
 
 
