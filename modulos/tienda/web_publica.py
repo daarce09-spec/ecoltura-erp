@@ -1092,7 +1092,7 @@ def api_pedido_editar(token):
         return jsonify({"ok": False, "error": "El pedido tiene datos inválidos."}), 400
     nuevos.pop(ID_EXPRESS, None)
     if not nuevos:
-        return jsonify({"ok": False, "error": "El pedido no puede quedar vacío. Si ya no lo quiere, puede cancelarlo."}), 400
+        return jsonify({"ok": False, "error": "El pedido no puede quedar vacío. Si ya no lo querés, podés cancelarlo."}), 400
 
     with obtener_conexion() as conn:
         cur = conn.cursor()

@@ -904,9 +904,9 @@
   <div class="hero">
     <div class="hero-contenido">
       <div class="kicker">Finca familiar · Costa Rica</div>
-      <h1>De la finca, <em>hasta su mesa.</em></h1>
-      <p>Cultivado de manera regenerativa por productores locales y entregado hasta la puerta de su casa.
-         Alimento en su punto exacto, de nuestra familia para la suya.</p>
+      <h1>De la finca, <em>hasta tu mesa.</em></h1>
+      <p>Cultivado de manera regenerativa por productores locales y entregado hasta la puerta de tu casa.
+         Alimento en su punto exacto, de nuestra familia para la tuya.</p>
       <a class="cta-hero" href="#tienda" onclick="event.preventDefault();document.getElementById('tienda').scrollIntoView({behavior:'smooth'})">Ver los productos</a>
       <!-- Link "Conocer la finca" oculto temporalmente — reactivar quitando este comentario
       <a class="cta-linea" href="#" onclick="irPagina('finca');return false;">Conocer la finca</a>
@@ -1018,19 +1018,19 @@
     </div>
 
     <aside class="resumen" id="resumen">
-      <div class="resumen-titulo">Su pedido</div>
+      <div class="resumen-titulo">Tu pedido</div>
       <div id="notaAgregar" class="nota-agregar" style="display:none"></div>
       <div id="zonaResumen"><div class="res-vacio">Aún no ha agregado productos.</div></div>
       <!-- Express (envío) fijo debajo de la lista: siempre visible, aunque la lista tenga scroll -->
       <div id="zonaExpress"></div>
       <div class="total-res"><span>Total</span><span id="totalRes">₡0</span></div>
       <button class="btn-enviar-pedido" id="btnEnviarPedido" onclick="abrirModalConfirmacion()">Continuar con mi pedido</button>
-      <div class="micro">Le contactaremos por WhatsApp para coordinar el pago y la entrega.</div>
+      <div class="micro">Te escribimos por WhatsApp para coordinar el pago y la entrega.</div>
     </aside>
   </div>
 
   <a class="wa-flotante oculto" href="https://wa.me/50689935973?text=Hola%2C%20tengo%20una%20consulta" target="_blank" rel="noopener"
-     aria-label="Escríbanos por WhatsApp" title="Escríbanos por WhatsApp">
+     aria-label="Escribinos por WhatsApp" title="Escribinos por WhatsApp">
     <i class="bi bi-whatsapp" aria-hidden="true"></i>
   </a>
   <div class="barra-movil" onclick="tocarBarraMovil()">
@@ -1088,11 +1088,11 @@
     <div class="pasos-cab">
       <div class="pasos-top">
         <button type="button" class="pasos-volver" id="pasosVolver" onclick="pasoAtras()" aria-label="Volver">←</button>
-        <div class="pasos-titulo" id="tituloConfirm">Terminar su pedido</div>
+        <div class="pasos-titulo" id="tituloConfirm">Terminar tu pedido</div>
         <button type="button" class="pasos-cerrar" onclick="cerrarModal('overlayConfirm')" aria-label="Cerrar">✕</button>
       </div>
       <div class="pasos-barra" id="pasosBarra">
-        <div class="pb" data-n="1"><i></i>1. Sus datos</div>
+        <div class="pb" data-n="1"><i></i>1. Tus datos</div>
         <div class="pb" data-n="2"><i></i>2. Entrega</div>
         <div class="pb" data-n="3"><i></i>3. Confirmar</div>
       </div>
@@ -1102,15 +1102,15 @@
       <!-- PASO 1: datos -->
       <section class="paso-sec" data-paso="1">
         <h3 class="paso-preg">¿A nombre de quién va el pedido?</h3>
-        <p class="paso-ayuda">Lo usamos para avisarle por WhatsApp cuando su pedido vaya en camino.</p>
+        <p class="paso-ayuda">Lo usamos para avisarte por WhatsApp cuando tu pedido vaya en camino.</p>
         <div class="recordado" id="pasoRecordado" style="display:none">
           <div class="rec-hola" id="recHola"></div>
-          <div class="rec-sub">Ya tenemos sus datos de la vez pasada:</div>
+          <div class="rec-sub">Ya tenemos tus datos de la vez pasada:</div>
           <div class="rec-dato" id="recDato"></div>
           <div class="rec-correo" id="recCorreoTxt" style="display:none"></div>
           <!-- Sin correo guardado: se le ofrece aquí mismo, dentro de la tarjeta -->
           <div class="campo rec-campo" id="campoRecCorreo" style="display:none">
-            <label for="recCorreo">¿Quiere recibir el comprobante por correo? <span class="opc">(opcional)</span></label>
+            <label for="recCorreo">¿Querés recibir el comprobante por correo? <span class="opc">(opcional)</span></label>
             <input type="email" id="recCorreo" placeholder="nombre@correo.com" autocomplete="email" inputmode="email" maxlength="120" enterkeyhint="done">
             <div class="campo-error" role="alert"></div>
           </div>
@@ -1118,20 +1118,20 @@
         </div>
         <div id="camposDatos">
           <div class="campo" id="campoCel">
-            <label for="pedCelular">Su celular</label>
+            <label for="pedCelular">Tu celular</label>
             <input type="tel" id="pedCelular" placeholder="8888-7777" enterkeyhint="next">
             <div class="campo-pista">Son 8 números. Puede ser el de WhatsApp.</div>
             <div class="campo-error" role="alert"></div>
           </div>
           <div class="campo" id="campoNom">
-            <label for="pedNombre">Su nombre</label>
+            <label for="pedNombre">Tu nombre</label>
             <input type="text" id="pedNombre" placeholder="Ej: María Rodríguez" autocomplete="name" maxlength="80" enterkeyhint="next">
             <div class="campo-error" role="alert"></div>
           </div>
           <div class="campo" id="campoCor">
-            <label for="pedCorreo">Su correo <span class="opc">(opcional)</span></label>
+            <label for="pedCorreo">Tu correo <span class="opc">(opcional)</span></label>
             <input type="email" id="pedCorreo" placeholder="nombre@correo.com" autocomplete="email" inputmode="email" maxlength="120" enterkeyhint="done">
-            <div class="campo-pista">Le enviamos ahí el comprobante de su pedido.</div>
+            <div class="campo-pista">Te mandamos ahí el comprobante de tu pedido.</div>
             <div class="campo-error" role="alert"></div>
           </div>
         </div>
@@ -1139,8 +1139,8 @@
 
       <!-- PASO 2: entrega -->
       <section class="paso-sec" data-paso="2">
-        <h3 class="paso-preg">¿Cómo recibe su pedido?</h3>
-        <p class="paso-ayuda">Toque una opción.</p>
+        <h3 class="paso-preg">¿Cómo recibís tu pedido?</h3>
+        <p class="paso-ayuda">Tocá una opción.</p>
         <div id="bloqueEntrega" class="bloque-entrega">
           <div class="entrega-opc" id="entregaOpc">
             <button type="button" class="ent-btn on" data-ent="domicilio" onclick="elegirEntrega('domicilio')"><span class="ent-ic">🏠</span><span class="ent-tx"><b>Me lo llevan a la casa</b><small>Entrega a domicilio</small></span><span class="ent-radio"></span></button>
@@ -1148,7 +1148,7 @@
           </div>
           <div id="notaFeria" class="nota-feria" style="display:none">🧺 Lo recoge en la <b>Feria San Ramón</b>. Sin costo de envío.</div>
           <div id="bloqueDomicilio">
-            <div class="campo-lab">¿Dónde queda su casa?</div>
+            <div class="campo-lab">¿Dónde queda tu casa?</div>
             <input type="hidden" id="pedDireccion" value="">
             <button type="button" class="btn-ubicacion" id="btnUbicacion" onclick="ubicacionDesdeConfirm()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.6"/></svg><span id="txtUbicacion">Marcar mi casa en el mapa</span></button>
             <div class="campo-error" id="errorUbicacion" role="alert"></div>
@@ -1162,10 +1162,10 @@
 
       <!-- PASO 3: confirmar -->
       <section class="paso-sec" data-paso="3">
-        <h3 class="paso-preg" id="pregConfirm">Revise y envíe</h3>
-        <p class="paso-ayuda" id="ayudaConfirm">Si algo está mal, toque <b>Cambiar</b>.</p>
+        <h3 class="paso-preg" id="pregConfirm">Revisá y enviá</h3>
+        <p class="paso-ayuda" id="ayudaConfirm">Si algo está mal, tocá <b>Cambiar</b>.</p>
         <div class="rev-caja" id="revDatos">
-          <div class="rev-tit"><span>Sus datos</span><button type="button" onclick="irPaso(1)">Cambiar</button></div>
+          <div class="rev-tit"><span>Tus datos</span><button type="button" onclick="irPaso(1)">Cambiar</button></div>
           <div class="rev-fila" id="revDatosTxt"></div>
         </div>
         <div class="rev-caja" id="revEntrega">
@@ -1173,17 +1173,17 @@
           <div class="rev-fila" id="revEntregaTxt"></div>
         </div>
         <div class="rev-caja">
-          <div class="rev-tit"><span>Sus productos</span><button type="button" onclick="cambiarProductos()">Cambiar</button></div>
+          <div class="rev-tit"><span>Tus productos</span><button type="button" onclick="cambiarProductos()">Cambiar</button></div>
           <div class="modal-detalle" id="modalDetalle"></div>
         </div>
         <div class="campo" id="campoNotasProd">
-          <label for="pedNotasProd">¿Alguna indicación sobre sus productos? <span class="opc">(opcional)</span></label>
+          <label for="pedNotasProd">¿Alguna indicación sobre tus productos? <span class="opc">(opcional)</span></label>
           <textarea id="pedNotasProd" rows="2" maxlength="300" placeholder="Ej: bananos pintos, aguacates para el fin de semana"></textarea>
         </div>
         <div class="bloque-correo" id="bloqueCorreoConfirm" style="display:none"></div>
         <div id="tsCaja" class="ts-caja"></div>
         <div class="campo-error" id="tsError" role="alert"></div>
-        <div class="modal-nota">Paga al recibir: efectivo o SINPE Móvil. Le escribimos por WhatsApp para coordinar.</div>
+        <div class="modal-nota">Pagás al recibir: efectivo o SINPE Móvil. Te escribimos por WhatsApp para coordinar.</div>
       </section>
     </div>
 
@@ -1192,7 +1192,7 @@
       <button type="button" class="btn-paso" id="btnConfirmar" onclick="enviarPedido()">Confirmar y enviar</button>
       <a class="pasos-ayuda" id="pasosAyuda" href="https://wa.me/50689935973" target="_blank" rel="noopener" onclick="armarAyudaWa(this)">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.8-1.1-4.5-4-4.7-4.2-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.1 1 2.1 1.3 2.4 1.4.3.2.5.1.6 0l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.2z"/></svg>
-        ¿Necesita ayuda? Escríbanos
+        ¿Necesitás ayuda? Escribinos
       </a>
     </div>
   </div>
@@ -1344,7 +1344,7 @@
   <div class="hero-finca">
     <div class="contenido">
       <div class="kicker" style="font-size:.68rem;letter-spacing:4px;text-transform:uppercase;color:rgba(255,255,255,.82);font-weight:600">Finca familiar · Costa Rica</div>
-      <h1>Conozca la finca detrás de su comida.</h1>
+      <h1>Conocé la finca detrás de tu comida.</h1>
       <p>Tres generaciones cultivando sin químicos, con paciencia y respeto por la tierra.</p>
     </div>
   </div>
@@ -1357,9 +1357,9 @@
         <p>ECOLTURA nació del deseo de producir alimento de verdad: sin químicos, con paciencia
            y con respeto por la tierra que nos da de comer. Lo que empezó como una huerta para
            la casa hoy alimenta a decenas de familias de nuestra comunidad.</p>
-        <p>Trabajamos con un modelo de <b>cosecha por encargo</b>: usted pide, nosotros cosechamos.
+        <p>Trabajamos con un modelo de <b>cosecha por encargo</b>: vos pedís, nosotros cosechamos.
            Eso significa menos desperdicio, productos en su punto exacto de maduración y un trato
-           directo donde usted sabe quién cultivó lo que está en su mesa.</p>
+           directo donde sabés quién cultivó lo que está en tu mesa.</p>
         <p>Además de las hortalizas y frutas de temporada, producimos lácteos artesanales en
            pequeños lotes, con la misma filosofía: limpio, fresco y local.</p>
         <div class="semillas">
@@ -1413,7 +1413,7 @@
         <div class="valor">
           <div class="num">No. 3</div>
           <h4>Trato directo</h4>
-          <p>Sin intermediarios: el precio justo llega al productor y la frescura llega a su mesa.</p>
+          <p>Sin intermediarios: el precio justo llega al productor y la frescura llega a tu mesa.</p>
         </div>
       </div>
     </div>
@@ -1424,8 +1424,8 @@
       <div>
         <span class="eyebrow">Agroturismo familiar</span>
         <h2 class="titulo-seccion" style="color:#fff">Visite la finca</h2>
-        <p>Abrimos las puertas para que su familia viva una mañana de campo: caminar entre los
-           cultivos, cosechar con sus propias manos y probar lo que la tierra da.</p>
+        <p>Abrimos las puertas para que tu familia viva una mañana de campo: caminar entre los
+           cultivos, cosechar con tus propias manos y probar lo que la tierra da.</p>
         <ul>
           <li>Recorrido guiado por los cultivos y el módulo de lácteos</li>
           <li>Cosecha participativa: se lleva lo que cosecha</li>
@@ -1452,7 +1452,7 @@
         </div>
         <!-- Formulario original, oculto temporalmente — reactivar quitando este comentario
         <label>Nombre completo</label>
-        <input type="text" id="visNombre" placeholder="Su nombre">
+        <input type="text" id="visNombre" placeholder="Tu nombre">
         <label>Celular</label>
         <input type="tel" id="visCelular" placeholder="Para contactarle por WhatsApp">
         <label>Cantidad de personas</label>
@@ -1512,7 +1512,7 @@
 </footer>
 
 <div id="aviso-version" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;background:#2E7D32;color:#fff;padding:12px 16px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.3);font:600 14px sans-serif;text-align:center;cursor:pointer" onclick="location.reload()">
-  Hay una versión nueva disponible — toque aquí para actualizar
+  Hay una versión nueva disponible — tocá aquí para actualizar
 </div>
 <script>
 (function(){
@@ -2398,7 +2398,7 @@ function validarPaso1() {
     var rec = document.getElementById("recCorreo"), v = rec.value.trim();
     if (document.getElementById("campoRecCorreo").style.display !== "none" && v) {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(v)) {
-        errorCampo("campoRecCorreo", "👆 Revise el correo, parece mal escrito.");
+        errorCampo("campoRecCorreo", "👆 Revisá el correo, parece mal escrito.");
         llevarA(rec); return false;
       }
       document.getElementById("pedCorreo").value = v;
@@ -2409,14 +2409,14 @@ function validarPaso1() {
   var primero = null, d = digitosCel();
   var nom = document.getElementById("pedNombre"), cor = document.getElementById("pedCorreo");
   if (d.length !== 8) {
-    errorCampo("campoCel", d.length ? "👆 Faltan números: son 8 y lleva " + d.length + "." : "👆 Escriba aquí su número de celular.");
+    errorCampo("campoCel", d.length ? "👆 Faltan números: son 8 y lleva " + d.length + "." : "👆 Escribí aquí tu número de celular.");
     primero = document.getElementById("pedCelular");
   } else errorCampo("campoCel", "");
-  if (nom.value.trim().length < 2) { errorCampo("campoNom", "👆 Escriba aquí su nombre."); primero = primero || nom; }
+  if (nom.value.trim().length < 2) { errorCampo("campoNom", "👆 Escribí aquí tu nombre."); primero = primero || nom; }
   else errorCampo("campoNom", "");
   var c = cor.value.trim();
   if (c && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(c)) {
-    errorCampo("campoCor", "👆 Revise el correo, parece mal escrito.");
+    errorCampo("campoCor", "👆 Revisá el correo, parece mal escrito.");
     primero = primero || cor;
   } else errorCampo("campoCor", "");
   if (primero) { llevarA(primero); return false; }
@@ -2428,7 +2428,7 @@ function validarPaso2() {
   if (entrega === "feria") return true;
   if ((ubicacion && ubicacionConfirmada) || sinUbicacionAceptada) return true;
   // Falta el punto: se abre el mapa y, al confirmarlo, se sigue al paso 3
-  err.textContent = "👆 Falta marcar su casa en el mapa.";
+  err.textContent = "👆 Falta marcar tu casa en el mapa.";
   err.classList.add("ver");
   pasoTrasMapa = 3;
   ubicacionDesdeConfirm();
@@ -2446,8 +2446,8 @@ function irPaso(n) {
   document.getElementById("pasosVolver").classList.toggle("oculto", n === 1 || !!modoEdicion);
   document.getElementById("btnPasoSig").style.display = n === 3 ? "none" : "";
   document.getElementById("btnConfirmar").style.display = n === 3 ? "" : "none";
-  if (n === 1) { prepararPaso1(); document.getElementById("tituloConfirm").textContent = "Terminar su pedido"; }
-  if (n === 2) { elegirEntrega(entrega); pintarBotonUbicacion(); document.getElementById("tituloConfirm").textContent = "Terminar su pedido"; }
+  if (n === 1) { prepararPaso1(); document.getElementById("tituloConfirm").textContent = "Terminar tu pedido"; }
+  if (n === 2) { elegirEntrega(entrega); pintarBotonUbicacion(); document.getElementById("tituloConfirm").textContent = "Terminar tu pedido"; }
   if (n === 3) { pintarConfirmacion(); prepararBloqueCorreo(); pintarRevision(); if (!modoEdicion) prepararTurnstile(); }
   document.getElementById("pasosCuerpo").scrollTop = 0;
 }
@@ -2467,7 +2467,7 @@ function pintarRevision() {
   var editar = !!modoEdicion;
   document.getElementById("revDatos").style.display = editar ? "none" : "";
   document.getElementById("revEntrega").style.display = editar ? "none" : "";
-  document.getElementById("pregConfirm").textContent = editar ? "Revise los cambios" : "Revise y envíe";
+  document.getElementById("pregConfirm").textContent = editar ? "Revisá los cambios" : "Revisá y enviá";
   document.getElementById("ayudaConfirm").style.display = editar ? "none" : "";
   document.getElementById("campoNotasProd").style.display = editar ? "none" : "";
   if (editar) return;
@@ -2476,7 +2476,7 @@ function pintarRevision() {
   document.getElementById("revEntregaTxt").textContent = entrega === "feria"
     ? "🧺 La recoge en la Feria San Ramón"
     : ((ubicacion && ubicacionConfirmada) ? "🏠 A domicilio · casa marcada en el mapa"
-                                          : "🏠 A domicilio · le pedimos la ubicación por WhatsApp");
+                                          : "🏠 A domicilio · te pedimos la ubicación por WhatsApp");
 }
 // Ayuda por WhatsApp con el carrito ya escrito en el mensaje
 function armarAyudaWa(a) {
@@ -2495,7 +2495,7 @@ function armarAyudaWa(a) {
 // reabrir = true: se vuelve al paso donde estaba (por ejemplo, después del mapa)
 function abrirModalConfirmacion(reabrir) {
   asegurarExpress();
-  if (lineasReales().length === 0) { alert(modoEdicion ? "El pedido no puede quedar vacío. Si ya no lo querés, podés cancelarlo desde «Mi pedido»." : "Agregue al menos un producto."); return; }
+  if (lineasReales().length === 0) { alert(modoEdicion ? "El pedido no puede quedar vacío. Si ya no lo querés, podés cancelarlo desde «Mi pedido»." : "Agregá al menos un producto."); return; }
   document.getElementById("bloqueEntrega").style.display = modoEdicion ? "none" : "";
   if (modoEdicion) irPaso(3);
   else if (reabrir === true) irPaso(pasoActual);
@@ -2659,8 +2659,8 @@ function usarGPS(silencioso) {
     // puede fallar por kilómetros: si el margen de error pasa de 300 m no se usa.
     if (pos.coords.accuracy && pos.coords.accuracy > 300) {
       if (!ubicacion) document.getElementById("mapaAyuda").textContent =
-        "No pudimos ver con exactitud dónde está. Busque su barrio o un lugar cercano, o mueva el mapa hasta que el pin quede sobre su casa.";
-      if (!silencioso) alert("Este aparato no da una ubicación exacta. Busque su barrio arriba del mapa o mueva el mapa a mano.");
+        "No pudimos ver con exactitud dónde estás. Buscá tu barrio o un lugar cercano, o mové el mapa hasta que el pin quede sobre tu casa.";
+      if (!silencioso) alert("Este aparato no da una ubicación exacta. Buscá tu barrio arriba del mapa o mové el mapa a mano.");
       return;
     }
     mapaPorGPS = true;
@@ -2767,7 +2767,7 @@ function prepararBloqueCorreo() {
   const caja = document.getElementById("bloqueCorreoConfirm");
   if (modoEdicion) { caja.style.display = "none"; return; }
   const correo = document.getElementById("pedCorreo").value.trim();
-  if (correo) { cajaCorreo(caja, "Le enviaremos el comprobante a", correo); return; }
+  if (correo) { cajaCorreo(caja, "Te mandamos el comprobante a", correo); return; }
   caja.innerHTML = ""; caja.style.display = "none"; return;   // el correo ya se ofreció en el paso 1
   caja.innerHTML = '<div class="fila">' + ICONO_SOBRE +
     '<div class="txt"><div class="tit">¿Querés el comprobante por correo?</div>' +
@@ -2940,7 +2940,7 @@ async function enviarPedido() {
       alert("Error: " + data.error);
     }
   } catch(e) {
-    alert("Error de conexión. Por favor intente de nuevo.");
+    alert("Error de conexión. Por favor intentá de nuevo.");
   }
   btn.disabled = false; btn.textContent = modoEdicion ? "Guardar cambios" : "Confirmar y enviar";
 }
@@ -3112,7 +3112,7 @@ async function refrescarFranjaPedido() {
     const nProd = (d.items || []).filter(i => !i.envio).length;
     document.getElementById("franjaTitulo").textContent = "Tu pedido está en preparación";
     document.getElementById("franjaDetalle").textContent = d.viernes
-      ? "Lo estamos preparando con cariño 🌱 ¿Un cambio? Escríbanos por WhatsApp"
+      ? "Lo estamos preparando con cariño 🌱 ¿Un cambio? Escribinos por WhatsApp"
       : `${nProd} producto${nProd === 1 ? "" : "s"} · ₡${Math.round(d.total).toLocaleString('es-CR')}`;
     document.getElementById("franjaSalir").style.display = "none";
     franja.style.display = "flex";
@@ -3180,7 +3180,7 @@ async function cargarFechasVisita() {
     const r = await fetch("/api/visitas/fechas");
     const fechas = await r.json();
     if (fechas.length === 0) {
-      cont.innerHTML = '<div class="sin-fechas">No hay fechas habilitadas por el momento. Escríbanos por WhatsApp.</div>';
+      cont.innerHTML = '<div class="sin-fechas">No hay fechas habilitadas por el momento. Escribinos por WhatsApp.</div>';
       return;
     }
     cont.innerHTML = fechas.map(f => {
@@ -3205,9 +3205,9 @@ async function enviarReserva() {
   const nombre   = document.getElementById("visNombre").value.trim();
   const celular  = document.getElementById("visCelular").value.trim();
   const personas = parseInt(document.getElementById("visPersonas").value);
-  if (!nombre || !celular)      { alert("Indique su nombre y celular."); return; }
+  if (!nombre || !celular)      { alert("Indicá tu nombre y celular."); return; }
   if (celular.replace(/\D/g, "").length !== 8) { alert("El celular debe tener 8 dígitos."); return; }
-  if (!fechaSeleccionadaId)     { alert("Seleccione una fecha disponible."); return; }
+  if (!fechaSeleccionadaId)     { alert("Elegí una fecha disponible."); return; }
 
   try {
     const r = await fetch("/api/visitas/reservar", {
@@ -3216,7 +3216,7 @@ async function enviarReserva() {
     });
     const data = await r.json();
     if (data.ok) {
-      alert(`¡Reservación recibida, ${nombre}! Le confirmaremos por WhatsApp.`);
+      alert(`¡Reservación recibida, ${nombre}! Te confirmamos por WhatsApp.`);
       document.getElementById("visNombre").value = "";
       document.getElementById("visCelular").value = "";
       fechaSeleccionadaId = null;
