@@ -132,6 +132,14 @@
       overscroll-behavior: contain;
       padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
     }
+    /* #main-content ocupa todo el ancho (así la rueda del mouse también hace scroll
+       sobre los márgenes de los lados) y el contenido queda centrado con relleno,
+       al mismo ancho que el .container de Bootstrap. */
+    @media (min-width: 576px)  { main#main-content.container { max-width: none; padding-left: max(12px, calc((100% - 540px) / 2 + 12px));  padding-right: max(12px, calc((100% - 540px) / 2 + 12px)); } }
+    @media (min-width: 768px)  { main#main-content.container { padding-left: max(12px, calc((100% - 720px) / 2 + 12px));  padding-right: max(12px, calc((100% - 720px) / 2 + 12px)); } }
+    @media (min-width: 992px)  { main#main-content.container { padding-left: max(12px, calc((100% - 960px) / 2 + 12px));  padding-right: max(12px, calc((100% - 960px) / 2 + 12px)); } }
+    @media (min-width: 1200px) { main#main-content.container { padding-left: max(12px, calc((100% - 1140px) / 2 + 12px)); padding-right: max(12px, calc((100% - 1140px) / 2 + 12px)); } }
+    @media (min-width: 1400px) { main#main-content.container { padding-left: max(12px, calc((100% - 1320px) / 2 + 12px)); padding-right: max(12px, calc((100% - 1320px) / 2 + 12px)); } }
     /* El logo aparece de inmediato sin parpadeo de reflow */
     .navbar-logo {
       height: 42px; width: auto;

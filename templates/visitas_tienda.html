@@ -6,13 +6,16 @@
   .vt { --verde:#3E6B22; --verde-os:#2E5117; --verde-cl:#9BBF6A; --naranja:#C77D2E;
         --suave:#F6FAF2; --borde:#E6EEDD; --tinta:#1f2a19; --tinta2:#5b6b52; --tinta3:#8a9a80; }
   .vt-card { background:#fff; border-radius:16px; padding:18px 20px; border:1px solid var(--borde);
-             box-shadow:0 1px 3px rgba(30,50,20,.04); margin-bottom:16px; }
+             box-shadow:0 1px 3px rgba(30,50,20,.04); margin-bottom:16px; min-width:0; }
   .vt-tit { font-weight:700; color:var(--verde-os); font-size:.95rem; margin:0 0 2px; }
   .vt-sub { font-size:.78rem; color:var(--tinta3); margin-bottom:12px; }
+  .vt-seccion { font-size:.72rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
+                color:var(--tinta3); margin:26px 0 10px; display:flex; align-items:center; gap:10px; }
+  .vt-seccion::after { content:""; flex:1; height:1px; background:var(--borde); }
 
   /* Filtros: una fila arriba, fija al bajar */
   .vt-filtros { position:sticky; top:0; z-index:5; background:rgba(250,252,248,.96); backdrop-filter:blur(6px);
-                padding:10px 0; margin-bottom:14px; border-bottom:1px solid var(--borde);
+                padding:10px 0; margin-bottom:6px; border-bottom:1px solid var(--borde);
                 display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .vt-chips { display:flex; gap:6px; flex-wrap:wrap; }
   .vt-chips a, .vt-chips span { text-decoration:none; font-size:.8rem; font-weight:600; padding:6px 12px;
@@ -22,20 +25,27 @@
   .vt-rango { display:flex; gap:6px; align-items:center; margin-left:auto; }
   .vt-rango input { border:1px solid var(--borde); border-radius:10px; padding:5px 8px; font-size:.8rem; background:#fff; }
   .vt-rango button { background:var(--verde); color:#fff; border:0; border-radius:10px; padding:6px 12px; font-size:.8rem; font-weight:600; }
+  .vt-ver { display:flex; gap:8px; align-items:center; flex-wrap:wrap; width:100%; padding-top:8px; border-top:1px dashed var(--borde); }
+  .vt-ver .t { font-size:.78rem; color:var(--tinta2); font-weight:700; }
+  .vt-ver select { border:1px solid var(--borde); border-radius:999px; padding:5px 12px; font-size:.8rem;
+                   color:var(--verde-os); font-weight:600; background:#fff; max-width:240px; }
+  .vt-ver select.activo { border-color:var(--verde); background:#EFF5EA; }
   @media (max-width: 760px) {
     .vt-rango { margin-left:0; width:100%; } .vt-rango input { flex:1; min-width:0; }
-    /* En el celular los botones van en una sola línea que se desliza de lado */
-    .vt-chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; max-width:100%; }
+    .vt-chips { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; max-width:100%; }
     .vt-chips::-webkit-scrollbar { display:none; }
-    .vt-filtros { flex-wrap:wrap; }
+    .vt-ver select { flex:1; min-width:0; max-width:none; }
   }
 
-  /* Cifras principales */
+  /* Cifras */
   .vt-kpis { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:16px; }
   @media (max-width: 760px) { .vt-kpis { grid-template-columns:repeat(2, 1fr); } }
-  .vt-kpi { background:#fff; border:1px solid var(--borde); border-radius:16px; padding:14px 16px; }
+  .vt-kpi { background:#fff; border:1px solid var(--borde); border-radius:16px; padding:14px 16px; min-width:0; }
   .vt-kpi .l { font-size:.78rem; color:var(--tinta2); font-weight:600; }
-  .vt-kpi .v { font-size:1.75rem; font-weight:800; color:var(--tinta); line-height:1.15; margin:2px 0 4px; letter-spacing:-.01em; }
+  .vt-kpi .v { font-size:1.65rem; font-weight:800; color:var(--tinta); line-height:1.15; margin:2px 0 4px;
+               letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  @media (max-width: 760px) { .vt-kpi .v { font-size:1.3rem; } }
+  .vt-kpi .p { font-size:.74rem; color:var(--tinta3); }
   .vt-delta { font-size:.75rem; font-weight:700; display:inline-flex; align-items:center; gap:3px; flex-wrap:wrap; }
   .vt-delta.sube { color:#2E7D32; } .vt-delta.baja { color:#B3261E; } .vt-delta.igual { color:var(--tinta3); }
   .vt-delta small { font-weight:500; color:var(--tinta3); }
@@ -52,7 +62,7 @@
   .vt-paso .barra i { display:block; height:14px; border-radius:4px; background:var(--verde); min-width:2px; }
   .vt-paso .pie { font-size:.72rem; color:var(--tinta3); margin-top:2px; }
 
-  /* Lista con barra (motivos, aparatos) */
+  /* Listas con barra */
   .vt-item { display:block; text-decoration:none; color:inherit; padding:7px 8px; margin:0 -8px; border-radius:10px; }
   a.vt-item:hover { background:var(--suave); }
   .vt-item.activo { background:#EFF5EA; outline:1.5px solid var(--verde); }
@@ -62,17 +72,12 @@
   .vt-mini { height:6px; border-radius:3px; background:var(--suave); margin-top:5px; overflow:hidden; }
   .vt-mini i { display:block; height:6px; border-radius:3px; background:var(--verde); }
 
-  /* Segmento */
-  .vt-seg { display:flex; gap:10px; align-items:center; margin:4px 0 14px; min-width:0; }
-  .vt-seg .vt-chips { min-width:0; }
-  .vt-seg .t { font-size:.8rem; color:var(--tinta2); font-weight:700; white-space:nowrap; }
-
   .vt-cab { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; }
   .vt-graf { position:relative; height:260px; }
   .vt-graf.chico { height:200px; }
   .vt-tabla { width:100%; border-collapse:collapse; }
-  .vt-tabla th { font-size:.74rem; color:var(--tinta3); font-weight:700; text-transform:uppercase; letter-spacing:.03em;
-                 padding:6px 8px; border-bottom:1px solid var(--borde); }
+  .vt-tabla th { font-size:.72rem; color:var(--tinta3); font-weight:700; text-transform:uppercase; letter-spacing:.03em;
+                 padding:6px 8px; border-bottom:1px solid var(--borde); white-space:nowrap; }
   .vt-tabla td { font-size:.85rem; padding:8px; border-bottom:1px solid #F1F5ED; color:var(--tinta); }
   .vt-tabla tr:last-child td { border-bottom:0; }
   .vt-tag { font-size:.7rem; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
@@ -83,30 +88,29 @@
   .vt-ayuda { font-size:.78rem; color:var(--tinta2); }
   .vt-ayuda code { background:var(--suave); color:var(--verde-os); padding:1px 6px; border-radius:6px; }
   .vt-par { display:flex; gap:12px; margin-bottom:12px; }
-  .vt-par > div { flex:1; background:var(--suave); border-radius:12px; padding:10px 12px; }
-  .vt-par .n { font-size:1.2rem; font-weight:800; color:var(--tinta); white-space:nowrap; }
-  @media (max-width: 760px) { .vt-par { gap:8px; } .vt-par > div { padding:8px; } .vt-par .n { font-size:.95rem; } }
+  .vt-par > div { flex:1; background:var(--suave); border-radius:12px; padding:10px 12px; min-width:0; }
+  .vt-par .n { font-size:1.15rem; font-weight:800; color:var(--tinta); white-space:nowrap; }
   .vt-par .t { font-size:.74rem; color:var(--tinta2); }
+  @media (max-width: 760px) { .vt-par { gap:8px; } .vt-par > div { padding:8px; } .vt-par .n { font-size:.95rem; } }
+  .vt-tablaver summary { font-size:.75rem; color:var(--verde); cursor:pointer; margin-top:8px; }
+  .vt-link { color:var(--verde-os); font-weight:600; text-decoration:none; border-bottom:1px dashed #b9cba8; }
   .vt-btn-chico { font-size:.72rem; font-weight:700; color:var(--tinta2); background:#fff; border:1px solid var(--borde);
-                  border-radius:999px; padding:3px 10px; white-space:nowrap; }
+                  border-radius:999px; padding:3px 10px; white-space:nowrap; text-decoration:none; }
   .vt-btn-chico:hover { border-color:#B3261E; color:#B3261E; }
   .vt-btn-link { font-size:.72rem; background:none; border:0; color:var(--verde); text-decoration:underline; padding:0 4px; }
-  .vt-cli select { border:1px solid var(--borde); border-radius:999px; padding:5px 10px; font-size:.8rem; color:var(--verde); font-weight:600; background:#fff; max-width:200px; }
-  .vt-link { color:var(--verde-os); font-weight:600; text-decoration:none; border-bottom:1px dashed #b9cba8; }
-  .vt-recorrido { border-color:var(--verde); }
-  .vt-dia { border-left:3px solid var(--borde); padding:2px 0 2px 12px; margin:10px 0; }
+
+  /* Vista de un cliente */
+  .vt-cliente { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;
+                background:#EFF5EA; border:1px solid var(--verde); border-radius:16px; padding:14px 18px; margin:10px 0 16px; }
+  .vt-cliente .nom { font-size:1.25rem; font-weight:800; color:var(--verde-os); }
+  .vt-cliente .sub { font-size:.8rem; color:var(--tinta2); }
+  .vt-cliente a { color:var(--verde-os); font-weight:700; text-decoration:none; white-space:nowrap; }
+  .vt-dia { border-left:3px solid var(--borde); padding:2px 0 2px 12px; margin:12px 0; }
   .vt-dia-f { font-weight:700; font-size:.85rem; color:var(--tinta); }
   .vt-dia-f small { font-weight:500; color:var(--tinta3); }
   .vt-dia ul { list-style:none; padding:0; margin:4px 0 0; }
   .vt-dia li { font-size:.82rem; color:var(--tinta); padding:2px 0; }
   .vt-dia li small { color:var(--tinta3); }
-  .vt-hist { background:#FAFCF8; border:1px solid var(--borde); border-radius:12px; padding:12px 14px; margin:10px 0 6px; }
-  .vt-hist .vt-par > div { background:#fff; }
-  @media (max-width: 760px) { .vt-hist .vt-par { flex-wrap:wrap; } .vt-hist .vt-par > div { flex:1 1 40%; } }
-  .vt-filtrado { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#EFF5EA;
-                 border:1px solid var(--verde); border-radius:12px; padding:8px 14px; margin-bottom:12px; font-size:.85rem; color:var(--verde-os); }
-  .vt-filtrado a { color:var(--verde-os); font-weight:700; text-decoration:none; white-space:nowrap; }
-  .vt-tablaver summary { font-size:.75rem; color:var(--verde); cursor:pointer; margin-top:8px; }
 </style>
 
 <div class="vt">
@@ -119,7 +123,7 @@
   <a href="/menu/ventas" class="btn btn-outline-secondary btn-sm">← Ventas</a>
 </div>
 
-<!-- FILTROS (todo lo de abajo usa este período) -->
+<!-- FILTROS: período + qué ver. Todo lo de abajo los usa. -->
 <div class="vt-filtros">
   <div class="vt-chips">
     {% for clave, texto in [('hoy','Hoy'), ('ayer','Ayer'), ('7','7 días'), ('30','30 días'), ('mes','Este mes'), ('90','90 días')] %}
@@ -130,18 +134,109 @@
     <input type="date" name="desde" value="{{ desde }}" aria-label="Desde">
     <input type="date" name="hasta" value="{{ hasta }}" aria-label="Hasta">
     {% if d.segmento %}<input type="hidden" name="seg" value="{{ d.segmento }}">{% endif %}
+    {% if d.cliente %}<input type="hidden" name="cli" value="{{ d.cliente.id }}">{% endif %}
     <button type="submit">Ver</button>
+  </form>
+  <form class="vt-ver" method="get">
+    {% for k, v in base.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <span class="t">Ver:</span>
+    <select name="seg" onchange="this.form.submit()" aria-label="Grupo" class="{{ 'activo' if d.segmento }}" {{ 'disabled' if d.cliente }}>
+      <option value="">Todas las personas</option>
+      {% for m in d.motivos %}<option value="{{ m.clave }}" {{ 'selected' if d.segmento == m.clave }}>{{ m.texto }}</option>{% endfor %}
+    </select>
+    <select name="cli" onchange="this.form.submit()" aria-label="Cliente" class="{{ 'activo' if d.cliente }}">
+      <option value="">Todos los clientes</option>
+      {% for c in d.lista_clientes %}<option value="{{ c.id }}" {{ 'selected' if d.cliente and d.cliente.id == c.id }}>{{ c.nombre }}</option>{% endfor %}
+    </select>
   </form>
 </div>
 
 {% if d.cliente %}
-<div class="vt-filtrado">
-  <span>Mostrando solo a <b>{{ d.cliente.nombre }}</b></span>
-  <a href="{{ url_con(cli='') }}">Ver a todos ✕</a>
+{# ═══════════════════════  VISTA DE UN CLIENTE  ═══════════════════════ #}
+{% set h = d.cliente.historial %}
+<div class="vt-cliente">
+  <div>
+    <div class="nom">{{ d.cliente.nombre }}</div>
+    <div class="sub">Cliente desde {{ h.primera }}{% if h.cada %} · compra {{ h.cada }}{% endif %}</div>
+  </div>
+  <a href="{{ url_con(cli='') }}">← Ver a todos</a>
+</div>
+
+<div class="vt-seccion">Compras (de siempre)</div>
+<div class="vt-kpis">
+  <div class="vt-kpi"><div class="l">Compras</div><div class="v">{{ h.compras }}</div><div class="p">ventas registradas</div></div>
+  <div class="vt-kpi"><div class="l">Total comprado</div><div class="v">{{ h.total }}</div><div class="p">desde {{ h.primera }}</div></div>
+  <div class="vt-kpi"><div class="l">Por compra</div><div class="v">{{ h.promedio }}</div><div class="p">en promedio</div></div>
+  <div class="vt-kpi"><div class="l">Última compra</div><div class="v">{{ h.ultima }}</div><div class="p">{{ h.cada or '—' }}</div></div>
+</div>
+
+<div class="vt-fila">
+  <div class="vt-card">
+    <div class="vt-tit">Sus pedidos</div>
+    <div class="vt-sub">Los más recientes · tocá el número para abrirlo</div>
+    {% if h.pedidos %}
+    <div class="table-responsive">
+      <table class="vt-tabla">
+        <thead><tr><th>Pedido</th><th>Fecha</th><th>Por</th><th>Entrega</th><th class="text-end">Total</th><th>Estado</th></tr></thead>
+        <tbody>{% for p in h.pedidos %}
+          <tr><td><a class="vt-link" href="/admin/pedidos/{{ p.id }}">#{{ p.id }}</a></td><td style="white-space:nowrap">{{ p.fecha }}</td>
+              <td>{{ p.origen }}</td><td>{{ p.entrega }}</td><td class="text-end" style="white-space:nowrap">{{ p.total }}</td>
+              <td><span class="vt-tag {{ 'cero' if p.cancelado else 'si' }}">{{ p.estado }}</span></td></tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}<div class="vt-vacio">Sin pedidos.</div>{% endif %}
+  </div>
+  <div class="vt-card">
+    <div class="vt-tit">Lo que más compra</div>
+    <div class="vt-sub">En cuántas compras aparece cada producto</div>
+    {% set tope = (h.favoritos|map(attribute='veces')|max) if h.favoritos else 1 %}
+    {% for f in h.favoritos %}
+    <div class="vt-item">
+      <div class="cab"><span>{{ f.nombre }}</span><span><b>{{ f.veces }}</b> <small>de {{ h.compras }}</small></span></div>
+      <div class="vt-mini"><i style="width:{{ (100 * f.veces / tope)|round|int }}%"></i></div>
+    </div>
+    {% else %}<div class="vt-vacio">Sin compras registradas.</div>{% endfor %}
+  </div>
+</div>
+
+<div class="vt-seccion">Visitas a la tienda (en el período)</div>
+<div class="vt-kpis">
+  <div class="vt-kpi"><div class="l">Días que entró</div><div class="v">{{ d.cliente.recorrido|length }}</div><div class="p">en el período</div></div>
+  <div class="vt-kpi"><div class="l">Tiempo típico</div><div class="v">{{ d.tiempo.tipico }}</div><div class="p">por día que entra</div></div>
+  {% set ns = namespace(n=0) %}
+  {% for dia in d.cliente.recorrido %}{% for e in dia.eventos %}{% if e.texto == 'Hizo el pedido' %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{% endfor %}
+  <div class="vt-kpi"><div class="l">Pedidos desde la tienda</div><div class="v">{{ ns.n }}</div><div class="p">en el período</div></div>
+  <div class="vt-kpi"><div class="l">Aparato</div><div class="v" style="font-size:1.05rem">{% if d.aparatos %}{{ d.aparatos[0].aparato|capitalize }} · {{ d.aparatos[0].sistema }}{% else %}—{% endif %}</div><div class="p">el que más usa</div></div>
+</div>
+<div class="vt-card">
+  <div class="vt-tit">Qué hizo, día por día</div>
+  <div class="vt-sub">Lo más reciente arriba</div>
+  {% for dia in d.cliente.recorrido %}
+  <div class="vt-dia">
+    <div class="vt-dia-f">{{ dia.fecha }}{% if dia.tiempo %} <small>· estuvo {{ dia.tiempo }}</small>{% endif %}</div>
+    <ul>
+      {% for e in dia.eventos %}<li><b>{{ e.hora }}</b> {{ e.texto }}{% if e.detalle %} <small>{{ e.detalle }}</small>{% endif %}</li>{% endfor %}
+      {% if dia.agrego %}<li><b>Agregó:</b> {{ dia.agrego|join(', ') }}</li>{% endif %}
+      {% if dia.abrio %}<li><b>Miró y no agregó:</b> {{ dia.abrio|join(', ') }}</li>{% endif %}
+      {% if dia.busco %}<li><b>Buscó:</b> {{ dia.busco|join(', ') }}</li>{% endif %}
+    </ul>
+  </div>
+  {% else %}
+  <div class="vt-vacio">No entró a la tienda en este período (o todavía no se medía).</div>
+  {% endfor %}
+</div>
+
+{% else %}
+{# ═══════════════════════  VISTA GENERAL  ═══════════════════════ #}
+{% if d.segmento %}
+<div class="vt-cliente" style="padding:10px 16px">
+  <div class="sub" style="font-size:.85rem">Mostrando solo a: <b style="color:var(--verde-os)">{{ d.segmento_nombre }}</b> · todo lo de abajo es de este grupo</div>
+  <a href="{{ url_con(seg='') }}">Ver a todos ✕</a>
 </div>
 {% endif %}
 
-<!-- CIFRAS PRINCIPALES -->
+<div class="vt-seccion">Resumen</div>
 <div class="vt-kpis">
   {% for clave, texto in [('vistas','Personas que entraron'), ('pedidos','Hicieron pedido'), ('conversion','De cada 100 que entran, piden'), ('tiempo','Tiempo típico en la tienda')] %}
   {% set k = d.kpis[clave] %}
@@ -156,7 +251,6 @@
   {% endfor %}
 </div>
 
-<!-- EMBUDO + QUÉ VINIERON A HACER -->
 <div class="vt-fila">
   <div class="vt-card">
     <div class="vt-tit">De la visita al pedido</div>
@@ -172,94 +266,17 @@
   </div>
   <div class="vt-card">
     <div class="vt-tit">Qué vinieron a hacer</div>
-    <div class="vt-sub">Tocá un grupo para ver el detalle de abajo solo de esa gente</div>
+    <div class="vt-sub">Tocá un grupo para ver todo solo de esa gente</div>
     {% for m in d.motivos %}
     <a class="vt-item {{ 'activo' if d.segmento == m.clave }}" href="{{ url_con(seg=('' if d.segmento == m.clave else m.clave)) }}">
-      <div class="cab"><span>{{ m.texto }}{% if m.ayuda %} <small>· {{ m.ayuda }}</small>{% endif %}</span><span><b>{{ m.n }}</b> <small>{{ m.pct }}%</small></span></div>
+      <div class="cab"><span>{{ m.texto }}</span><span><b>{{ m.n }}</b> <small>{{ m.pct }}%</small></span></div>
       <div class="vt-mini"><i style="width:{{ m.pct }}%"></i></div>
     </a>
     {% endfor %}
   </div>
 </div>
 
-<!-- SEGMENTO: filtra todo lo de abajo -->
-<div class="vt-seg">
-  <span class="t">Detalle de:</span>
-  {% if d.lista_clientes %}
-  <form method="get" class="vt-cli">
-    {% for k, v in base.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-    <input type="hidden" name="agrupar" value="{{ agrupar }}">
-    {% if d.segmento %}<input type="hidden" name="seg" value="{{ d.segmento }}">{% endif %}
-    <select name="cli" onchange="this.form.submit()" aria-label="Cliente">
-      <option value="">Todos los clientes</option>
-      {% for c in d.lista_clientes %}<option value="{{ c.id }}" {{ 'selected' if d.cliente and d.cliente.id == c.id }}>{{ c.nombre }}</option>{% endfor %}
-    </select>
-  </form>
-  {% endif %}
-  <div class="vt-chips">
-    <a href="{{ url_con(seg='') }}" class="{{ 'activa' if not d.segmento }}">Todos</a>
-    {% for m in d.motivos %}
-    <a href="{{ url_con(seg=m.clave) }}" class="{{ 'activa' if d.segmento == m.clave }}">{{ m.texto }}</a>
-    {% endfor %}
-  </div>
-</div>
-
-{% if d.cliente %}
-<!-- RECORRIDO DEL CLIENTE -->
-<div class="vt-card vt-recorrido">
-  <div class="vt-cab">
-    <div>
-      <div class="vt-tit">Qué hizo {{ d.cliente.nombre }}</div>
-      <div class="vt-sub">Toda la pantalla está filtrada a este cliente.</div>
-    </div>
-    <a class="vt-btn-chico" href="{{ url_con(cli='') }}">Quitar cliente ✕</a>
-  </div>
-  {% set h = d.cliente.historial %}
-  <div class="vt-hist">
-    <div class="vt-tit mb-2" style="font-size:.85rem">Historial de compras <small class="text-muted fw-normal">(de siempre)</small></div>
-    <div class="vt-par">
-      <div><div class="n">{{ h.compras }}</div><div class="t">Compras</div></div>
-      <div><div class="n">{{ h.total }}</div><div class="t">Total comprado</div></div>
-      <div><div class="n">{{ h.promedio }}</div><div class="t">Por compra</div></div>
-      <div><div class="n">{{ h.ultima }}</div><div class="t">Última compra{% if h.cada %} · {{ h.cada }}{% endif %}</div></div>
-    </div>
-    {% if h.favoritos %}
-    <div class="vt-ayuda mb-2"><b>Lo que más compra:</b>
-      {% for f in h.favoritos %}{{ f.nombre }} <small>({{ f.veces }})</small>{% if not loop.last %}, {% endif %}{% endfor %}</div>
-    {% endif %}
-    {% if h.pedidos %}
-    <details class="vt-tablaver" open><summary>Pedidos ({{ h.pedidos|length }} más recientes)</summary>
-      <div class="table-responsive">
-      <table class="vt-tabla mt-2">
-        <thead><tr><th>Pedido</th><th>Fecha</th><th>Por</th><th>Entrega</th><th class="text-end">Total</th><th>Estado</th></tr></thead>
-        <tbody>{% for p in h.pedidos %}
-          <tr><td><a class="vt-link" href="/admin/pedidos/{{ p.id }}">#{{ p.id }}</a></td><td>{{ p.fecha }}</td><td>{{ p.origen }}</td>
-              <td>{{ p.entrega }}</td><td class="text-end">{{ p.total }}</td>
-              <td><span class="vt-tag {{ 'cero' if p.cancelado else 'si' }}">{{ p.estado }}</span></td></tr>
-        {% endfor %}</tbody>
-      </table>
-      </div>
-    </details>
-    {% endif %}
-  </div>
-  <div class="vt-tit mt-3 mb-1" style="font-size:.85rem">Visitas a la tienda</div>
-  {% for dia in d.cliente.recorrido %}
-  <div class="vt-dia">
-    <div class="vt-dia-f">{{ dia.fecha }}{% if dia.tiempo %} <small>· estuvo {{ dia.tiempo }}</small>{% endif %}</div>
-    <ul>
-      {% for e in dia.eventos %}<li><b>{{ e.hora }}</b> {{ e.texto }}{% if e.detalle %} <small>{{ e.detalle }}</small>{% endif %}</li>{% endfor %}
-      {% if dia.agrego %}<li><b>Agregó:</b> {{ dia.agrego|join(', ') }}</li>{% endif %}
-      {% if dia.abrio %}<li><b>Miró:</b> {{ dia.abrio|join(', ') }}</li>{% endif %}
-      {% if dia.busco %}<li><b>Buscó:</b> {{ dia.busco|join(', ') }}</li>{% endif %}
-    </ul>
-  </div>
-  {% else %}
-  <div class="vt-vacio">No entró en este período.</div>
-  {% endfor %}
-</div>
-{% endif %}
-
-<!-- TENDENCIA -->
+<div class="vt-seccion">Cuándo entran</div>
 <div class="vt-card">
   <div class="vt-cab">
     <div>
@@ -269,7 +286,7 @@
     <div class="vt-chips">
       {% for clave, texto in [('hora','Hora'), ('dia','Día'), ('semana','Semana'), ('mes','Mes')] %}
         {% if clave == 'hora' and dias > 7 %}
-        <span class="apagado" title="Hora: hasta 7 días">{{ texto }}</span>
+        <span class="apagado" title="Por hora: hasta 7 días">{{ texto }}</span>
         {% else %}
         <a href="{{ url_con(agrupar=clave) }}" class="{{ 'activa' if agrupar == clave }}">{{ texto }}</a>
         {% endif %}
@@ -284,48 +301,42 @@
       {% endif %}{% endfor %}</tbody></table>
   </details>
 </div>
-
-<!-- CUÁNDO -->
 <div class="vt-dos">
   <div class="vt-card">
-    <div class="vt-tit">A qué hora entran</div>
+    <div class="vt-tit">A qué hora</div>
     <div class="vt-sub">Personas que entraron, por hora del día</div>
     <div class="vt-graf chico"><canvas id="vtHoras" aria-label="Visitas por hora" role="img"></canvas></div>
   </div>
   <div class="vt-card">
-    <div class="vt-tit">Qué día entran</div>
+    <div class="vt-tit">Qué día</div>
     <div class="vt-sub">Personas que entraron, por día de la semana</div>
     <div class="vt-graf chico"><canvas id="vtDias" aria-label="Visitas por día" role="img"></canvas></div>
   </div>
 </div>
 
-<!-- TIEMPO + APARATO -->
+<div class="vt-seccion">Cómo y desde dónde</div>
 <div class="vt-dos">
   <div class="vt-card">
     <div class="vt-tit">Tiempo en la tienda</div>
-    <div class="vt-sub">Solo cuenta el tiempo con la tienda abierta a la vista</div>
+    <div class="vt-sub">Solo cuenta con la tienda abierta a la vista</div>
     <div class="vt-par">
-      <div><div class="n">{{ d.tiempo.tipico }}</div><div class="t">Tiempo típico</div></div>
+      <div><div class="n">{{ d.tiempo.tipico }}</div><div class="t">Típico</div></div>
       <div><div class="n">{{ d.tiempo.pidieron }}</div><div class="t">Los que pidieron</div></div>
-      <div><div class="n">{{ d.tiempo.no_pidieron }}</div><div class="t">Los que no pidieron</div></div>
+      <div><div class="n">{{ d.tiempo.no_pidieron }}</div><div class="t">Los que no</div></div>
     </div>
     <div class="vt-graf chico"><canvas id="vtTiempo" aria-label="Tiempo en la tienda" role="img"></canvas></div>
   </div>
   <div class="vt-card">
-    <div class="vt-tit">Desde qué aparato</div>
+    <div class="vt-tit">Aparato</div>
     <div class="vt-sub">Personas que entraron</div>
     {% for a in d.aparatos %}
     <div class="vt-item">
       <div class="cab"><span>{{ a.aparato|capitalize }} <small>· {{ a.sistema }}</small></span><span><b>{{ a.n }}</b> <small>{{ a.pct }}%</small></span></div>
       <div class="vt-mini"><i style="width:{{ a.pct }}%"></i></div>
     </div>
-    {% else %}
-    <div class="vt-vacio">Sin datos todavía.</div>
-    {% endfor %}
+    {% else %}<div class="vt-vacio">Sin datos todavía.</div>{% endfor %}
   </div>
 </div>
-
-<!-- FUENTES -->
 <div class="vt-card">
   <div class="vt-tit">De dónde vienen</div>
   <div class="vt-sub">Por enlace de anuncio o red social</div>
@@ -333,25 +344,21 @@
   <div class="table-responsive">
     <table class="vt-tabla">
       <thead><tr><th>Fuente</th><th>Anuncio</th><th class="text-end">Entraron</th><th class="text-end">Carrito</th><th class="text-end">Pedidos</th><th class="text-end">Piden</th></tr></thead>
-      <tbody>
-        {% for f in d.fuentes %}
+      <tbody>{% for f in d.fuentes %}
         <tr><td>{{ f.fuente|capitalize }}</td><td>{{ f.campana or '—' }}</td>
             <td class="text-end">{{ f.vistas }}</td><td class="text-end">{{ f.carrito }}</td>
             <td class="text-end fw-bold">{{ f.pedidos }}</td><td class="text-end">{{ f.conv }}</td></tr>
-        {% endfor %}
-      </tbody>
+      {% endfor %}</tbody>
     </table>
   </div>
-  {% else %}
-  <div class="vt-vacio">Sin datos todavía.</div>
-  {% endif %}
+  {% else %}<div class="vt-vacio">Sin datos todavía.</div>{% endif %}
 </div>
 
-<!-- PRODUCTOS + BÚSQUEDAS -->
+<div class="vt-seccion">Qué les interesa</div>
 <div class="vt-dos">
   <div class="vt-card">
     <div class="vt-tit">Productos que más agregan</div>
-    <div class="vt-sub">Personas que lo abrieron y que lo agregaron al carrito</div>
+    <div class="vt-sub">Personas que lo abrieron y que lo agregaron</div>
     {% if d.productos %}
     <table class="vt-tabla">
       <thead><tr><th>Producto</th><th class="text-end">Abrieron</th><th class="text-end">Agregaron</th></tr></thead>
@@ -361,7 +368,7 @@
   </div>
   <div class="vt-card">
     <div class="vt-tit">Qué buscan</div>
-    <div class="vt-sub">"No lo tenemos" = lo buscaron y no salió ningún producto</div>
+    <div class="vt-sub">"No lo tenemos" = lo buscaron y no salió nada</div>
     {% if d.busquedas %}
     <table class="vt-tabla">
       <thead><tr><th>Búsqueda</th><th class="text-end">Personas</th><th></th></tr></thead>
@@ -372,18 +379,18 @@
   </div>
 </div>
 
-<!-- CLIENTES CONOCIDOS -->
+<div class="vt-seccion">Clientes</div>
 <div class="vt-card">
   <div class="vt-tit">Clientes conocidos que entraron</div>
-  <div class="vt-sub">Tocá un nombre para ver qué hizo. Arriba los que agregaron al carrito y no terminaron: buenos para escribirles</div>
+  <div class="vt-sub">Tocá un nombre para ver su historial. Arriba los que agregaron al carrito y no terminaron.</div>
   {% if d.clientes %}
   <div class="table-responsive">
     <table class="vt-tabla">
-      <thead><tr><th>Cliente</th><th class="text-end">Días que entró</th><th>Última vez</th><th>Carrito</th><th>Pidió</th><th></th></tr></thead>
-      <tbody>
-        {% for c in d.clientes %}
+      <thead><tr><th>Cliente</th><th class="text-end">Días</th><th>Última vez</th><th>Carrito</th><th>Pidió</th><th></th></tr></thead>
+      <tbody>{% for c in d.clientes %}
         <tr>
-          <td><a class="vt-link" href="{{ url_con(cli=c.id) }}">{{ c.nombre }}</a></td><td class="text-end">{{ c.dias }}</td><td>{{ c.ultima }}</td>
+          <td><a class="vt-link" href="{{ url_con(cli=c.id) }}">{{ c.nombre }}</a></td>
+          <td class="text-end">{{ c.dias }}</td><td style="white-space:nowrap">{{ c.ultima }}</td>
           <td>{% if c.carrito %}<span class="vt-tag si">Sí</span>{% else %}—{% endif %}</td>
           <td>{% if c.pedido %}<span class="vt-tag si">Sí</span>{% elif c.carrito %}<span class="vt-tag no">No terminó</span>{% else %}—{% endif %}</td>
           <td class="text-end">
@@ -393,17 +400,13 @@
             </form>
           </td>
         </tr>
-        {% endfor %}
-      </tbody>
+      {% endfor %}</tbody>
     </table>
   </div>
-  {% else %}
-  <div class="vt-vacio">Ningún cliente conocido en este período.</div>
-  {% endif %}
+  {% else %}<div class="vt-vacio">Ningún cliente conocido en este período.</div>{% endif %}
   <div class="vt-ayuda mt-2">Además entraron <b>{{ d.anonimos }}</b> personas sin identificar. Solo se reconoce a quien ya hizo un pedido desde ese celular o inició sesión.</div>
   {% if excluidos %}
-  <div class="vt-ayuda mt-2">
-    <b>No se cuentan</b> (gente de la casa):
+  <div class="vt-ayuda mt-2"><b>No se cuentan</b> (de la casa):
     {% for e in excluidos %}
       <form method="post" action="/ventas/visitas-tienda/contar/{{ e.id }}" style="display:inline">
         <span class="vt-tag si">{{ e.nombre }}</span><button type="submit" class="vt-btn-link">volver a contar</button>
@@ -414,11 +417,8 @@
 </div>
 
 <div class="vt-ayuda mb-4">
-  <b>Enlaces para anuncios</b> (llevan a la tienda normal): <code>ecoltura.com/ig/nombre-del-anuncio</code> ·
-  <code>ecoltura.com/fb/nombre-del-anuncio</code>. También <code>/wa</code>, <code>/go</code> y <code>/tk</code>.
-  Para que un aparato de la casa no cuente: abrir <code>ecoltura.com/?no_contar=1</code> en él.
-</div>
-
+  <b>Enlaces para anuncios:</b> <code>ecoltura.com/ig/nombre-del-anuncio</code> · <code>ecoltura.com/fb/nombre-del-anuncio</code>
+  (también <code>/wa</code>, <code>/go</code>, <code>/tk</code>). Aparato de la casa que no cuente: abrir <code>ecoltura.com/?no_contar=1</code> en él.
 </div>
 
 <script>
@@ -438,51 +438,39 @@
     y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: REJILLA }, border: { display: false } }
   });
   const tooltip = { backgroundColor: "#1f2a19", padding: 10, cornerRadius: 8, boxPadding: 4, usePointStyle: true };
+  const barra = (datos, ancho) => ({ label: "Personas", data: datos, backgroundColor: VERDE,
+    borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "start", maxBarThickness: ancho });
 
-  // Tendencia: tres líneas en el mismo eje (todas son personas)
   const s = {{ d.serie|tojson }};
+  const linea = (label, data, color, relleno) => ({ label, data, borderColor: color, backgroundColor: relleno || color,
+    fill: !!relleno, borderWidth: 2, cubicInterpolationMode: "monotone", pointRadius: s.etiquetas.length > 40 ? 0 : 3,
+    pointHoverRadius: 5, pointStyle: "line" });
   grafico("vtSerie", {
     type: "line",
     data: { labels: s.etiquetas, datasets: [
-      { label: "Entraron", data: s.vistas, borderColor: VERDE, backgroundColor: "rgba(62,107,34,.10)", fill: true,
-        borderWidth: 2, cubicInterpolationMode: "monotone", tension: .2, pointRadius: s.etiquetas.length > 40 ? 0 : 3, pointHoverRadius: 5, pointStyle: "line" },
-      { label: "Agregaron al carrito", data: s.carrito, borderColor: VERDE_CL, backgroundColor: VERDE_CL,
-        borderWidth: 2, cubicInterpolationMode: "monotone", tension: .2, pointRadius: s.etiquetas.length > 40 ? 0 : 3, pointHoverRadius: 5, pointStyle: "line" },
-      { label: "Hicieron pedido", data: s.pedidos, borderColor: NARANJA, backgroundColor: NARANJA,
-        borderWidth: 2, cubicInterpolationMode: "monotone", tension: .2, pointRadius: s.etiquetas.length > 40 ? 0 : 3, pointHoverRadius: 5, pointStyle: "line" }
+      linea("Entraron", s.vistas, VERDE, "rgba(62,107,34,.10)"),
+      linea("Agregaron al carrito", s.carrito, VERDE_CL),
+      linea("Hicieron pedido", s.pedidos, NARANJA)
     ]},
     options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
                scales: ejes({ ticks: { maxRotation: 0, autoSkipPadding: 12 } }),
                plugins: { legend: { position: "bottom", labels: { usePointStyle: true, pointStyle: "line", boxWidth: 18 } }, tooltip: tooltip } }
   });
-
-  // Hora del día: las 24 horas con su etiqueta
   const h = {{ d.horas|tojson }};
-  grafico("vtHoras", {
-    type: "bar",
-    data: { labels: h.etiquetas, datasets: [{ label: "Entraron", data: h.valores, backgroundColor: VERDE,
-            borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "start", maxBarThickness: 18 }] },
-    options: { responsive: true, maintainAspectRatio: false, scales: ejes({ ticks: { autoSkip: window.innerWidth < 640, maxRotation: 0, font: { size: 9 } } }),
-               plugins: { legend: { display: false }, tooltip: tooltip } }
-  });
-
+  grafico("vtHoras", { type: "bar", data: { labels: h.etiquetas, datasets: [barra(h.valores, 18)] },
+    options: { responsive: true, maintainAspectRatio: false,
+               scales: ejes({ ticks: { autoSkip: window.innerWidth < 640, maxRotation: 0, font: { size: 9 } } }),
+               plugins: { legend: { display: false }, tooltip: tooltip } } });
   const ds = {{ d.dias_semana|tojson }};
-  grafico("vtDias", {
-    type: "bar",
-    data: { labels: ds.etiquetas, datasets: [{ label: "Entraron", data: ds.valores, backgroundColor: VERDE,
-            borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "start", maxBarThickness: 36 }] },
-    options: { responsive: true, maintainAspectRatio: false, scales: ejes(),
-               plugins: { legend: { display: false }, tooltip: tooltip } }
-  });
-
+  grafico("vtDias", { type: "bar", data: { labels: ds.etiquetas, datasets: [barra(ds.valores, 36)] },
+    options: { responsive: true, maintainAspectRatio: false, scales: ejes(), plugins: { legend: { display: false }, tooltip: tooltip } } });
   const t = {{ d.tiempo|tojson }};
-  grafico("vtTiempo", {
-    type: "bar",
-    data: { labels: t.etiquetas, datasets: [{ label: "Personas", data: t.grupos, backgroundColor: VERDE,
-            borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: "start", maxBarThickness: 40 }] },
+  grafico("vtTiempo", { type: "bar", data: { labels: t.etiquetas, datasets: [barra(t.grupos, 40)] },
     options: { responsive: true, maintainAspectRatio: false, scales: ejes({ ticks: { maxRotation: 0, font: { size: 10 } } }),
-               plugins: { legend: { display: false }, tooltip: tooltip } }
-  });
+               plugins: { legend: { display: false }, tooltip: tooltip } } });
 })();
 </script>
+{% endif %}
+
+</div>
 {% endblock %}
