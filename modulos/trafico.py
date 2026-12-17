@@ -85,9 +85,33 @@ def asegurar_tabla():
                     PRIMARY KEY (dia, visitante, texto)
                 )
             """)
+            # Gente de la casa que no se cuenta (se marca desde el Admin con "No contar")
+            cur.execute("CREATE TABLE IF NOT EXISTS trafico_excluir (cliente_id INTEGER PRIMARY KEY)")
+            cur.execute("CREATE TABLE IF NOT EXISTS trafico_excluir_visitante (visitante VARCHAR(40) PRIMARY KEY)")
             conn.commit()
     except Exception as ex:
         print("No se pudo asegurar las tablas de visitas a la tienda:", ex)
+
+
+TABLAS_TRAFICO = ("trafico_web", "trafico_productos", "trafico_busquedas", "trafico_tiempo")
+
+
+def _borrar_visitantes(cur, visitantes):
+    """Borra todo lo registrado de esos visitantes y los bloquea para lo que venga."""
+    visitantes = [v for v in visitantes if v]
+    if not visitantes:
+        return
+    for v in visitantes:
+        cur.execute("INSERT INTO trafico_excluir_visitante (visitante) VALUES (%s) ON CONFLICT DO NOTHING", (v,))
+    for t in TABLAS_TRAFICO:
+        cur.execute(f"DELETE FROM {t} WHERE visitante = ANY(%s)", (visitantes,))
+
+
+def limpiar_excluidos(cur):
+    """Saca de las estadísticas a los clientes marcados con "No contar" (en cualquier aparato)."""
+    cur.execute("""SELECT DISTINCT t.visitante FROM trafico_web t
+                   JOIN trafico_excluir e ON e.cliente_id = t.cliente_id""")
+    _borrar_visitantes(cur, [r[0] for r in cur.fetchall()])
 
 
 asegurar_tabla()
@@ -151,6 +175,9 @@ def registrar():
     try:
         with obtener_conexion() as conn:
             cur = conn.cursor()
+            cur.execute("SELECT 1 FROM trafico_excluir_visitante WHERE visitante = %s", (visitante,))
+            if cur.fetchone():
+                return "", 204                                  # aparato de alguien de la casa
             if tipo == "producto":
                 try:
                     pid = int(d.get("p"))
@@ -191,6 +218,12 @@ def registrar():
                     return "", 204
                 aparato, sistema = _aparato(ua)
                 cliente_id = _cliente(cur, d.get("cel"))
+                if cliente_id:
+                    cur.execute("SELECT 1 FROM trafico_excluir WHERE cliente_id = %s", (cliente_id,))
+                    if cur.fetchone():
+                        _borrar_visitantes(cur, [visitante])     # es de la casa: se borra y no se cuenta
+                        conn.commit()
+                        return "", 204
                 cur.execute(f"""INSERT INTO trafico_web (dia, visitante, evento, fuente, campana,
                                                          cliente_id, aparato, sistema, hora)
                                 VALUES ({HOY_CR}::date, %s, %s, %s, %s, %s, %s, %s,
@@ -520,12 +553,36 @@ def datos(desde, hasta, agrupar, segmento=""):
     }
 
 
+@trafico_bp.route("/ventas/visitas-tienda/no-contar/<int:cliente_id>", methods=["POST"])
+def no_contar_cliente(cliente_id):
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("INSERT INTO trafico_excluir (cliente_id) VALUES (%s) ON CONFLICT DO NOTHING", (cliente_id,))
+        limpiar_excluidos(cur)
+        conn.commit()
+    return redirect(request.referrer or "/ventas/visitas-tienda")
+
+
+@trafico_bp.route("/ventas/visitas-tienda/contar/<int:cliente_id>", methods=["POST"])
+def contar_cliente(cliente_id):
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM trafico_excluir WHERE cliente_id = %s", (cliente_id,))
+        conn.commit()
+    return redirect(request.referrer or "/ventas/visitas-tienda")
+
+
 @trafico_bp.route("/ventas/visitas-tienda")
 def visitas_tienda():
     with obtener_conexion() as conn:
         cur = conn.cursor()
         cur.execute(f"SELECT {HOY_CR}::date")
         hoy = cur.fetchone()[0]
+        limpiar_excluidos(cur)          # por si un excluido entró desde otro aparato
+        cur.execute("""SELECT c.id, c.nombre FROM trafico_excluir e JOIN clientes c ON c.id = e.cliente_id
+                       ORDER BY c.nombre""")
+        excluidos = [{"id": r[0], "nombre": r[1]} for r in cur.fetchall()]
+        conn.commit()
     rapido = request.args.get("r", "")
     desde, hasta = _fecha(request.args.get("desde")), _fecha(request.args.get("hasta"))
     if rapido == "hoy":
@@ -567,5 +624,6 @@ def visitas_tienda():
         return "?" + urlencode({k: v for k, v in q.items() if v})
 
     return render_template("visitas_tienda.html", d=d, rapido=rapido, agrupar=agrupar, dias=dias, url_con=url_con,
+                           excluidos=excluidos,
                            desde=desde.isoformat(), hasta=hasta.isoformat(), base=base,
                            periodo_txt=("hoy" if rapido == "hoy" else f"{desde.strftime('%d/%m/%Y')} al {hasta.strftime('%d/%m/%Y')}"))

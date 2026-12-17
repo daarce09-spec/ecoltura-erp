@@ -87,6 +87,10 @@
   .vt-par .n { font-size:1.2rem; font-weight:800; color:var(--tinta); white-space:nowrap; }
   @media (max-width: 760px) { .vt-par { gap:8px; } .vt-par > div { padding:8px; } .vt-par .n { font-size:.95rem; } }
   .vt-par .t { font-size:.74rem; color:var(--tinta2); }
+  .vt-btn-chico { font-size:.72rem; font-weight:700; color:var(--tinta2); background:#fff; border:1px solid var(--borde);
+                  border-radius:999px; padding:3px 10px; white-space:nowrap; }
+  .vt-btn-chico:hover { border-color:#B3261E; color:#B3261E; }
+  .vt-btn-link { font-size:.72rem; background:none; border:0; color:var(--verde); text-decoration:underline; padding:0 4px; }
   .vt-tablaver summary { font-size:.75rem; color:var(--verde); cursor:pointer; margin-top:8px; }
 </style>
 
@@ -287,13 +291,19 @@
   {% if d.clientes %}
   <div class="table-responsive">
     <table class="vt-tabla">
-      <thead><tr><th>Cliente</th><th class="text-end">Días que entró</th><th>Última vez</th><th>Carrito</th><th>Pidió</th></tr></thead>
+      <thead><tr><th>Cliente</th><th class="text-end">Días que entró</th><th>Última vez</th><th>Carrito</th><th>Pidió</th><th></th></tr></thead>
       <tbody>
         {% for c in d.clientes %}
         <tr>
           <td>{{ c.nombre }}</td><td class="text-end">{{ c.dias }}</td><td>{{ c.ultima }}</td>
           <td>{% if c.carrito %}<span class="vt-tag si">Sí</span>{% else %}—{% endif %}</td>
           <td>{% if c.pedido %}<span class="vt-tag si">Sí</span>{% elif c.carrito %}<span class="vt-tag no">No terminó</span>{% else %}—{% endif %}</td>
+          <td class="text-end">
+            <form method="post" action="/ventas/visitas-tienda/no-contar/{{ c.id }}"
+                  onsubmit='return confirm({{ ("¿No contar a " ~ c.nombre ~ "? Se borran sus visitas y ya no se cuenta en ningún aparato.")|tojson }})'>
+              <button type="submit" class="vt-btn-chico" title="Es de la casa: no contarlo">No contar</button>
+            </form>
+          </td>
         </tr>
         {% endfor %}
       </tbody>
@@ -303,6 +313,16 @@
   <div class="vt-vacio">Ningún cliente conocido en este período.</div>
   {% endif %}
   <div class="vt-ayuda mt-2">Además entraron <b>{{ d.anonimos }}</b> personas sin identificar. Solo se reconoce a quien ya hizo un pedido desde ese celular o inició sesión.</div>
+  {% if excluidos %}
+  <div class="vt-ayuda mt-2">
+    <b>No se cuentan</b> (gente de la casa):
+    {% for e in excluidos %}
+      <form method="post" action="/ventas/visitas-tienda/contar/{{ e.id }}" style="display:inline">
+        <span class="vt-tag si">{{ e.nombre }}</span><button type="submit" class="vt-btn-link">volver a contar</button>
+      </form>{% if not loop.last %} · {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
 </div>
 
 <div class="vt-ayuda mb-4">
