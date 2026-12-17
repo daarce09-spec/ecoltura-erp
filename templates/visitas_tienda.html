@@ -65,7 +65,7 @@
   /* Segmento */
   .vt-seg { display:flex; gap:10px; align-items:center; margin:4px 0 14px; min-width:0; }
   .vt-seg .vt-chips { min-width:0; }
-  .vt-seg .t { font-size:.8rem; color:var(--tinta2); font-weight:700; }
+  .vt-seg .t { font-size:.8rem; color:var(--tinta2); font-weight:700; white-space:nowrap; }
 
   .vt-cab { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; }
   .vt-graf { position:relative; height:260px; }
@@ -91,6 +91,15 @@
                   border-radius:999px; padding:3px 10px; white-space:nowrap; }
   .vt-btn-chico:hover { border-color:#B3261E; color:#B3261E; }
   .vt-btn-link { font-size:.72rem; background:none; border:0; color:var(--verde); text-decoration:underline; padding:0 4px; }
+  .vt-cli select { border:1px solid var(--borde); border-radius:999px; padding:5px 10px; font-size:.8rem; color:var(--verde); font-weight:600; background:#fff; max-width:200px; }
+  .vt-link { color:var(--verde-os); font-weight:600; text-decoration:none; border-bottom:1px dashed #b9cba8; }
+  .vt-recorrido { border-color:var(--verde); }
+  .vt-dia { border-left:3px solid var(--borde); padding:2px 0 2px 12px; margin:10px 0; }
+  .vt-dia-f { font-weight:700; font-size:.85rem; color:var(--tinta); }
+  .vt-dia-f small { font-weight:500; color:var(--tinta3); }
+  .vt-dia ul { list-style:none; padding:0; margin:4px 0 0; }
+  .vt-dia li { font-size:.82rem; color:var(--tinta); padding:2px 0; }
+  .vt-dia li small { color:var(--tinta3); }
   .vt-tablaver summary { font-size:.75rem; color:var(--verde); cursor:pointer; margin-top:8px; }
 </style>
 
@@ -163,6 +172,17 @@
 <!-- SEGMENTO: filtra todo lo de abajo -->
 <div class="vt-seg">
   <span class="t">Detalle de:</span>
+  {% if d.lista_clientes %}
+  <form method="get" class="vt-cli">
+    {% for k, v in base.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <input type="hidden" name="agrupar" value="{{ agrupar }}">
+    {% if d.segmento %}<input type="hidden" name="seg" value="{{ d.segmento }}">{% endif %}
+    <select name="cli" onchange="this.form.submit()" aria-label="Cliente">
+      <option value="">Todos los clientes</option>
+      {% for c in d.lista_clientes %}<option value="{{ c.id }}" {{ 'selected' if d.cliente and d.cliente.id == c.id }}>{{ c.nombre }}</option>{% endfor %}
+    </select>
+  </form>
+  {% endif %}
   <div class="vt-chips">
     <a href="{{ url_con(seg='') }}" class="{{ 'activa' if not d.segmento }}">Todos</a>
     {% for m in d.motivos %}
@@ -170,6 +190,32 @@
     {% endfor %}
   </div>
 </div>
+
+{% if d.cliente %}
+<!-- RECORRIDO DEL CLIENTE -->
+<div class="vt-card vt-recorrido">
+  <div class="vt-cab">
+    <div>
+      <div class="vt-tit">Qué hizo {{ d.cliente.nombre }}</div>
+      <div class="vt-sub">En el período elegido. Todo lo de abajo también es solo de este cliente.</div>
+    </div>
+    <a class="vt-btn-chico" href="{{ url_con(cli='') }}">Quitar cliente ✕</a>
+  </div>
+  {% for dia in d.cliente.recorrido %}
+  <div class="vt-dia">
+    <div class="vt-dia-f">{{ dia.fecha }}{% if dia.tiempo %} <small>· estuvo {{ dia.tiempo }}</small>{% endif %}</div>
+    <ul>
+      {% for e in dia.eventos %}<li><b>{{ e.hora }}</b> {{ e.texto }}{% if e.detalle %} <small>{{ e.detalle }}</small>{% endif %}</li>{% endfor %}
+      {% if dia.agrego %}<li><b>Agregó:</b> {{ dia.agrego|join(', ') }}</li>{% endif %}
+      {% if dia.abrio %}<li><b>Miró:</b> {{ dia.abrio|join(', ') }}</li>{% endif %}
+      {% if dia.busco %}<li><b>Buscó:</b> {{ dia.busco|join(', ') }}</li>{% endif %}
+    </ul>
+  </div>
+  {% else %}
+  <div class="vt-vacio">No entró en este período.</div>
+  {% endfor %}
+</div>
+{% endif %}
 
 <!-- TENDENCIA -->
 <div class="vt-card">
@@ -287,7 +333,7 @@
 <!-- CLIENTES CONOCIDOS -->
 <div class="vt-card">
   <div class="vt-tit">Clientes conocidos que entraron</div>
-  <div class="vt-sub">Arriba los que agregaron al carrito y no terminaron: buenos para escribirles</div>
+  <div class="vt-sub">Tocá un nombre para ver qué hizo. Arriba los que agregaron al carrito y no terminaron: buenos para escribirles</div>
   {% if d.clientes %}
   <div class="table-responsive">
     <table class="vt-tabla">
@@ -295,7 +341,7 @@
       <tbody>
         {% for c in d.clientes %}
         <tr>
-          <td>{{ c.nombre }}</td><td class="text-end">{{ c.dias }}</td><td>{{ c.ultima }}</td>
+          <td><a class="vt-link" href="{{ url_con(cli=c.id) }}">{{ c.nombre }}</a></td><td class="text-end">{{ c.dias }}</td><td>{{ c.ultima }}</td>
           <td>{% if c.carrito %}<span class="vt-tag si">Sí</span>{% else %}—{% endif %}</td>
           <td>{% if c.pedido %}<span class="vt-tag si">Sí</span>{% elif c.carrito %}<span class="vt-tag no">No terminó</span>{% else %}—{% endif %}</td>
           <td class="text-end">

@@ -380,15 +380,66 @@ def _cambio(actual, antes, puntos=False):
     return {"txt": f"{'+' if pct > 0 else '−'}{abs(pct):.0f}%", "dir": "sube" if pct > 0 else "baja"}
 
 
-def datos(desde, hasta, agrupar, segmento=""):
+TEXTO_EVENTO = {"vista": "Entró a la tienda", "carrito": "Agregó al carrito", "checkout": "Empezó a pedir",
+                "pedido": "Hizo el pedido", "mipedido": "Revisó su pedido", "finca": "Reservó visita a la finca"}
+
+
+def _recorrido(cur, cliente_id, desde, hasta):
+    """Lo que hizo un cliente, día por día: entradas, productos, búsquedas y tiempo."""
+    cur.execute("""SELECT dia, creado, evento, fuente, campana, aparato, sistema FROM trafico_web
+                   WHERE cliente_id = %s AND dia BETWEEN %s AND %s
+                   ORDER BY creado, ARRAY_POSITION(ARRAY['vista','mipedido','carrito','checkout','pedido','finca']::varchar[], evento)""",
+                (cliente_id, desde, hasta))
+    dias = {}
+    for dia, creado, evento, fuente, campana, aparato, sistema in cur.fetchall():
+        d = dias.setdefault(dia, {"dia": dia, "eventos": [], "agrego": [], "abrio": [], "busco": [], "segundos": 0})
+        origen = " · ".join(x for x in ((fuente or "").capitalize(), campana or "") if x)
+        d["eventos"].append({"hora": _cuando(creado).split(" · ")[-1], "texto": TEXTO_EVENTO.get(evento, evento),
+                             "detalle": (f"desde {origen}" if evento == "vista" and origen else "") +
+                                        (f" · {aparato} {sistema}" if evento == "vista" and aparato else "")})
+    if not dias:
+        return []
+    cur.execute("""SELECT DISTINCT visitante FROM trafico_web WHERE cliente_id = %s""", (cliente_id,))
+    vis = [r[0] for r in cur.fetchall()]
+    cur.execute("""SELECT t.dia, t.accion, p.nombre FROM trafico_productos t JOIN productos p ON p.id = t.producto_id
+                   WHERE t.visitante = ANY(%s) AND t.dia BETWEEN %s AND %s ORDER BY p.nombre""", (vis, desde, hasta))
+    for dia, accion, nombre in cur.fetchall():
+        if dia in dias:
+            dias[dia]["agrego" if accion == "agregar" else "abrio"].append(nombre)
+    cur.execute("""SELECT dia, texto, resultados FROM trafico_busquedas
+                   WHERE visitante = ANY(%s) AND dia BETWEEN %s AND %s""", (vis, desde, hasta))
+    for dia, texto, n in cur.fetchall():
+        if dia in dias:
+            dias[dia]["busco"].append(texto + (" (no lo tenemos)" if not n else ""))
+    cur.execute("""SELECT dia, SUM(segundos) FROM trafico_tiempo
+                   WHERE visitante = ANY(%s) AND dia BETWEEN %s AND %s GROUP BY dia""", (vis, desde, hasta))
+    for dia, seg in cur.fetchall():
+        if dia in dias:
+            dias[dia]["segundos"] = seg
+    salida = []
+    for dia in sorted(dias, reverse=True):
+        d = dias[dia]
+        d["fecha"] = f"{DIAS_SEMANA[dia.weekday()]} {dia.day:02d}/{dia.month:02d}"
+        d["tiempo"] = _duracion(d["segundos"]) if d["segundos"] else ""
+        d["abrio"] = [x for x in d["abrio"] if x not in d["agrego"]]
+        salida.append(d)
+    return salida
+
+
+def datos(desde, hasta, agrupar, segmento="", cliente_id=None):
     rango = (desde, hasta)
-    # Filtro de segmento ("solo los que pidieron", etc.) para todo el detalle
+    # Filtros del detalle: segmento ("solo los que pidieron"...) y/o un cliente
+    conds, f_par = [], ()
     if segmento in NOMBRE_MOTIVO:
-        f_sql = f" AND visitante IN (SELECT visitante FROM ({SQL_MOTIVOS}) m WHERE motivo = %s)"
-        f_par = (desde, hasta, segmento)
-        ft_sql = f_sql.replace("visitante IN", "t.visitante IN")
+        conds.append(f"visitante IN (SELECT visitante FROM ({SQL_MOTIVOS}) m WHERE motivo = %s)")
+        f_par += (desde, hasta, segmento)
     else:
-        segmento, f_sql, f_par, ft_sql = "", "", (), ""
+        segmento = ""
+    if cliente_id:
+        conds.append("visitante IN (SELECT visitante FROM trafico_web WHERE cliente_id = %s)")
+        f_par += (cliente_id,)
+    f_sql = "".join(" AND " + c for c in conds)
+    ft_sql = "".join(" AND t." + c for c in conds)
 
     with obtener_conexion() as conn:
         cur = conn.cursor()
@@ -512,6 +563,14 @@ def datos(desde, hasta, agrupar, segmento=""):
                         WHERE evento = 'vista' AND cliente_id IS NULL AND dia BETWEEN %s AND %s {f_sql}""",
                     rango + f_par)
         anonimos = cur.fetchone()[0]
+        cur.execute("""SELECT DISTINCT c.id, c.nombre FROM trafico_web t JOIN clientes c ON c.id = t.cliente_id
+                       WHERE t.dia BETWEEN %s AND %s ORDER BY c.nombre""", rango)
+        lista_clientes = [{"id": r[0], "nombre": r[1]} for r in cur.fetchall()]
+        cliente = None
+        if cliente_id:
+            cur.execute("SELECT nombre FROM clientes WHERE id = %s", (cliente_id,))
+            fila = cur.fetchone()
+            cliente = {"id": cliente_id, "nombre": fila[0] if fila else "Cliente", "recorrido": _recorrido(cur, cliente_id, desde, hasta)}
         cur.execute(f"SELECT {HOY_CR}")
         ahora = cur.fetchone()[0]
 
@@ -542,7 +601,7 @@ def datos(desde, hasta, agrupar, segmento=""):
         anterior = n or None
 
     return {
-        "kpis": kpis, "embudo": embudo, "motivos": motivos, "segmento": segmento,
+        "kpis": kpis, "embudo": embudo, "motivos": motivos, "segmento": segmento, "cliente": cliente, "lista_clientes": lista_clientes,
         "segmento_nombre": NOMBRE_MOTIVO.get(segmento, ""),
         "nuevos": nuevos, "volvieron": volvieron,
         "serie": {"etiquetas": etiquetas, "vistas": vistas, "carrito": carrito, "pedidos": pedidos},
@@ -608,7 +667,11 @@ def visitas_tienda():
     if agrupar not in ("hora", "dia", "semana", "mes") or (agrupar == "hora" and dias > 7):
         agrupar = "hora" if dias <= 2 else ("dia" if dias <= 45 else ("semana" if dias <= 180 else "mes"))
     segmento = request.args.get("seg", "")
-    d = datos(desde, hasta, agrupar, segmento)
+    try:
+        cliente_id = int(request.args.get("cli") or 0) or None
+    except ValueError:
+        cliente_id = None
+    d = datos(desde, hasta, agrupar, segmento, cliente_id)
     # Parámetros para armar los enlaces sin perder lo elegido
     base = {"desde": desde.isoformat(), "hasta": hasta.isoformat()}
     if rapido:
@@ -616,7 +679,7 @@ def visitas_tienda():
     def url_con(**cambios):
         """Enlace a esta misma pantalla cambiando solo lo indicado (período, agrupación o segmento)."""
         from urllib.parse import urlencode
-        q = dict(base, agrupar=agrupar, seg=d["segmento"])
+        q = dict(base, agrupar=agrupar, seg=d["segmento"], cli=(d["cliente"] or {}).get("id"))
         if "r" in cambios or "desde" in cambios:
             q.pop("r", None), q.pop("desde", None), q.pop("hasta", None)
             q.pop("agrupar", None)                      # al cambiar el período se elige la agrupación sola
