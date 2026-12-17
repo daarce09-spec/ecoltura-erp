@@ -352,14 +352,14 @@ TIEMPOS = [(0, 10, "Menos de 10 s"), (10, 60, "10 s a 1 min"), (60, 180, "1 a 3 
            (180, 600, "3 a 10 min"), (600, 10 ** 9, "Más de 10 min")]
 
 
-def _resumen_basico(cur, desde, hasta):
+def _resumen_basico(cur, desde, hasta, cl_sql="", cl_par=()):
     """Visitantes, pedidos y tiempo típico de un período (para comparar con el anterior)."""
-    cur.execute("""SELECT COUNT(DISTINCT visitante) FILTER (WHERE evento = 'vista'),
-                          COUNT(DISTINCT visitante) FILTER (WHERE evento = 'pedido')
-                   FROM trafico_web WHERE dia BETWEEN %s AND %s""", (desde, hasta))
+    cur.execute(f"""SELECT COUNT(DISTINCT visitante) FILTER (WHERE evento = 'vista'),
+                           COUNT(DISTINCT visitante) FILTER (WHERE evento = 'pedido')
+                    FROM trafico_web WHERE dia BETWEEN %s AND %s {cl_sql}""", (desde, hasta) + cl_par)
     vistas, pedidos = cur.fetchone()
-    cur.execute("""SELECT SUM(segundos) FROM trafico_tiempo WHERE dia BETWEEN %s AND %s
-                   GROUP BY visitante""", (desde, hasta))
+    cur.execute(f"""SELECT SUM(segundos) FROM trafico_tiempo WHERE dia BETWEEN %s AND %s {cl_sql}
+                    GROUP BY visitante""", (desde, hasta) + cl_par)
     tiempo = _mediana([r[0] for r in cur.fetchall()])
     return {"vistas": vistas or 0, "pedidos": pedidos or 0, "tiempo": tiempo,
             "conversion": (100.0 * pedidos / vistas) if vistas else 0.0}
@@ -426,6 +426,39 @@ def _recorrido(cur, cliente_id, desde, hasta):
     return salida
 
 
+ESTADO_PEDIDO = {"Pendiente": "En preparación", "Resuelto": "Entregado", "Rechazado": "Cancelado"}
+
+
+def _colones(x):
+    return "₡" + f"{float(x or 0):,.0f}".replace(",", ".")
+
+
+def _historial(cur, cliente_id):
+    """Todas sus compras (de siempre, no solo del período): resumen, lo que más compra y sus pedidos."""
+    cur.execute("""SELECT COUNT(*), COALESCE(SUM(total), 0), MIN(fecha_venta), MAX(fecha_venta)
+                   FROM ventas WHERE cliente_id = %s AND COALESCE(estado, '') <> 'Anulado'""", (cliente_id,))
+    n, total, primera, ultima = cur.fetchone()
+    cada = ""
+    if n and n > 1 and primera and ultima:
+        dias = (ultima - primera).days / (n - 1)
+        cada = f"cada {round(dias)} días" if dias >= 1 else "varias veces por día"
+    cur.execute("""SELECT p.nombre, COUNT(DISTINCT v.id) FROM ventas v
+                   JOIN ventas_detalle d ON d.venta_id = v.id JOIN productos p ON p.id = d.producto_id
+                   WHERE v.cliente_id = %s AND COALESCE(v.estado, '') <> 'Anulado' AND p.id <> 118
+                   GROUP BY p.nombre ORDER BY 2 DESC, 1 LIMIT 6""", (cliente_id,))
+    favoritos = [{"nombre": r[0], "veces": r[1]} for r in cur.fetchall()]
+    cur.execute("""SELECT id, creado, total_estimado, estado, COALESCE(entrega, 'domicilio'), COALESCE(notas, '')
+                   FROM pedidos WHERE cliente_id = %s ORDER BY creado DESC NULLS LAST, id DESC LIMIT 12""", (cliente_id,))
+    pedidos = [{"id": r[0], "fecha": _cuando(r[1]) if r[1] else "", "total": _colones(r[2]),
+                "estado": ESTADO_PEDIDO.get(r[3], r[3] or ""), "cancelado": r[3] == "Rechazado",
+                "entrega": {"feria": "Feria", "directa": "Directa"}.get(r[4], "Domicilio"),
+                "origen": "WhatsApp" if "Carrito de WhatsApp" in r[5] else "Tienda"} for r in cur.fetchall()]
+    return {"compras": n or 0, "total": _colones(total), "promedio": _colones((total or 0) / n) if n else "—",
+            "primera": primera.strftime("%d/%m/%Y") if primera else "—",
+            "ultima": primera and ultima.strftime("%d/%m/%Y") or "—", "cada": cada,
+            "favoritos": favoritos, "pedidos": pedidos}
+
+
 def datos(desde, hasta, agrupar, segmento="", cliente_id=None):
     rango = (desde, hasta)
     # Filtros del detalle: segmento ("solo los que pidieron"...) y/o un cliente
@@ -444,10 +477,15 @@ def datos(desde, hasta, agrupar, segmento="", cliente_id=None):
     with obtener_conexion() as conn:
         cur = conn.cursor()
 
-        # ── Cifras principales y comparación con el período anterior (siempre de todos)
-        actual = _resumen_basico(cur, desde, hasta)
+        # ── Cifras principales y comparación con el período anterior
+        #    (de todos, o solo del cliente elegido)
+        cl_sql, cl_par = ("", ())
+        if cliente_id:
+            cl_sql = " AND visitante IN (SELECT visitante FROM trafico_web WHERE cliente_id = %s)"
+            cl_par = (cliente_id,)
+        actual = _resumen_basico(cur, desde, hasta, cl_sql, cl_par)
         largo = (hasta - desde).days + 1
-        antes = _resumen_basico(cur, desde - timedelta(days=largo), desde - timedelta(days=1))
+        antes = _resumen_basico(cur, desde - timedelta(days=largo), desde - timedelta(days=1), cl_sql, cl_par)
         kpis = {
             "vistas": {"valor": actual["vistas"], "cambio": _cambio(actual["vistas"], antes["vistas"])},
             "pedidos": {"valor": actual["pedidos"], "cambio": _cambio(actual["pedidos"], antes["pedidos"])},
@@ -457,14 +495,15 @@ def datos(desde, hasta, agrupar, segmento="", cliente_id=None):
                        "cambio": _cambio(actual["tiempo"], antes["tiempo"])},
         }
 
-        # ── Embudo (todos)
-        cur.execute("""SELECT evento, COUNT(DISTINCT visitante) FROM trafico_web
-                       WHERE dia BETWEEN %s AND %s GROUP BY evento""", rango)
+        # ── Embudo
+        cur.execute(f"""SELECT evento, COUNT(DISTINCT visitante) FROM trafico_web
+                        WHERE dia BETWEEN %s AND %s {cl_sql} GROUP BY evento""", rango + cl_par)
         totales = {e: 0 for e in EVENTOS}
         totales.update({r[0]: r[1] for r in cur.fetchall()})
 
-        # ── Qué vinieron a hacer (todos)
-        cur.execute(f"SELECT motivo, COUNT(*) FROM ({SQL_MOTIVOS}) m GROUP BY motivo", rango)
+        # ── Qué vinieron a hacer
+        sql_mot = SQL_MOTIVOS.replace("GROUP BY visitante", cl_sql + " GROUP BY visitante")
+        cur.execute(f"SELECT motivo, COUNT(*) FROM ({sql_mot}) m GROUP BY motivo", rango + cl_par)
         conteo = {r[0]: r[1] for r in cur.fetchall()}
         total_m = sum(conteo.values())
         motivos = [{"clave": c, "texto": t, "ayuda": a, "n": conteo.get(c, 0),
@@ -570,7 +609,9 @@ def datos(desde, hasta, agrupar, segmento="", cliente_id=None):
         if cliente_id:
             cur.execute("SELECT nombre FROM clientes WHERE id = %s", (cliente_id,))
             fila = cur.fetchone()
-            cliente = {"id": cliente_id, "nombre": fila[0] if fila else "Cliente", "recorrido": _recorrido(cur, cliente_id, desde, hasta)}
+            cliente = {"id": cliente_id, "nombre": fila[0] if fila else "Cliente",
+                       "recorrido": _recorrido(cur, cliente_id, desde, hasta),
+                       "historial": _historial(cur, cliente_id)}
         cur.execute(f"SELECT {HOY_CR}")
         ahora = cur.fetchone()[0]
 

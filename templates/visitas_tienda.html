@@ -100,6 +100,12 @@
   .vt-dia ul { list-style:none; padding:0; margin:4px 0 0; }
   .vt-dia li { font-size:.82rem; color:var(--tinta); padding:2px 0; }
   .vt-dia li small { color:var(--tinta3); }
+  .vt-hist { background:#FAFCF8; border:1px solid var(--borde); border-radius:12px; padding:12px 14px; margin:10px 0 6px; }
+  .vt-hist .vt-par > div { background:#fff; }
+  @media (max-width: 760px) { .vt-hist .vt-par { flex-wrap:wrap; } .vt-hist .vt-par > div { flex:1 1 40%; } }
+  .vt-filtrado { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#EFF5EA;
+                 border:1px solid var(--verde); border-radius:12px; padding:8px 14px; margin-bottom:12px; font-size:.85rem; color:var(--verde-os); }
+  .vt-filtrado a { color:var(--verde-os); font-weight:700; text-decoration:none; white-space:nowrap; }
   .vt-tablaver summary { font-size:.75rem; color:var(--verde); cursor:pointer; margin-top:8px; }
 </style>
 
@@ -127,6 +133,13 @@
     <button type="submit">Ver</button>
   </form>
 </div>
+
+{% if d.cliente %}
+<div class="vt-filtrado">
+  <span>Mostrando solo a <b>{{ d.cliente.nombre }}</b></span>
+  <a href="{{ url_con(cli='') }}">Ver a todos ✕</a>
+</div>
+{% endif %}
 
 <!-- CIFRAS PRINCIPALES -->
 <div class="vt-kpis">
@@ -197,10 +210,39 @@
   <div class="vt-cab">
     <div>
       <div class="vt-tit">Qué hizo {{ d.cliente.nombre }}</div>
-      <div class="vt-sub">En el período elegido. Todo lo de abajo también es solo de este cliente.</div>
+      <div class="vt-sub">Toda la pantalla está filtrada a este cliente.</div>
     </div>
     <a class="vt-btn-chico" href="{{ url_con(cli='') }}">Quitar cliente ✕</a>
   </div>
+  {% set h = d.cliente.historial %}
+  <div class="vt-hist">
+    <div class="vt-tit mb-2" style="font-size:.85rem">Historial de compras <small class="text-muted fw-normal">(de siempre)</small></div>
+    <div class="vt-par">
+      <div><div class="n">{{ h.compras }}</div><div class="t">Compras</div></div>
+      <div><div class="n">{{ h.total }}</div><div class="t">Total comprado</div></div>
+      <div><div class="n">{{ h.promedio }}</div><div class="t">Por compra</div></div>
+      <div><div class="n">{{ h.ultima }}</div><div class="t">Última compra{% if h.cada %} · {{ h.cada }}{% endif %}</div></div>
+    </div>
+    {% if h.favoritos %}
+    <div class="vt-ayuda mb-2"><b>Lo que más compra:</b>
+      {% for f in h.favoritos %}{{ f.nombre }} <small>({{ f.veces }})</small>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+    {% endif %}
+    {% if h.pedidos %}
+    <details class="vt-tablaver" open><summary>Pedidos ({{ h.pedidos|length }} más recientes)</summary>
+      <div class="table-responsive">
+      <table class="vt-tabla mt-2">
+        <thead><tr><th>Pedido</th><th>Fecha</th><th>Por</th><th>Entrega</th><th class="text-end">Total</th><th>Estado</th></tr></thead>
+        <tbody>{% for p in h.pedidos %}
+          <tr><td><a class="vt-link" href="/admin/pedidos/{{ p.id }}">#{{ p.id }}</a></td><td>{{ p.fecha }}</td><td>{{ p.origen }}</td>
+              <td>{{ p.entrega }}</td><td class="text-end">{{ p.total }}</td>
+              <td><span class="vt-tag {{ 'cero' if p.cancelado else 'si' }}">{{ p.estado }}</span></td></tr>
+        {% endfor %}</tbody>
+      </table>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+  <div class="vt-tit mt-3 mb-1" style="font-size:.85rem">Visitas a la tienda</div>
   {% for dia in d.cliente.recorrido %}
   <div class="vt-dia">
     <div class="vt-dia-f">{{ dia.fecha }}{% if dia.tiempo %} <small>· estuvo {{ dia.tiempo }}</small>{% endif %}</div>
