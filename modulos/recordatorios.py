@@ -15,7 +15,7 @@ y aquí mismo).
   - Vacío → se calcula con su historial de compras.
   - 0     → no recordarle.
 La primera vez que arranca este código se llena el campo de todos los clientes con compras
-según su historial (los que ya tenían un número no se tocan).
+según su historial. Desde el 17 dic 2026 todos quedan en automático (menos los 0).
 
 Apodo: clientes.apodo. El mensaje usa el apodo; si no tiene, el primer nombre.
 """
@@ -90,16 +90,13 @@ def asegurar_tablas():
             cur.execute("""CREATE TABLE IF NOT EXISTS ajustes_hechos (
                                nombre VARCHAR(80) PRIMARY KEY, creado TIMESTAMP DEFAULT NOW())""")
             conn.commit()
-            # Una sola vez: llenar los días según el historial (sin tocar los que ya tienen número)
-            cur.execute("""INSERT INTO ajustes_hechos (nombre) VALUES ('dias_recordatorio_historial')
+            # Una sola vez: todos en automático (vacío = se calcula con el historial cada vez).
+            # Solo se respetan los que tienen 0 = no recordarle.
+            cur.execute("""INSERT INTO ajustes_hechos (nombre) VALUES ('dias_recordatorio_todos_auto')
                            ON CONFLICT (nombre) DO NOTHING""")
             if cur.rowcount == 1:
-                cur.execute(f"""
-                    UPDATE clientes c SET dias_recordatorio = f.dias
-                    FROM ({SQL_FRECUENCIA}) f
-                    WHERE f.cliente_id = c.id AND c.dias_recordatorio IS NULL
-                """)
-                print(f"Recordatorios: días según historial llenados en {cur.rowcount} clientes.")
+                cur.execute("UPDATE clientes SET dias_recordatorio = NULL WHERE dias_recordatorio IS DISTINCT FROM 0")
+                print(f"Recordatorios: {cur.rowcount} clientes pasaron a automático.")
             conn.commit()
     except Exception as ex:
         print("No se pudo preparar Recordatorios:", ex)
