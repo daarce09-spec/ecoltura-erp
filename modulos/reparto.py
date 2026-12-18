@@ -604,6 +604,9 @@ def llega_texto(eta):
     """Lo que va en el WhatsApp después de "Llega aprox.": "a las 3:40 p. m." (redondeado a 5 min)."""
     if not eta:
         return "en un rato"
+    faltan = (eta - _ahora()).total_seconds() / 60
+    if faltan < 15:                        # cerca: minutos y no una hora (redondeado hacia arriba a 5)
+        return f"en unos {max(5, -(-int(faltan) // 5) * 5)} minutos"
     minutos = round((eta.minute + eta.second / 60) / 5) * 5
     eta = eta.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=minutos)
     return "a las " + hora_corta(eta)
@@ -631,9 +634,14 @@ def _pos(d):
 def iniciar_entrega(id):
     """El repartidor sale hacia esta casa: se calcula la hora y se le avisa al cliente."""
     d = request.get_json(silent=True) or {}
-    origen = _pos(d) or FINCA
+    origen = _pos(d)
     with obtener_conexion() as conn:
         cur = conn.cursor()
+        if not origen:   # sin GPS: desde la última entrega de hoy, no desde la finca
+            cur.execute("""SELECT lat, lng FROM pedidos WHERE lat IS NOT NULL AND en_ruta_en::date = %s
+                           AND id <> %s ORDER BY en_ruta_en DESC LIMIT 1""", (_ahora().date(), id))
+            u = cur.fetchone()
+            origen = (float(u[0]), float(u[1])) if u else FINCA
         cur.execute("""SELECT lat, lng, token, en_ruta_en, eta FROM pedidos
                        WHERE id = %s AND estado = 'Pendiente' AND seguimiento IN ('Alistado', 'Listo')
                          AND COALESCE(entrega, 'domicilio') = 'domicilio'""", (id,))

@@ -215,7 +215,7 @@
   <div>
     <h2 class="fw-bold mb-0" style="color:#2E5117">Reparto</h2>
   </div>
-  {% if ruta %}<div class="rp-sub text-end">{{ ruta|length }} por entregar{% if minutos %} · ~{{ duracion(minutos) }}{% if trafico %} con tráfico{% endif %}{% endif %}</div>{% endif %}
+  {% if ruta %}<div class="rp-sub text-end">{{ ruta|length }} por entregar{% if minutos %} · falta ~{{ duracion(minutos) }} de manejo{% endif %}</div>{% endif %}
 </div>
 {% set total_dia = entregados|length + ruta|length %}
 {% if total_dia %}<div class="rp-avance"><i style="width:{{ (100 * entregados|length / total_dia)|round|int }}%"></i></div>{% endif %}
@@ -633,7 +633,7 @@
           if (st.state !== 'granted') return ok({});
           navigator.geolocation.getCurrentPosition(
             function (p) { ok({ lat: p.coords.latitude, lng: p.coords.longitude }); },
-            function () { ok({}); }, { timeout: 5000, maximumAge: 120000 });
+            function () { ok({}); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 });
         }).catch(function () { ok({}); });
       });
     }
