@@ -50,81 +50,54 @@
     .rec-fila { align-items: flex-start; }
     .btn-wa { padding: 7px 12px; font-size: .85rem; }
   }
+  /* Tablero: Por recordar | Recordados */
+  .kb-tabs { display: flex; gap: 8px; margin: 12px 0; }
+  .kb-tab { flex: 1; border: 1.5px solid #e2e2dc; background: #fff; border-radius: 12px; padding: 10px;
+            font-weight: 800; color: #777; text-align: center; cursor: pointer; }
+  .kb-tab .n { display: block; font-size: 1.4rem; line-height: 1.1; }
+  .kb-tab.activo { border-color: var(--brand-green); color: var(--brand-green); background: #F6F9F3; }
+  .kb-col { display: none; }
+  .kb-col.activa { display: block; }
+  .kb-titulo { display: none; font-weight: 800; color: var(--brand-green); margin-bottom: 8px; }
+  .link-mini.fuerte { color: var(--brand-green); font-weight: 700; }
+  @media (min-width: 992px) {
+    .kb-tabs { display: none; }
+    .kb-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+    .kb-col { display: block; }
+    .kb-titulo { display: block; }
+  }
 </style>
 
 <div class="card card-eco shadow-sm p-4">
   <h5 class="fw-bold text-verde-eco mb-1"><i class="bi bi-whatsapp me-2"></i>Recordatorios de compra</h5>
-  <p class="small text-muted mb-3">Cada botón abre WhatsApp con el mensaje listo. Revisalo y dale enviar. Al tocarlo queda como <b>enviado</b>.</p>
+  <p class="small text-muted mb-2">Tocá <b>Enviar</b> para abrir WhatsApp con el mensaje listo, o <b>Ya le recordé</b> si le avisaste por otro lado.
+     En los dos casos pasa a <b>Recordados</b>.</p>
 
-  <div class="tabs-row border-bottom mb-4">
-    <button class="tab-btn activo" onclick="mostrarSeccion('masivo', this)">Masivo</button>
-    <button class="tab-btn" onclick="mostrarSeccion('individual', this)">Individual</button>
-    <button class="tab-btn" onclick="mostrarSeccion('historial', this)">Historial</button>
+  <div class="masivo-header">
+    <button class="btn btn-sm btn-outline-secondary" onclick="generarMasivo()">
+      <i class="bi bi-arrow-clockwise me-1"></i>Actualizar lista</button>
+    <div class="avance" id="barraAvance" style="display:none;"><div></div></div>
+    <div id="notaMasivo" class="small text-muted"></div>
   </div>
 
-  <!-- SECCIÓN: MASIVO -->
-  <div id="seccion-masivo" class="seccion activa">
-    <div class="masivo-header">
-      <button class="btn btn-verde-eco fw-bold" onclick="generarMasivo()">
-        <i class="bi bi-list-check me-1"></i>Generar recordatorios de hoy</button>
-      <div id="contadorMasivo" class="small fw-bold mt-2"></div>
-      <div class="avance" id="barraAvance" style="display:none;"><div></div></div>
-      <div id="notaMasivo" class="small text-muted"></div>
-    </div>
-    <div id="listaToca"></div>
-    <div id="bloqueLejanos" style="display:none;" class="mt-4">
-      <button class="btn btn-outline-secondary btn-sm mb-2" onclick="document.getElementById('listaLejanos').classList.toggle('d-none')">
-        <i class="bi bi-hourglass-split me-1"></i><span id="tituloLejanos"></span></button>
-      <div id="listaLejanos" class="d-none"></div>
-    </div>
+  <div class="kb-tabs">
+    <button class="kb-tab activo" id="tab-por" onclick="verColumna('por')"><span class="n" id="nPor">0</span>Por recordar</button>
+    <button class="kb-tab" id="tab-hechos" onclick="verColumna('hechos')"><span class="n" id="nHechos">0</span>Recordados</button>
   </div>
 
-  <!-- SECCIÓN: INDIVIDUAL -->
-  <div id="seccion-individual" class="seccion">
-    <input type="text" id="buscadorInd" class="form-control mb-3" placeholder="Buscar cliente..." oninput="filtrarIndividual()">
-    <div style="max-height:520px; overflow-y:auto;">
-      {% for c in clientes %}
-      <div class="rec-item item-ind" data-nombre="{{ (c.nombre ~ ' ' ~ c.apodo)|lower }}">
-        <div class="rec-fila">
-          <div>
-            <div class="rec-nombre">{{ c.nombre }}</div>
-            {% if c.apodo %}<div class="rec-datos">Apodo: <span class="rec-apodo">{{ c.apodo }}</span></div>{% endif %}
-          </div>
-          <div class="text-end">
-            <span class="badge-env">✓ Enviado</span>
-            <a class="btn-wa ms-1" href="{{ c.link }}" target="_blank" rel="noopener"
-               onclick="marcarEnviado({{ c.id }}, this.closest('.rec-item'))"><i class="bi bi-whatsapp"></i> Recordar</a>
-          </div>
-        </div>
+  <div class="kb-cols">
+    <div class="kb-col activa" id="col-por">
+      <div class="kb-titulo">Por recordar · <span id="nPor2">0</span></div>
+      <div id="listaToca"><p class="text-muted">Buscando a quién le toca...</p></div>
+      <div id="bloqueLejanos" style="display:none;" class="mt-3">
+        <button class="btn btn-outline-secondary btn-sm mb-2" onclick="document.getElementById('listaLejanos').classList.toggle('d-none')">
+          <i class="bi bi-hourglass-split me-1"></i><span id="tituloLejanos"></span></button>
+        <div id="listaLejanos" class="d-none"></div>
       </div>
-      {% endfor %}
-      {% if not clientes %}<p class="text-muted small">No hay clientes con celular.</p>{% endif %}
     </div>
-  </div>
-
-  <!-- SECCIÓN: HISTORIAL -->
-  <div id="seccion-historial" class="seccion">
-    <div class="table-responsive">
-      <table class="table table-hover align-middle">
-        <thead><tr><th>Fecha</th><th>Cliente</th><th>Mensaje</th><th>Estado</th></tr></thead>
-        <tbody>
-          {% for h in historial %}
-          <tr>
-            <td class="small text-nowrap">{{ h[0].strftime('%d/%m/%Y %H:%M') if h[0] else '' }}</td>
-            <td>{{ h[1] }}</td>
-            <td class="small" style="white-space:pre-line;">{{ h[2] }}</td>
-            <td>
-              {% if h[4] == 'whatsapp' %}<span class="badge-si">Enviado por WhatsApp</span>
-              {% elif h[3] %}<span class="badge-viejo">Notificación (antes)</span>
-              {% else %}<span class="badge-no">Falló</span>{% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-          {% if not historial %}
-          <tr><td colspan="4" class="text-center text-muted py-4">Sin envíos todavía</td></tr>
-          {% endif %}
-        </tbody>
-      </table>
+    <div class="kb-col" id="col-hechos">
+      <div class="kb-titulo">Recordados · <span id="nHechos2">0</span></div>
+      <div id="listaHechos"></div>
     </div>
   </div>
 </div>
@@ -132,20 +105,6 @@
 <script>
 (() => {
   let lista = [];
-
-  window.mostrarSeccion = function (id, btn) {
-    document.querySelectorAll('.seccion').forEach(s => s.classList.remove('activa'));
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('activo'));
-    document.getElementById('seccion-' + id).classList.add('activa');
-    btn.classList.add('activo');
-  };
-
-  window.filtrarIndividual = function () {
-    const q = document.getElementById('buscadorInd').value.toLowerCase().trim();
-    document.querySelectorAll('.item-ind').forEach(item => {
-      item.style.display = item.dataset.nombre.includes(q) ? '' : 'none';
-    });
-  };
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -162,18 +121,19 @@
     <div class="rec-item ${it.enviado ? 'enviado' : ''}" id="rec-${it.cliente_id}">
       <div class="rec-fila">
         <div>
-          <div class="rec-nombre">${esc(it.nombre)} <span class="badge-env ms-1">✓ Enviado</span></div>
+          <div class="rec-nombre">${esc(it.nombre)} <span class="badge-env ms-1">✓ Recordado</span></div>
           <div class="rec-datos">Le dice: <span class="rec-apodo">${esc(it.llamarle)}</span> · ${esc(datos.join(' · '))}</div>
         </div>
         <a class="btn-wa" href="${esc(it.link)}" target="_blank" rel="noopener"
            onclick="marcarEnviado(${it.cliente_id}, this.closest('.rec-item'))">
-           <i class="bi bi-whatsapp"></i> <span class="txt-wa">${it.enviado ? 'Abrir otra vez' : 'Enviar'}</span></a>
+           <i class="bi bi-whatsapp"></i> <span class="txt-wa">${it.enviado ? 'Abrir chat' : 'Enviar'}</span></a>
       </div>
       <div class="rec-msj">${esc(it.mensaje)}</div>
       <div class="mt-2 d-flex gap-3">
         <button class="link-mini" type="button" onclick="abrirEditor(${it.cliente_id})"><i class="bi bi-pencil"></i> Apodo y días</button>
-        <button class="link-mini btn-desmarcar" type="button" style="${it.enviado ? '' : 'display:none;'}"
-                onclick="desmarcar(${it.cliente_id})">Deshacer "enviado"</button>
+        ${it.enviado
+          ? `<button class="link-mini fuerte" type="button" onclick="desmarcar(${it.cliente_id})"><i class="bi bi-arrow-counterclockwise"></i> Devolver a por recordar</button>`
+          : `<button class="link-mini fuerte" type="button" onclick="yaRecordado(${it.cliente_id})"><i class="bi bi-check2"></i> Ya le recordé</button>`}
       </div>
       <div class="editor" id="editor-${it.cliente_id}">
         <div class="row g-2 align-items-end">
@@ -197,25 +157,38 @@
   }
 
   function pintar() {
-    const toca = lista.filter(x => !x.lejano), lejanos = lista.filter(x => x.lejano);
+    const por = lista.filter(x => !x.enviado);
+    const toca = por.filter(x => !x.lejano), lejanos = por.filter(x => x.lejano);
+    const hechos = lista.filter(x => x.enviado);
     document.getElementById('listaToca').innerHTML = toca.length
       ? toca.map(tarjeta).join('')
-      : '<p class="text-muted">Hoy no le toca recordatorio a nadie 🌱</p>';
+      : '<p class="text-muted">No queda nadie por recordar 🌱</p>';
     document.getElementById('listaLejanos').innerHTML = lejanos.map(tarjeta).join('');
     document.getElementById('bloqueLejanos').style.display = lejanos.length ? '' : 'none';
     document.getElementById('tituloLejanos').textContent =
       lejanos.length + ' que no compran hace más de 2 meses';
+    document.getElementById('listaHechos').innerHTML = hechos.length
+      ? hechos.map(tarjeta).join('')
+      : '<p class="text-muted small">Todavía nadie esta semana.</p>';
     contar();
   }
 
   function contar() {
-    const total = lista.length, enviados = lista.filter(x => x.enviado).length;
-    document.getElementById('contadorMasivo').textContent = total
-      ? `${enviados} de ${total} enviados` : '';
+    const total = lista.length, hechos = lista.filter(x => x.enviado).length;
+    const porToca = lista.filter(x => !x.enviado && !x.lejano).length;
+    ['nPor', 'nPor2'].forEach(i => document.getElementById(i).textContent = porToca);
+    ['nHechos', 'nHechos2'].forEach(i => document.getElementById(i).textContent = hechos);
     const barra = document.getElementById('barraAvance');
     barra.style.display = total ? '' : 'none';
-    barra.firstElementChild.style.width = total ? (100 * enviados / total) + '%' : '0';
+    barra.firstElementChild.style.width = total ? (100 * hechos / total) + '%' : '0';
   }
+
+  window.verColumna = function (cual) {
+    ['por', 'hechos'].forEach(c => {
+      document.getElementById('col-' + c).classList.toggle('activa', c === cual);
+      document.getElementById('tab-' + c).classList.toggle('activo', c === cual);
+    });
+  };
 
   window.generarMasivo = async function () {
     const cont = document.getElementById('listaToca');
@@ -240,14 +213,7 @@
   function ponerEnviado(cid, tarj, si) {
     const it = lista.find(x => x.cliente_id === cid);
     if (it) it.enviado = si;
-    if (tarj) {
-      tarj.classList.toggle('enviado', si);
-      const t = tarj.querySelector('.txt-wa');
-      if (t) t.textContent = si ? 'Abrir otra vez' : 'Enviar';
-      const b = tarj.querySelector('.btn-desmarcar');
-      if (b) b.style.display = si ? '' : 'none';
-    }
-    contar();
+    pintar();
   }
 
   // Se abre WhatsApp (por el enlace) y aquí se anota como enviado
@@ -259,12 +225,15 @@
     }).catch(() => {});
   };
 
+  // Pasa a Recordados sin abrir WhatsApp (le avisaste por otro lado)
+  window.yaRecordado = function (cid) { marcarEnviado(cid, null); };
+
   window.desmarcar = async function (cid) {
     await fetch('/api/recordatorios/desmarcar', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cliente_id: cid })
     }).catch(() => {});
-    ponerEnviado(cid, document.getElementById('rec-' + cid), false);
+    ponerEnviado(cid, null, false);
   };
 
   window.abrirEditor = function (cid) {
@@ -288,6 +257,7 @@
       }
     } catch (e) { alert('No se pudo guardar. Revisá la conexión.'); }
   };
+  generarMasivo();
 })();
 </script>
 
