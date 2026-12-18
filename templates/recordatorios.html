@@ -38,7 +38,10 @@
   .editor { display: none; margin-top: 10px; padding: 10px; border-radius: 10px; background: #FAFAF7;
             border: 1px dashed #d9d9d0; }
   .editor.abierto { display: block; }
-  .masivo-header { position: sticky; top: 0; background: #fff; z-index: 5; padding: 4px 0 8px; }
+  .masivo-header { padding: 4px 0 8px; }
+  /* Solo el buscador queda fijo arriba al bajar por la lista */
+  #buscarRec { position: sticky; top: 0; z-index: 5; background: #fff;
+               box-shadow: 0 6px 8px -6px rgba(0,0,0,.15); }
   .avance { height: 6px; background: #eee; border-radius: 999px; overflow: hidden; margin: 6px 0 2px; }
   .avance > div { height: 100%; background: var(--brand-green); width: 0; transition: width .3s; }
   .badge-si { background: #d4edda; color: #155724; padding: 3px 10px; border-radius: 12px; font-size: .75rem; font-weight: 600; }
