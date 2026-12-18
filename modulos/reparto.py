@@ -97,7 +97,7 @@ def _clave(todos):
 # desde esa casa y casi todo ya está guardado, así se gasta poco (plan gratis de Google).
 GOOGLE_MATRIZ_URL = "https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix"
 _pares = {}                    # ((lat,lng),(lat,lng)) -> (hora, minutos, km)
-_PAR_VIGENCIA = 30 * 60
+_PAR_VIGENCIA = 10 * 60   # tráfico guardado: vence en 10 min
 
 
 def _wp(p):
@@ -505,6 +505,7 @@ def _cantidad(cant, unidad):
 
 @reparto_bp.route("/reparto/<int:id>/entregar", methods=["POST"])
 def entregar(id):
+    _pares.clear()   # al entregar, la ruta que falta se recalcula con el tráfico de ESTE momento
     pago = request.form.get("pago")
     if pago not in ("efectivo", "sinpe", "no"):
         flash("Elegí cómo pagó el cliente.", "danger")
