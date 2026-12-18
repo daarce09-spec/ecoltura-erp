@@ -229,6 +229,7 @@
                                                      : `${d.con_pedido} ya tienen un pedido abierto (no se les recuerda)`);
       if (d.sin_celular) notas.push(d.sin_celular === 1 ? '1 no tiene celular válido'
                                                        : `${d.sin_celular} no tienen celular válido`);
+      notas.unshift('Para la entrega del ' + d.entrega);
       document.getElementById('notaMasivo').textContent = notas.join(' · ');
       pintar();
     } catch (e) {

@@ -7,6 +7,9 @@ Ahora el Admin arma la lista de a quién le toca hoy, y cada botón abre WhatsAp
 mensaje listo para que Sandoval lo mande desde el celular de Ecoltura (desde la app de
 WhatsApp Business no cobra Meta). Al tocar el botón se anota como "enviado".
 
+Los recordatorios se mandan los jueves, para la entrega del viernes: la lista toma en cuenta
+a quién le toca para el próximo viernes (si se genera otro día, también apunta a ese viernes).
+
 Cada cuánto se le recuerda a un cliente: clientes.dias_recordatorio (editable en Clientes
 y aquí mismo).
   - Vacío → se calcula con su historial de compras.
@@ -24,12 +27,12 @@ from db.conexion import obtener_conexion
 
 recordatorios_bp = Blueprint("recordatorios_bp", __name__)
 
-MENSAJE = ("Buenas noches {apodo}, cómo está? Este es un mensaje recordatorio por si necesitas "
+MENSAJE = ("Hola hola {apodo}, cómo está? Este es un mensaje recordatorio por si necesitas "
            "algo para esta semana con mucho gusto!\nwww.ecoltura.com")
 DIAS_UNA_COMPRA = 7      # con una sola compra no hay historial: semanal, como las entregas
 DIAS_MINIMO = 7
 DIAS_MAXIMO = 56         # 8 semanas
-ANTICIPO = 2             # se le recuerda 2 días antes de que "le toque", para que alcance a pedir
+DIA_ENTREGA = 4          # viernes (lunes = 0): los recordatorios se mandan antes (los jueves)
 DIAS_LEJANO = 60         # si hace más de esto que no compra, va en una lista aparte
 
 # Cada cuántos días compra cada cliente: la mediana de los días entre sus últimas 11 compras
@@ -202,15 +205,22 @@ def _clientes_con_compras(cur, cliente_id=None):
     return cur.fetchall()
 
 
+def _proxima_entrega(hoy):
+    """El próximo viernes (hoy mismo si es viernes)."""
+    return hoy + timedelta(days=(DIA_ENTREGA - hoy.weekday()) % 7)
+
+
 def _le_toca(dias, ultima, ultimo_rec, hoy):
-    """¿Le toca recordatorio hoy?
-    Sin recordatorio desde su última compra: unos días antes de que se cumpla su frecuencia.
-    Si ya se le recordó y no ha comprado: otra vez cuando se cumpla la frecuencia desde ese aviso."""
+    """¿Hay que recordarle para la entrega de esta semana (el próximo viernes)?
+    Sin recordatorio desde su última compra: si para ese viernes ya se cumplen sus días.
+    Si ya se le recordó y no ha comprado: otra vez cuando se cumplan sus días desde ese aviso."""
     if not dias or dias <= 0 or not ultima:
         return False
+    entrega = _proxima_entrega(hoy)
     if ultimo_rec and ultimo_rec.date() >= ultima:
-        return ultimo_rec.date() + timedelta(days=dias) <= hoy
-    return ultima + timedelta(days=dias - ANTICIPO) <= hoy
+        return ultimo_rec.date() + timedelta(days=dias) <= entrega
+    # +2: si la compra quedó anotada en sábado o domingo, igual cuenta para ese viernes
+    return ultima + timedelta(days=dias) <= entrega + timedelta(days=2)
 
 
 # ─────────────────────────────────────────────
@@ -277,8 +287,12 @@ def recordatorios_preview():
 
     toca.sort(key=lambda f: (f["enviado"], -(f["dias_sin_comprar"] or 0)))
     lejanos.sort(key=lambda f: (f["enviado"], f["dias_sin_comprar"] or 0))
+    entrega = _proxima_entrega(hoy)
+    meses = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+             "septiembre", "octubre", "noviembre", "diciembre")
     return jsonify({"toca": toca, "lejanos": lejanos, "con_pedido": con_pedido,
-                    "sin_celular": sin_celular})
+                    "sin_celular": sin_celular,
+                    "entrega": f"viernes {entrega.day} de {meses[entrega.month - 1]}"})
 
 
 # ─────────────────────────────────────────────
