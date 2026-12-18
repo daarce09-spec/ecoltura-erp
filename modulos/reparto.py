@@ -623,6 +623,8 @@ def _base_publica():
 
 def _pos(d):
     try:
+        if d.get("acc") is not None and float(d["acc"]) > 200:   # GPS poco preciso: no se usa
+            return None
         lat, lng = float(d.get("lat")), float(d.get("lng"))
         if 5.0 <= lat <= 11.5 and -87.5 <= lng <= -82.4:
             return (lat, lng)

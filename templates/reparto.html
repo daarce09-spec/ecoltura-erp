@@ -626,30 +626,48 @@
   // cliente y la tarjeta pasa a "En camino" con el botón "Abrir Google Maps".
   // La ubicación solo se usa si el celular ya dio permiso (no sale la pregunta cada vez).
   (function () {
+    // La ubicación más exacta posible: escucha el GPS hasta 8 s y se queda con la mejor lectura
+    // (para antes si llega a ±25 m). Manda también la precisión (acc, en metros).
     function ubicacion() {
       return new Promise(function (ok) {
-        if (!navigator.geolocation || !navigator.permissions) return ok({});
-        navigator.permissions.query({ name: 'geolocation' }).then(function (st) {
-          if (st.state !== 'granted') return ok({});
-          navigator.geolocation.getCurrentPosition(
-            function (p) { ok({ lat: p.coords.latitude, lng: p.coords.longitude }); },
-            function () { ok({}); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 });
-        }).catch(function () { ok({}); });
+        if (!navigator.geolocation) return ok({});
+        function pedir() {
+          var mejor = null, id = null, fin = false, reloj;
+          function terminar() {
+            if (fin) return; fin = true; clearTimeout(reloj);
+            if (id !== null) navigator.geolocation.clearWatch(id);
+            ok(mejor ? { lat: mejor.latitude, lng: mejor.longitude, acc: Math.round(mejor.accuracy) } : {});
+          }
+          reloj = setTimeout(terminar, 8000);
+          id = navigator.geolocation.watchPosition(function (p) {
+            if (!mejor || p.coords.accuracy < mejor.accuracy) mejor = p.coords;
+            if (p.coords.accuracy <= 25) terminar();
+          }, terminar, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 });
+        }
+        // Solo se salta si el permiso está bloqueado (en iPhone casi siempre dice "preguntar")
+        if (navigator.permissions && navigator.permissions.query) {
+          navigator.permissions.query({ name: 'geolocation' })
+            .then(function (st) { if (st.state === 'denied') ok({}); else pedir(); })
+            .catch(pedir);
+        } else pedir();
       });
     }
     document.querySelectorAll('.js-iniciar').forEach(function (b) {
-      var caja = b.nextElementSibling, pos = {};
+      var caja = b.nextElementSibling, pend = null;
       b.addEventListener('click', function () {
         b.hidden = true; caja.hidden = false;
-        ubicacion().then(function (p) { pos = p; });
+        pend = ubicacion();          // se busca mientras confirmás
       });
       caja.querySelector('.js-cancelar').addEventListener('click', function () { caja.hidden = true; b.hidden = false; });
       var salir = caja.querySelector('.js-salir');
       salir.addEventListener('click', function () {
         if (salir.disabled) return;
-        salir.disabled = true; salir.textContent = 'Avisando…';
-        fetch('/reparto/' + b.dataset.id + '/iniciar', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos)
+        salir.disabled = true; salir.textContent = 'Ubicando…';
+        (pend || ubicacion()).then(function (pos) {
+          salir.textContent = 'Avisando…';
+          return fetch('/reparto/' + b.dataset.id + '/iniciar', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pos)
+          });
         }).then(function (r) { return r.json(); }).then(function (d) {
           if (!d.ok) alert(d.error || 'No se pudo iniciar la entrega.');
           location.reload();
