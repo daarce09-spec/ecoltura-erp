@@ -676,7 +676,9 @@ def iniciar_entrega(id):
         motivo = motivo_sin_envio(id)
         flash(motivo or "Se le avisó al cliente por WhatsApp que va en camino.", "warning" if motivo else "success")
         imagen = f"{_base_publica()}/pedido/{token}/comprobante.png?v={int(time.time())}" if token else None
-        avisar(id, "pedido_en_ruta", extra=[texto], imagen=imagen)
+        # WhatsApp: la plantilla de Meta ya dice "llega…", así que va la HORA exacta al minuto
+        texto_wa = ("a las " + hora_corta(eta)) if eta else texto
+        avisar(id, "pedido_en_ruta", extra=[texto_wa], imagen=imagen)
     return jsonify({"ok": True, "llega": texto, "trafico": con_trafico, "avisado": not ya_avisado})
 
 
