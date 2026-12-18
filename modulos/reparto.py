@@ -606,8 +606,10 @@ def llega_texto(eta):
     if not eta:
         return "en un rato"
     faltan = (eta - _ahora()).total_seconds() / 60
-    if faltan < 15:                        # cerca: minutos y no una hora (redondeado hacia arriba a 5)
-        return f"en unos {max(5, -(-int(faltan) // 5) * 5)} minutos"
+    if faltan <= 2:                        # al lado
+        return "en un par de minutos"
+    if faltan < 15:                        # cerca: minutos exactos (hacia arriba) y no una hora
+        return f"en unos {-(-int(faltan * 10) // 10) if faltan != int(faltan) else int(faltan)} minutos"
     minutos = round((eta.minute + eta.second / 60) / 5) * 5
     eta = eta.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=minutos)
     return "a las " + hora_corta(eta)
