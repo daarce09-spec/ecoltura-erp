@@ -80,6 +80,8 @@
     <div id="notaMasivo" class="small text-muted"></div>
   </div>
 
+  <input type="search" id="buscarRec" class="form-control mb-1" placeholder="Buscar cliente por nombre o apodo..." oninput="filtrarRec()">
+
   <div class="kb-tabs">
     <button class="kb-tab activo" id="tab-por" onclick="verColumna('por')"><span class="n" id="nPor">0</span>Por recordar</button>
     <button class="kb-tab" id="tab-hechos" onclick="verColumna('hechos')"><span class="n" id="nHechos">0</span>Recordados</button>
@@ -156,13 +158,18 @@
     </div>`;
   }
 
+  const sinTildes = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  window.filtrarRec = function () { pintar(); };
+
   function pintar() {
-    const por = lista.filter(x => !x.enviado);
+    const q = sinTildes(document.getElementById('buscarRec').value.trim());
+    const ve = x => !q || sinTildes(x.nombre + ' ' + (x.apodo || '') + ' ' + (x.llamarle || '')).includes(q);
+    const por = lista.filter(x => !x.enviado && ve(x));
     const toca = por.filter(x => !x.lejano), lejanos = por.filter(x => x.lejano);
-    const hechos = lista.filter(x => x.enviado);
+    const hechos = lista.filter(x => x.enviado && ve(x));
     document.getElementById('listaToca').innerHTML = toca.length
       ? toca.map(tarjeta).join('')
-      : '<p class="text-muted">No queda nadie por recordar 🌱</p>';
+      : (q ? '<p class="text-muted small">Nadie con ese nombre aquí.</p>' : '<p class="text-muted">No queda nadie por recordar 🌱</p>');
     document.getElementById('listaLejanos').innerHTML = lejanos.map(tarjeta).join('');
     document.getElementById('bloqueLejanos').style.display = lejanos.length ? '' : 'none';
     document.getElementById('tituloLejanos').textContent =

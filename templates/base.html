@@ -808,5 +808,21 @@
     })();
   </script>
   {% endif %}
+<script>
+/* En la computadora, los enlaces de WhatsApp abren WhatsApp Web (donde está la cuenta del negocio),
+   siempre en la misma pestaña. En el celular siguen abriendo la app. */
+(function () {
+  if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="https://wa.me/"]');
+    if (!a) return;
+    try {
+      var u = new URL(a.href), tel = u.pathname.replace(/\D/g, ''), txt = u.searchParams.get('text') || '';
+      e.preventDefault();
+      window.open('https://web.whatsapp.com/send?phone=' + tel + (txt ? '&text=' + encodeURIComponent(txt) : ''), 'whatsapp_web');
+    } catch (err) { /* si algo falla, se usa el enlace normal */ }
+  });
+})();
+</script>
 </body>
 </html>
