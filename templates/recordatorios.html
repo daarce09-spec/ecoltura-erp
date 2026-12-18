@@ -42,8 +42,9 @@
   /* Solo el buscador queda fijo arriba: barra blanca de lado a lado que tapa lo que pasa detrás */
   .buscar-fijo { position: sticky; top: 0; z-index: 6; background: #fff;
                  margin: 0 -1.5rem; padding: 10px 1.5rem; border-bottom: 1px solid #ECECE6; }
-  .buscar-fijo::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%;
-                         height: 60px; background: #fff; }
+  /* La franja blanca de arriba solo aparece cuando el buscador ya quedó pegado */
+  .buscar-fijo.pegado::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%;
+                                height: 60px; background: #fff; }
   .buscar-fijo .bi-search { position: absolute; left: calc(1.5rem + 14px); top: 50%;
                             transform: translateY(-50%); color: #999; pointer-events: none; }
   .buscar-fijo input { border-radius: 999px; padding-left: 40px; background: #F6F6F3;
@@ -282,6 +283,16 @@
     } catch (e) { alert('No se pudo guardar. Revisá la conexión.'); }
   };
   generarMasivo();
+
+  // ¿El buscador ya se despegó del bloque de arriba? (o sea, quedó fijo al bajar)
+  function revisarPegado() {
+    const barra = document.querySelector('.buscar-fijo');
+    const arriba = barra && barra.previousElementSibling;
+    if (!arriba) return;
+    barra.classList.toggle('pegado', arriba.getBoundingClientRect().bottom < barra.getBoundingClientRect().top - 4);
+  }
+  document.addEventListener('scroll', revisarPegado, true);
+  window.addEventListener('resize', revisarPegado);
 })();
 </script>
 
