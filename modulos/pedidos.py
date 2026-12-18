@@ -231,11 +231,9 @@ def bandeja_pedidos():
             "lista": lista_nombre or "",
             "proximo_viernes": bool(corte_hoy and estado == "Pendiente" and creado and creado >= corte_hoy),
             "falta_ubicacion": estado == "Pendiente" and entrega != "feria" and bool(sin_punto),
-            # El aviso manual solo queda para la feria y para pedir la ubicación que falta.
-            # A domicilio el cliente recibe solo el aviso automático "va en camino".
-            "wa_alistado": link_whatsapp_alistado(celular, nombre, total, token, entrega,
-                                                  entrega != "feria" and bool(sin_punto))
-                           if estado == "Pendiente" and (entrega == "feria" or sin_punto) else "",
+            # Sin aviso manual al marcar "Alistado" (decisión del 18 dic 2026).
+            # Para volver a activarlo, poner aquí link_whatsapp_alistado(...) como antes.
+            "wa_alistado": "",
         }
         if estado == "Pendiente":
             por_entregar += float(total_est or 0)
