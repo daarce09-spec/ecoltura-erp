@@ -3,86 +3,103 @@
 {% block content %}
 
 <style>
-  :root { --brand-green: #3E6B22; --brand-green-hover: #3E6B22; }
-  .bg-verde-eco { background-color: var(--brand-green) !important; }
+  :root { --brand-green: #3E6B22; }
   .text-verde-eco { color: var(--brand-green) !important; }
-  .btn-verde-eco { background-color: var(--brand-green); color: white; border: none; transition: 0.3s; }
-  @media (hover: hover) and (pointer: fine) { .btn-verde-eco:hover { background-color: var(--brand-green-hover); color: white; } }
+  .btn-verde-eco { background-color: var(--brand-green); color: white; border: none; }
+  @media (hover: hover) and (pointer: fine) { .btn-verde-eco:hover { background-color: #2E5117; color: white; } }
   .card-eco { border-radius: 15px; border: none; }
   .tab-btn { border: none; background: transparent; padding: 10px 18px; font-weight: 600;
              color: #888; border-bottom: 3px solid transparent; cursor: pointer;
              white-space: nowrap; flex-shrink: 0; }
   .tab-btn.activo { color: var(--brand-green); border-bottom-color: var(--brand-green); }
   .tabs-row { display: flex; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  @media (max-width: 576px) {
-    .tab-btn { padding: 8px 12px; font-size: .85rem; }
-    .col-mobile-oculta { display: none; }
-  }
   .seccion { display: none; }
   .seccion.activa { display: block; }
+
+  .rec-item { border: 1px solid #e6e6e6; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+              background: #fff; }
+  .rec-item.enviado { background: #F4F8F0; border-color: #CFE0C2; }
+  .rec-fila { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+  .rec-nombre { font-weight: 800; }
+  .rec-apodo { color: var(--brand-green); font-weight: 700; }
+  .rec-datos { font-size: .8rem; color: #777; }
+  .rec-msj { font-size: .82rem; color: #555; background: #F7F7F5; border-radius: 8px; padding: 8px 10px;
+             margin-top: 8px; white-space: pre-line; }
+  .btn-wa { background: #25D366; color: #fff; border: none; font-weight: 700; border-radius: 999px;
+            padding: 8px 16px; white-space: nowrap; text-decoration: none; display: inline-flex;
+            align-items: center; gap: 6px; }
+  .btn-wa:hover { color: #fff; background: #1EBE5A; }
+  .rec-item.enviado .btn-wa { background: #fff; color: #1E8E47; border: 1.5px solid #9ED9B3; }
+  .badge-env { display: none; background: #DDEED3; color: #2E5117; border-radius: 999px; padding: 2px 10px;
+               font-size: .75rem; font-weight: 800; }
+  .rec-item.enviado .badge-env { display: inline-block; }
+  .link-mini { font-size: .78rem; background: none; border: none; padding: 0; color: #6c757d;
+               text-decoration: underline; cursor: pointer; }
+  .editor { display: none; margin-top: 10px; padding: 10px; border-radius: 10px; background: #FAFAF7;
+            border: 1px dashed #d9d9d0; }
+  .editor.abierto { display: block; }
+  .masivo-header { position: sticky; top: 0; background: #fff; z-index: 5; padding: 4px 0 8px; }
+  .avance { height: 6px; background: #eee; border-radius: 999px; overflow: hidden; margin: 6px 0 2px; }
+  .avance > div { height: 100%; background: var(--brand-green); width: 0; transition: width .3s; }
   .badge-si { background: #d4edda; color: #155724; padding: 3px 10px; border-radius: 12px; font-size: .75rem; font-weight: 600; }
   .badge-no { background: #f8d7da; color: #721c24; padding: 3px 10px; border-radius: 12px; font-size: .75rem; font-weight: 600; }
-  .cliente-item { border: 1px solid #eee; border-radius: 10px; padding: 12px 16px; margin-bottom: 10px;
-                  cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
-  @media (hover: hover) and (pointer: fine) { .cliente-item:hover { background: #FFFFFF; } }
-  .cliente-item.seleccionado { border-color: var(--brand-green); background: #EFF5EA; }
-  .tabla-masivo td { padding: 10px 8px; }
-  .tabla-masivo input[type="checkbox"]:disabled { opacity: .35; }
-  .masivo-header { position: sticky; top: 0; background: var(--blanco, #fff); z-index: 5; padding-bottom: 6px; }
+  .badge-viejo { background: #eee; color: #666; padding: 3px 10px; border-radius: 12px; font-size: .75rem; font-weight: 600; }
   @media (max-width: 576px) {
-    .tabla-masivo td { padding: 8px 4px; font-size: .82rem; }
+    .tab-btn { padding: 8px 12px; font-size: .85rem; }
     .card-eco { padding: 1rem !important; }
+    .rec-fila { align-items: flex-start; }
+    .btn-wa { padding: 7px 12px; font-size: .85rem; }
   }
 </style>
 
 <div class="card card-eco shadow-sm p-4">
-  <h5 class="fw-bold text-verde-eco mb-3"><i class="bi bi-bell-fill me-2"></i>Recordatorios de Compra</h5>
+  <h5 class="fw-bold text-verde-eco mb-1"><i class="bi bi-whatsapp me-2"></i>Recordatorios de compra</h5>
+  <p class="small text-muted mb-3">Cada botón abre WhatsApp con el mensaje listo. Revisalo y dale enviar. Al tocarlo queda como <b>enviado</b>.</p>
 
   <div class="tabs-row border-bottom mb-4">
-    <button class="tab-btn activo" onclick="mostrarSeccion('individual', this)">Individual</button>
-    <button class="tab-btn" onclick="mostrarSeccion('masivo', this)">Masivo</button>
+    <button class="tab-btn activo" onclick="mostrarSeccion('masivo', this)">Masivo</button>
+    <button class="tab-btn" onclick="mostrarSeccion('individual', this)">Individual</button>
     <button class="tab-btn" onclick="mostrarSeccion('historial', this)">Historial</button>
   </div>
 
-  <!-- SECCIÓN: ENVÍO INDIVIDUAL -->
-  <div id="seccion-individual" class="seccion activa">
-    <div id="panelEnvioInd" class="p-3 mb-3 rounded-3" style="display:none; background:#f5f8f3; border:1px solid #d8e6db;">
-      <h6 class="fw-bold" id="nombreClienteInd"></h6>
-      <div id="avisoNoSuscritoInd" class="alert alert-warning py-2 small" style="display:none;">
-        Este cliente no tiene notificaciones activadas todavía.
-      </div>
-      <textarea id="mensajeInd" class="form-control mb-2" rows="3" placeholder="Escribí el mensaje..."></textarea>
-      <button class="btn btn-verde-eco" onclick="enviarIndividual()">Enviar</button>
-      <div id="statusInd" class="small mt-2"></div>
+  <!-- SECCIÓN: MASIVO -->
+  <div id="seccion-masivo" class="seccion activa">
+    <div class="masivo-header">
+      <button class="btn btn-verde-eco fw-bold" onclick="generarMasivo()">
+        <i class="bi bi-list-check me-1"></i>Generar recordatorios de hoy</button>
+      <div id="contadorMasivo" class="small fw-bold mt-2"></div>
+      <div class="avance" id="barraAvance" style="display:none;"><div></div></div>
+      <div id="notaMasivo" class="small text-muted"></div>
     </div>
-    <div id="placeholderInd" class="text-muted small mb-3">👇 Elegí un cliente de la lista para escribirle</div>
-
-    <input type="text" id="buscadorInd" class="form-control mb-3" placeholder="Buscar cliente..." onkeyup="filtrarIndividual()">
-    <div id="listaClientesInd" style="max-height:420px; overflow-y:auto;">
-      {% for c in clientes_suscritos %}
-      <div class="cliente-item item-ind" data-nombre="{{ c[1]|lower }}" onclick="seleccionarCliente({{ c[0] }}, '{{ c[1] }}', true, this)">
-        <div>
-          <div class="fw-bold">{{ c[1] }}</div>
-          <div class="small text-muted">{{ c[2] }}</div>
-        </div>
-      </div>
-      {% endfor %}
-      {% if not clientes_suscritos %}
-      <p class="text-muted small">Todavía no hay clientes con notificaciones activas.</p>
-      {% endif %}
+    <div id="listaToca"></div>
+    <div id="bloqueLejanos" style="display:none;" class="mt-4">
+      <button class="btn btn-outline-secondary btn-sm mb-2" onclick="document.getElementById('listaLejanos').classList.toggle('d-none')">
+        <i class="bi bi-hourglass-split me-1"></i><span id="tituloLejanos"></span></button>
+      <div id="listaLejanos" class="d-none"></div>
     </div>
   </div>
 
-  <!-- SECCIÓN: ENVÍO MASIVO -->
-  <div id="seccion-masivo" class="seccion">
-    <div class="masivo-header">
-      <button class="btn btn-verde-eco mb-2" onclick="generarMasivo()">Generar recordatorios de hoy</button>
-      <button id="btnSeleccionarTodos" class="btn btn-outline-secondary btn-sm mb-2" style="display:none;" onclick="seleccionarTodos()">Seleccionar todos</button>
-      <button id="btnEnviarMasivo" class="btn btn-verde-eco mb-2" style="display:none;" onclick="confirmarEnvioMasivo()">Enviar a todos los seleccionados</button>
-      <div id="contadorMasivo" class="small fw-bold mb-1"></div>
-      <div id="statusMasivo" class="small mb-2"></div>
+  <!-- SECCIÓN: INDIVIDUAL -->
+  <div id="seccion-individual" class="seccion">
+    <input type="text" id="buscadorInd" class="form-control mb-3" placeholder="Buscar cliente..." oninput="filtrarIndividual()">
+    <div style="max-height:520px; overflow-y:auto;">
+      {% for c in clientes %}
+      <div class="rec-item item-ind" data-nombre="{{ (c.nombre ~ ' ' ~ c.apodo)|lower }}">
+        <div class="rec-fila">
+          <div>
+            <div class="rec-nombre">{{ c.nombre }}</div>
+            {% if c.apodo %}<div class="rec-datos">Apodo: <span class="rec-apodo">{{ c.apodo }}</span></div>{% endif %}
+          </div>
+          <div class="text-end">
+            <span class="badge-env">✓ Enviado</span>
+            <a class="btn-wa ms-1" href="{{ c.link }}" target="_blank" rel="noopener"
+               onclick="marcarEnviado({{ c.id }}, this.closest('.rec-item'))"><i class="bi bi-whatsapp"></i> Recordar</a>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+      {% if not clientes %}<p class="text-muted small">No hay clientes con celular.</p>{% endif %}
     </div>
-    <div id="resultadoMasivo"></div>
   </div>
 
   <!-- SECCIÓN: HISTORIAL -->
@@ -93,10 +110,14 @@
         <tbody>
           {% for h in historial %}
           <tr>
-            <td class="small">{{ h[0].strftime('%d/%m/%Y %H:%M') }}</td>
+            <td class="small text-nowrap">{{ h[0].strftime('%d/%m/%Y %H:%M') if h[0] else '' }}</td>
             <td>{{ h[1] }}</td>
-            <td class="small">{{ h[2] }}</td>
-            <td>{% if h[3] %}<span class="badge-si">Enviado</span>{% else %}<span class="badge-no">Falló</span>{% endif %}</td>
+            <td class="small" style="white-space:pre-line;">{{ h[2] }}</td>
+            <td>
+              {% if h[4] == 'whatsapp' %}<span class="badge-si">Enviado por WhatsApp</span>
+              {% elif h[3] %}<span class="badge-viejo">Notificación (antes)</span>
+              {% else %}<span class="badge-no">Falló</span>{% endif %}
+            </td>
           </tr>
           {% endfor %}
           {% if not historial %}
@@ -106,115 +127,167 @@
       </table>
     </div>
   </div>
-
 </div>
 
 <script>
-function mostrarSeccion(id, btn) {
-  document.querySelectorAll('.seccion').forEach(s => s.classList.remove('activa'));
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('activo'));
-  document.getElementById('seccion-' + id).classList.add('activa');
-  btn.classList.add('activo');
-  btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-  window.scrollTo({ top: document.querySelector('.card-eco').offsetTop - 10, behavior: 'smooth' });
-}
+(() => {
+  let lista = [];
 
-function filtrarIndividual() {
-  const q = document.getElementById('buscadorInd').value.toLowerCase();
-  document.querySelectorAll('.item-ind').forEach(item => {
-    item.style.display = item.dataset.nombre.includes(q) ? 'flex' : 'none';
-  });
-}
+  window.mostrarSeccion = function (id, btn) {
+    document.querySelectorAll('.seccion').forEach(s => s.classList.remove('activa'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('activo'));
+    document.getElementById('seccion-' + id).classList.add('activa');
+    btn.classList.add('activo');
+  };
 
-let clienteSeleccionadoId = null;
-
-function seleccionarCliente(id, nombre, suscrito, el) {
-  clienteSeleccionadoId = id;
-  document.querySelectorAll('.item-ind').forEach(i => i.classList.remove('seleccionado'));
-  el.classList.add('seleccionado');
-  document.getElementById('panelEnvioInd').style.display = 'block';
-  document.getElementById('placeholderInd').style.display = 'none';
-  document.getElementById('nombreClienteInd').textContent = nombre;
-  document.getElementById('avisoNoSuscritoInd').style.display = suscrito ? 'none' : 'block';
-  document.getElementById('mensajeInd').value = '';
-  document.getElementById('statusInd').innerHTML = '';
-}
-
-async function enviarIndividual() {
-  const mensaje = document.getElementById('mensajeInd').value.trim();
-  const statusEl = document.getElementById('statusInd');
-  if (!clienteSeleccionadoId || !mensaje) { statusEl.innerHTML = '<span class="text-danger">Escribí un mensaje.</span>'; return; }
-  statusEl.innerHTML = 'Enviando...';
-  try {
-    const r = await fetch('/api/recordatorios/enviar-individual', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cliente_id: clienteSeleccionadoId, mensaje })
+  window.filtrarIndividual = function () {
+    const q = document.getElementById('buscadorInd').value.toLowerCase().trim();
+    document.querySelectorAll('.item-ind').forEach(item => {
+      item.style.display = item.dataset.nombre.includes(q) ? '' : 'none';
     });
-    const d = await r.json();
-    statusEl.innerHTML = d.ok ? '<span class="text-success">✓ Enviado</span>' : '<span class="text-danger">' + (d.error || 'Error') + '</span>';
-    if (d.ok) document.getElementById('mensajeInd').value = '';
-  } catch (e) { statusEl.innerHTML = '<span class="text-danger">Error de conexión</span>'; }
-}
+  };
 
-let previewMasivo = [];
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-async function generarMasivo() {
-  const cont = document.getElementById('resultadoMasivo');
-  cont.innerHTML = 'Generando...';
-  document.getElementById('btnEnviarMasivo').style.display = 'none';
-  document.getElementById('statusMasivo').innerHTML = '';
-
-  const r = await fetch('/api/recordatorios/preview');
-  previewMasivo = await r.json();
-
-  if (previewMasivo.length === 0) {
-    cont.innerHTML = '<p class="text-muted">No hay clientes con compras previas para generar recordatorios.</p>';
-    return;
+  function textoDias(it) {
+    if (!it.dias) return 'No recordarle';
+    return 'Cada ' + it.dias + ' días' + (it.dias_auto ? ' (según historial)' : '');
   }
 
-  let html = '<div class="table-responsive"><table class="table align-middle tabla-masivo"><tbody>';
-  previewMasivo.forEach((item, i) => {
-    html += `<tr>
-      <td style="width:36px;"><input type="checkbox" class="chk-masivo" data-idx="${i}" checked></td>
-      <td>
-        <div class="fw-bold small">${item.nombre}</div>
-        <div class="small text-muted mt-1">${item.mensaje}</div>
-      </td>
-    </tr>`;
-  });
-  html += '</tbody></table></div>';
-  cont.innerHTML = html;
+  function tarjeta(it) {
+    const datos = [textoDias(it)];
+    if (it.ultima) datos.push('última compra ' + it.ultima);
+    if (it.ultimo_recordatorio) datos.push('último recordatorio ' + it.ultimo_recordatorio);
+    return `
+    <div class="rec-item ${it.enviado ? 'enviado' : ''}" id="rec-${it.cliente_id}">
+      <div class="rec-fila">
+        <div>
+          <div class="rec-nombre">${esc(it.nombre)} <span class="badge-env ms-1">✓ Enviado</span></div>
+          <div class="rec-datos">Le dice: <span class="rec-apodo">${esc(it.llamarle)}</span> · ${esc(datos.join(' · '))}</div>
+        </div>
+        <a class="btn-wa" href="${esc(it.link)}" target="_blank" rel="noopener"
+           onclick="marcarEnviado(${it.cliente_id}, this.closest('.rec-item'))">
+           <i class="bi bi-whatsapp"></i> <span class="txt-wa">${it.enviado ? 'Abrir otra vez' : 'Enviar'}</span></a>
+      </div>
+      <div class="rec-msj">${esc(it.mensaje)}</div>
+      <div class="mt-2 d-flex gap-3">
+        <button class="link-mini" type="button" onclick="abrirEditor(${it.cliente_id})"><i class="bi bi-pencil"></i> Apodo y días</button>
+        <button class="link-mini btn-desmarcar" type="button" style="${it.enviado ? '' : 'display:none;'}"
+                onclick="desmarcar(${it.cliente_id})">Deshacer "enviado"</button>
+      </div>
+      <div class="editor" id="editor-${it.cliente_id}">
+        <div class="row g-2 align-items-end">
+          <div class="col-7 col-md-5">
+            <label class="form-label small fw-bold mb-1">Apodo</label>
+            <input class="form-control form-control-sm" id="apodo-${it.cliente_id}" maxlength="60"
+                   value="${esc(it.apodo)}" placeholder="${esc(it.llamarle)}">
+          </div>
+          <div class="col-5 col-md-3">
+            <label class="form-label small fw-bold mb-1">Cada cuántos días</label>
+            <input class="form-control form-control-sm" id="dias-${it.cliente_id}" type="number" min="0"
+                   value="${it.dias_auto ? '' : (it.dias ?? '')}" placeholder="${it.dias_auto ? it.dias : 'según historial'}">
+          </div>
+          <div class="col-12 col-md-4">
+            <button class="btn btn-verde-eco btn-sm w-100" type="button" onclick="guardarCliente(${it.cliente_id})">Guardar</button>
+          </div>
+        </div>
+        <div class="small text-muted mt-1">Días vacío = según su historial · 0 = no recordarle</div>
+      </div>
+    </div>`;
+  }
 
-  document.getElementById('contadorMasivo').textContent =
-    `${previewMasivo.length} cliente${previewMasivo.length !== 1 ? 's' : ''} con notificaciones activas listo${previewMasivo.length !== 1 ? 's' : ''} para recibir`;
+  function pintar() {
+    const toca = lista.filter(x => !x.lejano), lejanos = lista.filter(x => x.lejano);
+    document.getElementById('listaToca').innerHTML = toca.length
+      ? toca.map(tarjeta).join('')
+      : '<p class="text-muted">Hoy no le toca recordatorio a nadie 🌱</p>';
+    document.getElementById('listaLejanos').innerHTML = lejanos.map(tarjeta).join('');
+    document.getElementById('bloqueLejanos').style.display = lejanos.length ? '' : 'none';
+    document.getElementById('tituloLejanos').textContent =
+      lejanos.length + ' que no compran hace más de 2 meses';
+    contar();
+  }
 
-  document.getElementById('btnEnviarMasivo').style.display = previewMasivo.length > 0 ? 'inline-block' : 'none';
-  document.getElementById('btnSeleccionarTodos').style.display = previewMasivo.length > 0 ? 'inline-block' : 'none';
-}
+  function contar() {
+    const total = lista.length, enviados = lista.filter(x => x.enviado).length;
+    document.getElementById('contadorMasivo').textContent = total
+      ? `${enviados} de ${total} enviados` : '';
+    const barra = document.getElementById('barraAvance');
+    barra.style.display = total ? '' : 'none';
+    barra.firstElementChild.style.width = total ? (100 * enviados / total) + '%' : '0';
+  }
 
-function seleccionarTodos() {
-  document.querySelectorAll('.chk-masivo').forEach(chk => chk.checked = true);
-}
+  window.generarMasivo = async function () {
+    const cont = document.getElementById('listaToca');
+    cont.innerHTML = '<p class="text-muted">Buscando a quién le toca...</p>';
+    try {
+      const r = await fetch('/api/recordatorios/preview');
+      const d = await r.json();
+      lista = d.toca.map(x => ({...x, lejano: false})).concat(d.lejanos.map(x => ({...x, lejano: true})));
+      const notas = [];
+      if (d.con_pedido) notas.push(d.con_pedido === 1 ? '1 ya tiene un pedido abierto (no se le recuerda)'
+                                                     : `${d.con_pedido} ya tienen un pedido abierto (no se les recuerda)`);
+      if (d.sin_celular) notas.push(d.sin_celular === 1 ? '1 no tiene celular válido'
+                                                       : `${d.sin_celular} no tienen celular válido`);
+      document.getElementById('notaMasivo').textContent = notas.join(' · ');
+      pintar();
+    } catch (e) {
+      cont.innerHTML = '<p class="text-danger">No se pudo cargar la lista. Probá de nuevo.</p>';
+    }
+  };
 
-async function confirmarEnvioMasivo() {
-  const items = [];
-  document.querySelectorAll('.chk-masivo:checked').forEach(chk => {
-    const item = previewMasivo[chk.dataset.idx];
-    items.push({ cliente_id: item.cliente_id, mensaje: item.mensaje });
-  });
+  function ponerEnviado(cid, tarj, si) {
+    const it = lista.find(x => x.cliente_id === cid);
+    if (it) it.enviado = si;
+    if (tarj) {
+      tarj.classList.toggle('enviado', si);
+      const t = tarj.querySelector('.txt-wa');
+      if (t) t.textContent = si ? 'Abrir otra vez' : 'Enviar';
+      const b = tarj.querySelector('.btn-desmarcar');
+      if (b) b.style.display = si ? '' : 'none';
+    }
+    contar();
+  }
 
-  if (items.length === 0) { alert('Seleccioná al menos un cliente.'); return; }
+  // Se abre WhatsApp (por el enlace) y aquí se anota como enviado
+  window.marcarEnviado = function (cid, tarj) {
+    ponerEnviado(cid, tarj, true);
+    fetch('/api/recordatorios/marcar-enviado', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+      body: JSON.stringify({ cliente_id: cid })
+    }).catch(() => {});
+  };
 
-  const statusEl = document.getElementById('statusMasivo');
-  statusEl.innerHTML = 'Enviando...';
+  window.desmarcar = async function (cid) {
+    await fetch('/api/recordatorios/desmarcar', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cliente_id: cid })
+    }).catch(() => {});
+    ponerEnviado(cid, document.getElementById('rec-' + cid), false);
+  };
 
-  const r = await fetch('/api/recordatorios/enviar-masivo', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ items })
-  });
-  const d = await r.json();
-  statusEl.innerHTML = `<span class="text-success">✓ Enviados: ${d.enviados}</span>` + (d.fallidos ? ` — <span class="text-danger">Fallidos: ${d.fallidos}</span>` : '');
-}
+  window.abrirEditor = function (cid) {
+    document.getElementById('editor-' + cid).classList.toggle('abierto');
+  };
+
+  window.guardarCliente = async function (cid) {
+    const apodo = document.getElementById('apodo-' + cid).value;
+    const dias = document.getElementById('dias-' + cid).value;
+    try {
+      const r = await fetch('/api/recordatorios/cliente/' + cid, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apodo, dias })
+      });
+      const d = await r.json();
+      if (!d.ok) { alert(d.error || 'No se pudo guardar'); return; }
+      const i = lista.findIndex(x => x.cliente_id === cid);
+      if (i >= 0) {
+        lista[i] = {...lista[i], ...d.cliente, enviado: lista[i].enviado, lejano: lista[i].lejano};
+        pintar();
+      }
+    } catch (e) { alert('No se pudo guardar. Revisá la conexión.'); }
+  };
+})();
 </script>
 
 {% endblock %}

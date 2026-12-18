@@ -2,6 +2,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from db.conexion import obtener_conexion
 from modulos.listas_precios import opciones_listas
+import modulos.recordatorios  # noqa: F401  (crea las columnas apodo y dias_recordatorio)
 
 clientes_bp = Blueprint("clientes_bp", __name__)
 
@@ -14,6 +15,7 @@ def clientes():
     if request.method == "POST":
 
         nombre = request.form["nombre"]
+        apodo = (request.form.get("apodo") or "").strip()[:60] or None
         cedula = request.form["cedula"]
         celular = request.form["celular"]
         direccion = request.form["direccion"]
@@ -46,11 +48,11 @@ def clientes():
             INSERT INTO clientes
             (nombre, cedula, celular, direccion,
              cliente_feria, cliente_domicilio, cliente_suscripcion, cliente_sin_modelo_venta,
-             dias_recordatorio, lista_precios_id)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+             dias_recordatorio, lista_precios_id, apodo)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (nombre, cedula, celular, direccion,
-             feria, domicilio, suscripcion, sin_modelo, dias_recordatorio, lista_id)
+             feria, domicilio, suscripcion, sin_modelo, dias_recordatorio, lista_id, apodo)
         )
 
         conn.commit()
@@ -69,7 +71,8 @@ def clientes():
         SELECT c.id, c.nombre, c.cedula, c.celular, c.direccion,
                c.cliente_feria, c.cliente_domicilio, c.cliente_suscripcion, c.cliente_sin_modelo_venta,
                c.dias_recordatorio, c.lista_precios_id, l.nombre,
-               EXISTS (SELECT 1 FROM cuentas_clientes cc WHERE cc.cliente_id = c.id AND cc.activa AND cc.verificada)
+               EXISTS (SELECT 1 FROM cuentas_clientes cc WHERE cc.cliente_id = c.id AND cc.activa AND cc.verificada),
+               c.apodo
         FROM clientes c
         LEFT JOIN listas_precios l ON l.id = c.lista_precios_id
         ORDER BY c.id DESC
@@ -113,6 +116,7 @@ def clientes_eliminar(id):
 def clientes_editar(id):
 
     nombre = request.form["nombre_edit"]
+    apodo = (request.form.get("apodo_edit") or "").strip()[:60] or None
     cedula = request.form["cedula_edit"]
     celular = request.form["celular_edit"]
     direccion = request.form["direccion_edit"]
@@ -150,12 +154,13 @@ def clientes_editar(id):
             cliente_suscripcion=%s,
             cliente_sin_modelo_venta=%s,
             dias_recordatorio=%s,
-            lista_precios_id=%s
+            lista_precios_id=%s,
+            apodo=%s
         WHERE id=%s
         """,
         (nombre, cedula, celular, direccion,
          feria, domicilio, suscripcion, sin_modelo,
-         dias_recordatorio, lista_id, id)
+         dias_recordatorio, lista_id, apodo, id)
     )
 
     conn.commit()

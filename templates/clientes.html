@@ -43,6 +43,11 @@
           </div>
 
           <div class="mb-3">
+            <label class="form-label small fw-bold">APODO <span class="text-muted fw-normal">(cómo le decimos)</span></label>
+            <input type="text" name="apodo" class="form-control" maxlength="60" placeholder="Ej: Caro">
+          </div>
+
+          <div class="mb-3">
             <label class="form-label small fw-bold">CÉDULA</label>
             <input type="text" name="cedula" class="form-control" required maxlength="9"
             pattern="[0-9]{9}" oninput="this.value=this.value.replace(/[^0-9]/g,'')">
@@ -61,8 +66,9 @@
 
           <div class="mb-3">
             <label class="form-label small fw-bold">DÍAS ENTRE RECORDATORIOS</label>
-            <input type="number" name="dias_recordatorio" class="form-control" min="1"
-            placeholder="Ej: 7 (vacío = automático)">
+            <input type="number" name="dias_recordatorio" class="form-control" min="0"
+            placeholder="Vacío = según su historial">
+            <div class="form-text">0 = no recordarle</div>
           </div>
 
           <div class="mb-3">
@@ -118,7 +124,7 @@
         <div class="client-item item-busqueda shadow-sm">
 
           <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
-            <h5 class="fw-bold text-verde-eco mb-0">{{ c[1] }}</h5>
+            <h5 class="fw-bold text-verde-eco mb-0">{{ c[1] }}{% if c[13] %} <span class="text-muted fw-normal" style="font-size:.9rem;">· {{ c[13] }}</span>{% endif %}</h5>
 
             <div class="d-flex gap-2">
               <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modalEdit{{ c[0] }}">
@@ -151,10 +157,10 @@
             <span class="text-dark fw-semibold d-block mt-1">{{ c[4] }}</span>
           </div>
 
-          {% if c[9] %}
+          {% if c[9] is not none %}
           <div class="mt-2">
             <span class="data-label">RECORDATORIO</span>
-            <span class="data-value">Cada {{ c[9] }} días</span>
+            <span class="data-value">{% if c[9] == 0 %}No recordarle{% else %}Cada {{ c[9] }} días{% endif %}</span>
           </div>
           {% endif %}
 
@@ -185,6 +191,11 @@
                     <input type="text" name="nombre_edit" value="{{ c[1] }}" class="form-control" required>
                   </div>
 
+                  <div class="mb-3">
+                    <label class="form-label small fw-bold">Apodo <span class="text-muted fw-normal">(cómo le decimos)</span></label>
+                    <input type="text" name="apodo_edit" value="{{ c[13] or '' }}" class="form-control" maxlength="60">
+                  </div>
+
                   <div class="row">
                     <div class="col-6 mb-3">
                       <label class="form-label small fw-bold">Cédula</label>
@@ -208,8 +219,9 @@
 
                   <div class="mb-3">
                     <label class="form-label small fw-bold">Días entre recordatorios</label>
-                    <input type="number" name="dias_recordatorio_edit" class="form-control" min="1"
-                    value="{{ c[9] if c[9] is not none else '' }}" placeholder="Vacío = automático">
+                    <input type="number" name="dias_recordatorio_edit" class="form-control" min="0"
+                    value="{{ c[9] if c[9] is not none else '' }}" placeholder="Vacío = según su historial">
+                    <div class="form-text">0 = no recordarle</div>
                   </div>
 
                   <div class="mb-3">

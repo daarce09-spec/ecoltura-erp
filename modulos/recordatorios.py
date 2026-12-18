@@ -1,54 +1,216 @@
 # -*- coding: utf-8 -*-
+"""
+Recordatorios de compra por WhatsApp.
+
+Ya no se mandan notificaciones de la página (la gente no instala la app o se le pierden).
+Ahora el Admin arma la lista de a quién le toca hoy, y cada botón abre WhatsApp con el
+mensaje listo para que Sandoval lo mande desde el celular de Ecoltura (desde la app de
+WhatsApp Business no cobra Meta). Al tocar el botón se anota como "enviado".
+
+Cada cuánto se le recuerda a un cliente: clientes.dias_recordatorio (editable en Clientes
+y aquí mismo).
+  - Vacío → se calcula con su historial de compras.
+  - 0     → no recordarle.
+La primera vez que arranca este código se llena el campo de todos los clientes con compras
+según su historial (los que ya tenían un número no se tocan).
+
+Apodo: clientes.apodo. El mensaje usa el apodo; si no tiene, el primer nombre.
+"""
+import re
+from datetime import timedelta
+from urllib.parse import quote
 from flask import Blueprint, render_template, jsonify, request
 from db.conexion import obtener_conexion
-from modulos.push import enviar_push, vincular_suscripciones_huerfanas
-from urllib.parse import quote
 
 recordatorios_bp = Blueprint("recordatorios_bp", __name__)
 
+MENSAJE = ("Buenas noches {apodo}, cómo está? Este es un mensaje recordatorio por si necesitas "
+           "algo para esta semana con mucho gusto!\nwww.ecoltura.com")
+DIAS_UNA_COMPRA = 7      # con una sola compra no hay historial: semanal, como las entregas
+DIAS_MINIMO = 7
+DIAS_MAXIMO = 56         # 8 semanas
+ANTICIPO = 2             # se le recuerda 2 días antes de que "le toque", para que alcance a pedir
+DIAS_LEJANO = 60         # si hace más de esto que no compra, va en una lista aparte
+
+# Cada cuántos días compra cada cliente: la mediana de los días entre sus últimas 11 compras
+# (un día con varias ventas cuenta como una), redondeada a semanas, entre 7 y 56.
+SQL_FRECUENCIA = f"""
+    WITH compras AS (
+        SELECT cliente_id, fecha_venta::date AS dia
+        FROM ventas
+        WHERE cliente_id IS NOT NULL AND fecha_venta IS NOT NULL
+          AND COALESCE(estado, '') <> 'Anulado'
+        GROUP BY 1, 2
+    ),
+    ultimas AS (
+        SELECT cliente_id, dia,
+               ROW_NUMBER() OVER (PARTITION BY cliente_id ORDER BY dia DESC) AS n
+        FROM compras
+    ),
+    saltos AS (
+        SELECT cliente_id,
+               dia - LEAD(dia) OVER (PARTITION BY cliente_id ORDER BY dia DESC) AS salto
+        FROM ultimas WHERE n <= 11
+    ),
+    mediana AS (
+        SELECT cliente_id,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY salto) AS dias
+        FROM saltos WHERE salto IS NOT NULL
+        GROUP BY cliente_id
+    )
+    SELECT u.cliente_id,
+           CASE WHEN m.dias IS NULL THEN {DIAS_UNA_COMPRA}
+                ELSE LEAST({DIAS_MAXIMO}, GREATEST({DIAS_MINIMO}, (ROUND(m.dias / 7.0) * 7)::int))
+           END AS dias
+    FROM (SELECT DISTINCT cliente_id FROM compras) u
+    LEFT JOIN mediana m ON m.cliente_id = u.cliente_id
+"""
+
+
+def asegurar_tablas():
+    try:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            cur.execute("ALTER TABLE clientes ADD COLUMN IF NOT EXISTS dias_recordatorio INTEGER")
+            cur.execute("ALTER TABLE clientes ADD COLUMN IF NOT EXISTS apodo VARCHAR(60)")
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS notificaciones_historial (
+                    id         SERIAL PRIMARY KEY,
+                    cliente_id INTEGER,
+                    mensaje    TEXT,
+                    enviado    BOOLEAN DEFAULT FALSE,
+                    leido      BOOLEAN DEFAULT FALSE,
+                    creado     TIMESTAMP DEFAULT NOW()
+                )
+            """)
+            cur.execute("ALTER TABLE notificaciones_historial ADD COLUMN IF NOT EXISTS canal VARCHAR(20)")
+            cur.execute("""CREATE TABLE IF NOT EXISTS ajustes_hechos (
+                               nombre VARCHAR(80) PRIMARY KEY, creado TIMESTAMP DEFAULT NOW())""")
+            conn.commit()
+            # Una sola vez: llenar los días según el historial (sin tocar los que ya tienen número)
+            cur.execute("""INSERT INTO ajustes_hechos (nombre) VALUES ('dias_recordatorio_historial')
+                           ON CONFLICT (nombre) DO NOTHING""")
+            if cur.rowcount == 1:
+                cur.execute(f"""
+                    UPDATE clientes c SET dias_recordatorio = f.dias
+                    FROM ({SQL_FRECUENCIA}) f
+                    WHERE f.cliente_id = c.id AND c.dias_recordatorio IS NULL
+                """)
+                print(f"Recordatorios: días según historial llenados en {cur.rowcount} clientes.")
+            conn.commit()
+    except Exception as ex:
+        print("No se pudo preparar Recordatorios:", ex)
+
+
+asegurar_tablas()
+
 
 # ─────────────────────────────────────────────
-#  API: consultar si hay un recordatorio pendiente de leer, por celular
+#  Ayudas
 # ─────────────────────────────────────────────
-@recordatorios_bp.route("/api/recordatorios/pendiente")
-def recordatorios_pendiente():
-    # Solo los 8 dígitos (ignora espacios, guiones y +506)
-    celular = "".join(c for c in (request.args.get("celular") or "") if c.isdigit())
-    if len(celular) > 8 and celular.startswith("506"):
-        celular = celular[3:]
-    if len(celular) != 8:
-        return jsonify({"pendiente": False})
-
-    with obtener_conexion() as conn:
-        cur = conn.cursor()
-        cur.execute("""
-            SELECT nh.id, nh.mensaje
-            FROM notificaciones_historial nh
-            JOIN clientes c ON c.id = nh.cliente_id
-            WHERE RIGHT(REGEXP_REPLACE(COALESCE(c.celular, ''), '[^0-9]', '', 'g'), 8) = %s
-              AND nh.enviado = TRUE AND nh.leido = FALSE
-              AND nh.creado > NOW() - INTERVAL '3 days'   -- el aviso vence a los 3 días
-            ORDER BY nh.creado DESC
-            LIMIT 1
-        """, (celular,))
-        row = cur.fetchone()
-
-    if not row:
-        return jsonify({"pendiente": False})
-
-    return jsonify({"pendiente": True, "id": row[0], "mensaje": row[1]})
+def _cel8(celular):
+    d = re.sub(r"\D", "", celular or "")
+    if len(d) > 8 and d.startswith("506"):
+        d = d[3:]
+    return d if len(d) == 8 else ""
 
 
-# ─────────────────────────────────────────────
-#  API: marcar un recordatorio como leído
-# ─────────────────────────────────────────────
-@recordatorios_bp.route("/api/recordatorios/marcar-leido/<int:notif_id>", methods=["POST"])
-def recordatorios_marcar_leido(notif_id):
-    with obtener_conexion() as conn:
-        cur = conn.cursor()
-        cur.execute("UPDATE notificaciones_historial SET leido = TRUE WHERE id = %s", (notif_id,))
-        conn.commit()
-    return jsonify({"ok": True})
+def _como_llamarle(apodo, nombre):
+    apodo = (apodo or "").strip()
+    if apodo:
+        return apodo
+    return ((nombre or "").strip().split(" ") or [""])[0].strip().title()
+
+
+def mensaje_para(apodo, nombre):
+    return MENSAJE.format(apodo=_como_llamarle(apodo, nombre))
+
+
+def enlace_whatsapp(celular, mensaje):
+    cel8 = _cel8(celular)
+    return f"https://wa.me/506{cel8}?text={quote(mensaje)}" if cel8 else ""
+
+
+def _hace(dias):
+    if dias is None:
+        return ""
+    if dias <= 0:
+        return "hoy"
+    if dias == 1:
+        return "ayer"
+    if dias < 14:
+        return f"hace {dias} días"
+    if dias < 60:
+        return f"hace {round(dias / 7)} semanas"
+    return f"hace {round(dias / 30)} meses"
+
+
+def _ficha(r, hoy, enviado_hoy):
+    cid, nombre, apodo, celular, dias, auto, ultima, compras, ultimo_rec, abierto = r
+    mensaje = mensaje_para(apodo, nombre)
+    sin = (hoy - ultima).days if ultima else None
+    return {
+        "cliente_id": cid, "nombre": nombre, "apodo": apodo or "",
+        "llamarle": _como_llamarle(apodo, nombre),
+        "dias": dias, "dias_auto": auto,
+        "ultima": _hace(sin), "dias_sin_comprar": sin, "compras": compras,
+        "ultimo_recordatorio": _hace((hoy - ultimo_rec.date()).days) if ultimo_rec else "",
+        "pedido_abierto": bool(abierto),
+        "mensaje": mensaje, "link": enlace_whatsapp(celular, mensaje),
+        "enviado": enviado_hoy,
+    }
+
+
+def _hoy(cur):
+    """La fecha de hoy en Costa Rica (la base trabaja en esa hora; el servidor puede estar en otra)."""
+    cur.execute("SELECT CURRENT_DATE")
+    return cur.fetchone()[0]
+
+
+def _clientes_con_compras(cur, cliente_id=None):
+    cur.execute(f"""
+        WITH frec AS ({SQL_FRECUENCIA}),
+        ult AS (
+            SELECT cliente_id, MAX(fecha_venta)::date AS ultima,
+                   COUNT(DISTINCT fecha_venta::date) AS compras
+            FROM ventas
+            WHERE cliente_id IS NOT NULL AND COALESCE(estado, '') <> 'Anulado'
+            GROUP BY 1
+        ),
+        rec AS (
+            SELECT cliente_id, MAX(creado) AS ultimo
+            FROM notificaciones_historial
+            WHERE enviado AND canal = 'whatsapp'
+            GROUP BY 1
+        ),
+        abiertos AS (
+            SELECT DISTINCT cliente_id FROM pedidos
+            WHERE estado = 'Pendiente' AND cliente_id IS NOT NULL
+        )
+        SELECT c.id, c.nombre, c.apodo, c.celular,
+               COALESCE(c.dias_recordatorio, f.dias) AS dias,
+               c.dias_recordatorio IS NULL AS auto,
+               u.ultima, u.compras, r.ultimo, a.cliente_id IS NOT NULL AS abierto
+        FROM clientes c
+        JOIN ult u ON u.cliente_id = c.id
+        LEFT JOIN frec f ON f.cliente_id = c.id
+        LEFT JOIN rec r ON r.cliente_id = c.id
+        LEFT JOIN abiertos a ON a.cliente_id = c.id
+        WHERE (%s IS NULL OR c.id = %s)
+        ORDER BY c.nombre
+    """, (cliente_id, cliente_id))
+    return cur.fetchall()
+
+
+def _le_toca(dias, ultima, ultimo_rec, hoy):
+    """¿Le toca recordatorio hoy?
+    Sin recordatorio desde su última compra: unos días antes de que se cumpla su frecuencia.
+    Si ya se le recordó y no ha comprado: otra vez cuando se cumpla la frecuencia desde ese aviso."""
+    if not dias or dias <= 0 or not ultima:
+        return False
+    if ultimo_rec and ultimo_rec.date() >= ultima:
+        return ultimo_rec.date() + timedelta(days=dias) <= hoy
+    return ultima + timedelta(days=dias - ANTICIPO) <= hoy
 
 
 # ─────────────────────────────────────────────
@@ -58,228 +220,148 @@ def recordatorios_marcar_leido(notif_id):
 def recordatorios():
     with obtener_conexion() as conn:
         cur = conn.cursor()
-
-        # Clientes + su estado de suscripción push
         cur.execute("""
-            SELECT c.id, c.nombre, c.celular, c.dias_recordatorio,
-                   EXISTS(
-                       SELECT 1 FROM push_subscriptions ps
-                       WHERE ps.cliente_id = c.id AND ps.tipo = 'cliente' AND ps.activo = TRUE
-                   ) AS suscrito,
-                   (SELECT MAX(v.fecha_venta) FROM ventas v WHERE v.cliente_id = c.id AND v.estado != 'Anulado') AS ultima_compra
-            FROM clientes c
-            ORDER BY c.nombre
+            SELECT id, nombre, apodo, celular FROM clientes
+            WHERE COALESCE(celular, '') <> ''
+            ORDER BY nombre
         """)
-        clientes = cur.fetchall()
-        clientes_suscritos = [c for c in clientes if c[4]]
+        clientes = [{"id": r[0], "nombre": r[1], "apodo": r[2] or "",
+                     "link": enlace_whatsapp(r[3], mensaje_para(r[2], r[1]))}
+                    for r in cur.fetchall() if _cel8(r[3])]
 
-        # Historial reciente (últimos 50 envíos)
         cur.execute("""
-            SELECT nh.creado, c.nombre, nh.mensaje, nh.enviado
+            SELECT nh.creado, c.nombre, nh.mensaje, nh.enviado, COALESCE(nh.canal, 'notificacion')
             FROM notificaciones_historial nh
             JOIN clientes c ON c.id = nh.cliente_id
             ORDER BY nh.creado DESC
-            LIMIT 50
+            LIMIT 80
         """)
         historial = cur.fetchall()
 
-    return render_template("recordatorios.html", clientes=clientes, clientes_suscritos=clientes_suscritos, historial=historial)
+    return render_template("recordatorios.html", clientes=clientes, historial=historial)
 
 
 # ─────────────────────────────────────────────
-#  Función interna: arma el mensaje personalizado según la última compra
-# ─────────────────────────────────────────────
-def generar_mensaje(cliente_id, nombre):
-    with obtener_conexion() as conn:
-        cur = conn.cursor()
-        cur.execute("""
-            SELECT p.nombre
-            FROM ventas v
-            JOIN ventas_detalle d ON d.venta_id = v.id
-            JOIN productos p ON p.id = d.producto_id
-            WHERE v.cliente_id = %s AND v.estado != 'Anulado'
-              AND v.id = (
-                  SELECT v2.id FROM ventas v2
-                  WHERE v2.cliente_id = %s AND v2.estado != 'Anulado'
-                  ORDER BY v2.fecha_venta DESC, v2.id DESC
-                  LIMIT 1
-              )
-            ORDER BY d.cantidad DESC
-            LIMIT 2
-        """, (cliente_id, cliente_id))
-        productos = [r[0].strip() for r in cur.fetchall()]
-
-    primer_nombre = (nombre or "").split(" ")[0]
-
-    if not productos:
-        return None  # sin compras previas, no aplica este tipo de recordatorio
-
-    if len(productos) == 1:
-        return f"🍅 Hola {primer_nombre}, tu {productos[0]} de siempre ya casi se acaba — ¿armamos tu pedido de esta semana?"
-
-    return f"🍅 Hola {primer_nombre}, tu {productos[0]} y {productos[1]} de siempre ya casi se acaban — ¿armamos tu pedido de esta semana?"
-
-
-# ─────────────────────────────────────────────
-#  API: vista previa del envío masivo (no envía nada todavía)
-#  Optimizado: una sola consulta para TODOS los clientes, no N consultas.
+#  API: a quién le toca recordar hoy
 # ─────────────────────────────────────────────
 @recordatorios_bp.route("/api/recordatorios/preview")
 def recordatorios_preview():
     with obtener_conexion() as conn:
         cur = conn.cursor()
+        hoy = _hoy(cur)
+        filas = _clientes_con_compras(cur)
+        cur.execute("""SELECT DISTINCT cliente_id FROM notificaciones_historial
+                       WHERE enviado AND canal = 'whatsapp' AND creado::date = CURRENT_DATE""")
+        enviados_hoy = {r[0] for r in cur.fetchall()}
 
-        # Vincula suscripciones que quedaron sin cliente (el celular aún no existía en Clientes)
-        vincular_suscripciones_huerfanas(cur)
-        conn.commit()
-
-        # 1. Última venta de cada cliente + sus 2 productos con más cantidad, en UNA sola consulta
-        cur.execute("""
-            WITH ultima_venta AS (
-                SELECT DISTINCT ON (cliente_id) id AS venta_id, cliente_id
-                FROM ventas
-                WHERE estado != 'Anulado'
-                ORDER BY cliente_id, fecha_venta DESC, id DESC
-            ),
-            detalle_rank AS (
-                SELECT uv.cliente_id, p.nombre AS producto_nombre,
-                       ROW_NUMBER() OVER (PARTITION BY uv.cliente_id ORDER BY d.cantidad DESC) AS rn
-                FROM ultima_venta uv
-                JOIN ventas_detalle d ON d.venta_id = uv.venta_id
-                JOIN productos p ON p.id = d.producto_id
-            )
-            SELECT cliente_id, producto_nombre FROM detalle_rank WHERE rn <= 2 ORDER BY cliente_id, rn
-        """)
-        productos_por_cliente = {}
-        for cliente_id, producto_nombre in cur.fetchall():
-            productos_por_cliente.setdefault(cliente_id, []).append(producto_nombre.strip())
-
-        # 2. Nombre y estado de suscripción de cada cliente
-        cur.execute("""
-            SELECT c.id, c.nombre,
-                   EXISTS(
-                       SELECT 1 FROM push_subscriptions ps
-                       WHERE ps.cliente_id = c.id AND ps.tipo = 'cliente' AND ps.activo = TRUE
-                   ) AS suscrito
-            FROM clientes c
-            ORDER BY c.nombre
-        """)
-        clientes = cur.fetchall()
-
-    resultado = []
-    for cid, nombre, suscrito in clientes:
-        if not suscrito:
-            continue  # solo clientes con notificaciones activas
-        productos = productos_por_cliente.get(cid, [])
-        if not productos:
-            continue  # sin compras, se excluye
-
-        primer_nombre = (nombre or "").split(" ")[0]
-        if len(productos) == 1:
-            mensaje = f"🍅 Hola {primer_nombre}, tu {productos[0]} de siempre ya casi se acaba — ¿armamos tu pedido de esta semana?"
+    toca, lejanos, con_pedido, sin_celular = [], [], 0, 0
+    for r in filas:
+        cid, celular, dias, ultima, ultimo_rec, abierto = r[0], r[3], r[4], r[6], r[8], r[9]
+        enviado = cid in enviados_hoy
+        # Los que ya se mandaron hoy se quedan en la lista (marcados) para ver el avance
+        if not enviado:
+            if abierto:
+                if _le_toca(dias, ultima, ultimo_rec, hoy):
+                    con_pedido += 1
+                continue
+            if not _le_toca(dias, ultima, ultimo_rec, hoy):
+                continue
+        if not _cel8(celular):
+            sin_celular += 1
+            continue
+        ficha = _ficha(r, hoy, enviado)
+        if ficha["dias_sin_comprar"] is not None and ficha["dias_sin_comprar"] > DIAS_LEJANO:
+            lejanos.append(ficha)
         else:
-            mensaje = f"🍅 Hola {primer_nombre}, tu {productos[0]} y {productos[1]} de siempre ya casi se acaban — ¿armamos tu pedido de esta semana?"
+            toca.append(ficha)
 
-        resultado.append({
-            "cliente_id": cid,
-            "nombre": nombre,
-            "mensaje": mensaje,
-            "suscrito": suscrito
-        })
-
-    return jsonify(resultado)
+    toca.sort(key=lambda f: (f["enviado"], -(f["dias_sin_comprar"] or 0)))
+    lejanos.sort(key=lambda f: (f["enviado"], f["dias_sin_comprar"] or 0))
+    return jsonify({"toca": toca, "lejanos": lejanos, "con_pedido": con_pedido,
+                    "sin_celular": sin_celular})
 
 
 # ─────────────────────────────────────────────
-#  API: enviar masivo a los clientes seleccionados
+#  API: se tocó el botón de WhatsApp → queda como enviado
 # ─────────────────────────────────────────────
-@recordatorios_bp.route("/api/recordatorios/enviar-masivo", methods=["POST"])
-def recordatorios_enviar_masivo():
-    data = request.get_json(force=True)
-    items = data.get("items", [])  # [{cliente_id, mensaje}, ...]
-
-    enviados = 0
-    fallidos = 0
-
-    with obtener_conexion() as conn:
-        cur = conn.cursor()
-        for item in items:
-            cliente_id = item.get("cliente_id")
-            mensaje = item.get("mensaje")
-
-            # Insertar primero para obtener el id, y así poder marcarlo
-            # como leído más adelante (sea que llegue por la notificación
-            # o que el cliente entre manualmente a la app).
-            cur.execute("""
-                INSERT INTO notificaciones_historial (cliente_id, mensaje, enviado)
-                VALUES (%s, %s, FALSE)
-                RETURNING id
-            """, (cliente_id, mensaje))
-            notif_id = cur.fetchone()[0]
-
-            cur.execute("""
-                SELECT endpoint, p256dh, auth FROM push_subscriptions
-                WHERE cliente_id = %s AND tipo = 'cliente' AND activo = TRUE
-            """, (cliente_id,))
-            subs = cur.fetchall()
-
-            exito = False
-            url_destino = f"/?recordatorio={quote(mensaje)}&notif_id={notif_id}"
-            for s in subs:
-                if enviar_push(s, "ECOLTURA", mensaje, url=url_destino):
-                    exito = True
-
-            cur.execute("UPDATE notificaciones_historial SET enviado = %s WHERE id = %s", (exito, notif_id))
-
-            if exito:
-                enviados += 1
-            else:
-                fallidos += 1
-
-        conn.commit()
-
-    return jsonify({"ok": True, "enviados": enviados, "fallidos": fallidos})
-
-
-# ─────────────────────────────────────────────
-#  API: enviar individual (con registro en historial)
-# ─────────────────────────────────────────────
-@recordatorios_bp.route("/api/recordatorios/enviar-individual", methods=["POST"])
-def recordatorios_enviar_individual():
-    data = request.get_json(force=True)
+@recordatorios_bp.route("/api/recordatorios/marcar-enviado", methods=["POST"])
+def recordatorios_marcar_enviado():
+    data = request.get_json(force=True, silent=True) or {}
     cliente_id = data.get("cliente_id")
-    mensaje = (data.get("mensaje") or "").strip()
-
-    if not cliente_id or not mensaje:
-        return jsonify({"ok": False, "error": "Faltan datos"}), 400
-
+    if not cliente_id:
+        return jsonify({"ok": False, "error": "Falta el cliente"}), 400
     with obtener_conexion() as conn:
         cur = conn.cursor()
-        vincular_suscripciones_huerfanas(cur)
+        cur.execute("SELECT nombre, apodo FROM clientes WHERE id = %s", (cliente_id,))
+        fila = cur.fetchone()
+        if not fila:
+            return jsonify({"ok": False, "error": "Ese cliente no existe"}), 404
+        # Si ya se marcó hoy, no se duplica
+        cur.execute("""SELECT 1 FROM notificaciones_historial
+                       WHERE cliente_id = %s AND enviado AND canal = 'whatsapp'
+                         AND creado::date = CURRENT_DATE LIMIT 1""", (cliente_id,))
+        if not cur.fetchone():
+            # leido = TRUE: estos no son avisos de la página (así la tienda no los muestra)
+            cur.execute("""INSERT INTO notificaciones_historial (cliente_id, mensaje, enviado, leido, canal)
+                           VALUES (%s, %s, TRUE, TRUE, 'whatsapp')""",
+                        (cliente_id, mensaje_para(fila[1], fila[0])))
         conn.commit()
-        cur.execute("""
-            SELECT endpoint, p256dh, auth FROM push_subscriptions
-            WHERE cliente_id = %s AND tipo = 'cliente' AND activo = TRUE
-        """, (cliente_id,))
-        subs = cur.fetchall()
+    return jsonify({"ok": True})
 
-        if not subs:
-            return jsonify({"ok": False, "error": "Este cliente no tiene notificaciones activadas"}), 400
 
-        cur.execute("""
-            INSERT INTO notificaciones_historial (cliente_id, mensaje, enviado)
-            VALUES (%s, %s, FALSE)
-            RETURNING id
-        """, (cliente_id, mensaje))
-        notif_id = cur.fetchone()[0]
-
-        exito = False
-        url_destino = f"/?recordatorio={quote(mensaje)}&notif_id={notif_id}"
-        for s in subs:
-            if enviar_push(s, "ECOLTURA", mensaje, url=url_destino):
-                exito = True
-
-        cur.execute("UPDATE notificaciones_historial SET enviado = %s WHERE id = %s", (exito, notif_id))
+@recordatorios_bp.route("/api/recordatorios/desmarcar", methods=["POST"])
+def recordatorios_desmarcar():
+    """Por si se tocó sin querer: quita el "enviado" de hoy."""
+    data = request.get_json(force=True, silent=True) or {}
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("""DELETE FROM notificaciones_historial
+                       WHERE cliente_id = %s AND canal = 'whatsapp' AND creado::date = CURRENT_DATE""",
+                    (data.get("cliente_id"),))
         conn.commit()
+    return jsonify({"ok": True})
 
-    return jsonify({"ok": exito})
+
+# ─────────────────────────────────────────────
+#  API: cambiar apodo y cada cuántos días, desde la lista
+# ─────────────────────────────────────────────
+@recordatorios_bp.route("/api/recordatorios/cliente/<int:cliente_id>", methods=["POST"])
+def recordatorios_guardar_cliente(cliente_id):
+    data = request.get_json(force=True, silent=True) or {}
+    apodo = (data.get("apodo") or "").strip()[:60] or None
+    dias = str(data.get("dias", "")).strip()
+    if dias and not dias.isdigit():
+        return jsonify({"ok": False, "error": "Los días tienen que ser un número"}), 400
+    dias = int(dias) if dias else None
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("UPDATE clientes SET apodo = %s, dias_recordatorio = %s WHERE id = %s",
+                    (apodo, dias, cliente_id))
+        conn.commit()
+        filas = _clientes_con_compras(cur, cliente_id)
+        cur.execute("""SELECT 1 FROM notificaciones_historial WHERE cliente_id = %s AND enviado
+                       AND canal = 'whatsapp' AND creado::date = CURRENT_DATE""", (cliente_id,))
+        enviado = bool(cur.fetchone())
+        cur.execute("SELECT nombre, celular FROM clientes WHERE id = %s", (cliente_id,))
+        nombre, celular = cur.fetchone() or ("", "")
+        hoy = _hoy(cur)
+    if filas:
+        return jsonify({"ok": True, "cliente": _ficha(filas[0], hoy, enviado)})
+    mensaje = mensaje_para(apodo, nombre)
+    return jsonify({"ok": True, "cliente": {"cliente_id": cliente_id, "apodo": apodo or "",
+                                            "llamarle": _como_llamarle(apodo, nombre), "dias": dias,
+                                            "mensaje": mensaje, "link": enlace_whatsapp(celular, mensaje)}})
+
+
+# ─────────────────────────────────────────────
+#  Avisos viejos de la página (notificaciones push): ya no se usan.
+#  Se dejan las direcciones porque la tienda todavía las consulta; siempre dicen "nada".
+# ─────────────────────────────────────────────
+@recordatorios_bp.route("/api/recordatorios/pendiente")
+def recordatorios_pendiente():
+    return jsonify({"pendiente": False})
+
+
+@recordatorios_bp.route("/api/recordatorios/marcar-leido/<int:notif_id>", methods=["POST"])
+def recordatorios_marcar_leido(notif_id):
+    return jsonify({"ok": True})
