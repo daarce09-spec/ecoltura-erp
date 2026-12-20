@@ -198,12 +198,13 @@ def productos():
     # Cómo se compra cada producto (lo define el dueño; se usa para revisar compras vs ventas)
     compra_cfg = {}
     try:
-        cur.execute("""SELECT p.id, p.se_compra_directo, p.produccion_propia, b.nombre, COALESCE(b.unidad, ''), e.factor
+        cur.execute("""SELECT p.id, p.se_compra_directo, p.produccion_propia, b.nombre, COALESCE(b.unidad, ''), e.factor,
+                              p.es_preparado
                        FROM productos p LEFT JOIN producto_equivalencias e ON e.producto_id = p.id
                        LEFT JOIN productos b ON b.id = e.base_id""")
-        for pid, directo, finca, bnom, buni, fac in cur.fetchall():
+        for pid, directo, finca, bnom, buni, fac, prep in cur.fetchall():
             kg = buni.strip().lower() in ("gramo", "gramos")
-            como = "otro" if bnom else ("finca" if finca else ("directo" if directo else ""))
+            como = "otro" if bnom else ("preparado" if prep else ("finca" if finca else ("directo" if directo else "")))
             compra_cfg[pid] = {"como": como, "base": bnom or "",
                                "factor": (f"{float(fac) / (1000 if kg else 1):g}" if fac is not None else "")}
     except Exception:
@@ -311,8 +312,8 @@ def editar_producto(id):
     if como is not None:
         try:
             cur.execute("SAVEPOINT cfg")
-            cur.execute("UPDATE productos SET se_compra_directo = %s, produccion_propia = %s WHERE id = %s",
-                        (como == "directo", como == "finca", id))
+            cur.execute("UPDATE productos SET se_compra_directo = %s, produccion_propia = %s, es_preparado = %s WHERE id = %s",
+                        (como == "directo", como in ("finca", "preparado"), como == "preparado", id))
             cur.execute("DELETE FROM producto_equivalencias WHERE producto_id = %s", (id,))
             if como == "otro":
                 bnom = (request.form.get("compra_base") or "").strip()

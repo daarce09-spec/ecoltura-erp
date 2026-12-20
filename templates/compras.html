@@ -65,6 +65,18 @@
       </span>
     </div>
     {% endfor %}{% endif %}
+    {% if revisar.finca %}
+    <div class="cp-rv-sub"><b>Productos de la finca vendidos sin compra:</b> ¿salieron de la finca?</div>
+    {% for s in revisar.finca %}
+    <div class="cp-rv-fila">
+      <span><b>{{ s.producto }}</b><small class="rojo">{{ s.ventas }} venta{{ '' if s.ventas == 1 else 's' }} desde el {{ s.desde }}, sin compra</small></span>
+      <span class="d-flex gap-1 flex-wrap justify-content-end">
+        <form method="post" action="{{ url_for('compras_bp.finca_confirmar', pid=s.pid) }}" hx-boost="false">
+          <button class="btn btn-sm btn-success fw-bold">Sí, salió de la finca</button></form>
+        <a href="{{ url_for('compras_bp.compra_nueva', producto=s.pid) }}" class="btn btn-sm btn-outline-danger">No, falta la compra</a>
+      </span>
+    </div>
+    {% endfor %}{% endif %}
     {% if revisar.sin_config %}
     <div class="cp-rv-sub"><b>Productos nuevos: decí cómo se compran</b> (una sola vez por producto)</div>
     {% for s in revisar.sin_config %}

@@ -72,6 +72,10 @@ def asegurar_tablas():
             cur.execute("ALTER TABLE compras_detalle ADD COLUMN IF NOT EXISTS revisada BOOLEAN NOT NULL DEFAULT FALSE")
             cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS produccion_propia BOOLEAN NOT NULL DEFAULT FALSE")
             cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS se_compra_directo BOOLEAN NOT NULL DEFAULT FALSE")
+            # Preparados (batidos, ensaladas…): no piden confirmación. Finca: se confirma lo vendido sin compra.
+            cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS es_preparado BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("""CREATE TABLE IF NOT EXISTS finca_confirmaciones (
+                               producto_id INTEGER PRIMARY KEY, hasta TIMESTAMP NOT NULL)""")
             # Equivalencias: 1 de producto_id (lo que se vende) = factor de base_id (lo que se compra)
             cur.execute("""CREATE TABLE IF NOT EXISTS producto_equivalencias (
                                producto_id INTEGER PRIMARY KEY, base_id INTEGER NOT NULL, factor NUMERIC(14,4) NOT NULL)""")
@@ -213,6 +217,18 @@ def inconsistencias(cur):
                    JOIN productos b ON b.id = e.base_id ORDER BY p.nombre""")
     equivalencias = [{"pid": r[0], "producto": r[1], "base": r[2], "unidad": r[3] or "unidad",
                       "factor": f"{float(r[4]):g}"} for r in cur.fetchall()]
+    # Productos de la finca vendidos sin compra: alguien confirma que salieron de la finca
+    cur.execute("""
+        SELECT p.id, p.nombre, COUNT(DISTINCT v.id), MIN(v.fecha_venta)
+        FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
+        LEFT JOIN finca_confirmaciones f ON f.producto_id = p.id
+        WHERE v.estado <> 'Anulado' AND v.fecha_venta >= NOW() - INTERVAL '14 days'
+          AND p.produccion_propia AND NOT p.es_preparado AND p.id NOT IN (118, 104)
+          AND v.fecha_venta > COALESCE(f.hasta, TIMESTAMP '1900-01-01')
+          AND NOT EXISTS (SELECT 1 FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+                          WHERE d.producto_id = p.id AND c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '30 days')
+        GROUP BY p.id, p.nombre ORDER BY p.nombre""")
+    finca = [{"pid": r[0], "producto": r[1], "ventas": r[2], "desde": r[3].strftime("%d/%m")} for r in cur.fetchall()]
     # Productos sin configurar: nunca comprados, ni de la finca, ni con equivalencia, ni marcados «se compra así»
     cur.execute("""
         SELECT p.id, p.nombre FROM productos p
@@ -230,7 +246,8 @@ def inconsistencias(cur):
     for pid, nom in pend:
         sin_config.append({"pid": pid, "producto": nom, "sug": None})   # sin sugerencias: el dueño decide
     nombres = sorted(t[1] for t in todos)
-    cur.execute("""SELECT id, nombre, CASE WHEN produccion_propia THEN 'Lo producimos nosotros' ELSE 'Se compra así' END
+    cur.execute("""SELECT id, nombre, CASE WHEN es_preparado THEN 'Preparado por nosotros'
+                                           WHEN produccion_propia THEN 'Lo producimos nosotros' ELSE 'Se compra así' END
                    FROM productos WHERE produccion_propia OR se_compra_directo ORDER BY nombre""")
     configurados = [{"pid": r[0], "producto": r[1], "como": r[2]} for r in cur.fetchall()]
     hecho = None
@@ -243,8 +260,8 @@ def inconsistencias(cur):
             hecho = {"pid": hid, "producto": r[0], "como": como} if r else None
     except (RuntimeError, ValueError):
         hecho = None
-    return {"compras": compras, "sin_compra": sin_compra, "sin_config": sin_config,
-            "n": len(compras) + len(sin_compra) + len(sin_config),
+    return {"compras": compras, "sin_compra": sin_compra, "sin_config": sin_config, "finca": finca,
+            "n": len(compras) + len(sin_compra) + len(sin_config) + len(finca),
             "equivalencias": equivalencias, "nombres": nombres, "configurados": configurados, "hecho": hecho}
 
 
@@ -339,8 +356,19 @@ def producto_deshacer(pid):
     """Vuelve el producto a «sin configurar» (por si se tocó el botón equivocado)."""
     with obtener_conexion() as conn:
         cur = conn.cursor()
-        cur.execute("UPDATE productos SET se_compra_directo = FALSE, produccion_propia = FALSE WHERE id = %s", (pid,))
+        cur.execute("UPDATE productos SET se_compra_directo = FALSE, produccion_propia = FALSE, es_preparado = FALSE WHERE id = %s", (pid,))
         cur.execute("DELETE FROM producto_equivalencias WHERE producto_id = %s", (pid,))
+        conn.commit()
+    return redirect(url_for("compras_bp.compras_lista") + "#revisar")
+
+
+@compras_bp.route("/inventario/compras/finca-ok/<int:pid>", methods=["POST"])
+def finca_confirmar(pid):
+    """«Sí, salió de la finca»: confirma las ventas hasta este momento."""
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("""INSERT INTO finca_confirmaciones (producto_id, hasta) VALUES (%s, NOW())
+                       ON CONFLICT (producto_id) DO UPDATE SET hasta = NOW()""", (pid,))
         conn.commit()
     return redirect(url_for("compras_bp.compras_lista") + "#revisar")
 

@@ -154,7 +154,8 @@ def _por_hacer(cur):
         n_rev = rv["n"]
         partes = [(len(rv["compras"]), "compra rara", "compras raras"),
                   (len(rv["sin_config"]), "producto sin configurar", "productos sin configurar"),
-                  (len(rv["sin_compra"]), "vendido sin compra", "vendidos sin compra")]
+                  (len(rv["sin_compra"]), "vendido sin compra", "vendidos sin compra"),
+                  (len(rv.get("finca", [])), "de la finca por confirmar", "de la finca por confirmar")]
         detalle_rev = " · ".join(f"{n} {uno if n == 1 else varios}" for n, uno, varios in partes if n)
     except Exception:
         cur.connection.rollback(); n_rev = 0; detalle_rev = ""
