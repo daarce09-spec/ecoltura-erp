@@ -357,7 +357,8 @@
     };
     const btn = this;
     btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Guardando…';
-    fetch("{{ url_for('compras_bp.compra_guardar') }}", {
+    const restaurar = () => { btn.disabled = false; btn.textContent = EDITAR ? "Guardar cambios" : "Guardar compra"; };
+    const enviar = () => fetch("{{ url_for('compras_bp.compra_guardar') }}", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos)
     }).then(r => r.json()).then(resp => {
       if (resp.ok) {
@@ -370,6 +371,14 @@
       btn.disabled = false; btn.textContent = "Guardar compra";
       avisar("Sin conexión", "No se pudo conectar con el servidor. Intente de nuevo.");
     });
+    // Antes de guardar: si algo se ve raro, se pregunta
+    fetch("{{ url_for('compras_bp.api_revisar') }}", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos)
+    }).then(r => r.json()).then(avisos => {
+      if (avisos.length && !confirm("⚠ OJO, esto se ve raro:\n\n• " + avisos.join("\n• ") +
+          "\n\n¿Está bien así?\n\nAceptar = sí, guardar así\nCancelar = no, voy a corregir")) { restaurar(); return; }
+      enviar();
+    }).catch(() => enviar());
   });
 
   // ── Viene de «Falta la compra»: el producto ya agregado ──

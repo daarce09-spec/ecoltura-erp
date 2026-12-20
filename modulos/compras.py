@@ -282,6 +282,49 @@ def equivalencia_quitar(pid):
     return redirect(url_for("compras_bp.compras_lista") + "#equivalencias")
 
 
+@compras_bp.route("/inventario/compras/api/revisar", methods=["POST"])
+def api_revisar():
+    """Antes de guardar: avisa si una línea tiene cantidad o costo muy fuera de lo normal."""
+    import re
+    d = request.get_json(silent=True) or {}
+    avisos = []
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        for l in d.get("lineas") or []:
+            try:
+                pid = int(l.get("producto_id"))
+            except (TypeError, ValueError):
+                continue
+            cant, costo = _num(l.get("cantidad")), _num(l.get("costo"))
+            cur.execute("""SELECT p.nombre, COALESCE(p.unidad, ''),
+                                  (SELECT COUNT(*) FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+                                   WHERE d.producto_id = p.id AND c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '180 days'),
+                                  (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY d.cantidad) FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+                                   WHERE d.producto_id = p.id AND c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '180 days'),
+                                  (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY d.costo_unitario) FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+                                   WHERE d.producto_id = p.id AND c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '180 days')
+                           FROM productos p WHERE p.id = %s""", (pid,))
+            r = cur.fetchone()
+            if not r:
+                continue
+            nom, uni, n, mc, mk = r[0], r[1], r[2] or 0, float(r[3] or 0), float(r[4] or 0)
+            kg = bool(re.match(r"^gramos?$", uni.strip(), re.I))
+            f = 1000 if kg else 1
+            q = lambda x: f"{x / f:,.2f}".rstrip("0").rstrip(".") + (" kg" if kg else "")
+            c = lambda x: "₡" + f"{x * f:,.0f}".replace(",", ".") + ("/kg" if kg else "")
+            if costo <= 0:
+                avisos.append(f"{nom}: el costo está en ₡0.")
+            elif n >= 3 and mk and costo > 4 * mk:
+                avisos.append(f"{nom}: costo {c(costo)}, normalmente se paga {c(mk)}.")
+            elif n >= 3 and mk and costo < 0.25 * mk:
+                avisos.append(f"{nom}: costo {c(costo)}, normalmente se paga {c(mk)}.")
+            if n >= 3 and mc and cant > 10 * mc:
+                avisos.append(f"{nom}: cantidad {q(cant)}, normalmente se compran {q(mc)}.")
+            elif kg and cant >= 50000:
+                avisos.append(f"{nom}: cantidad {q(cant)}, es muchísimo.")
+    return jsonify(avisos)
+
+
 @compras_bp.route("/inventario/compras/revisada/<int:lid>", methods=["POST"])
 def linea_revisada(lid):
     with obtener_conexion() as conn:
