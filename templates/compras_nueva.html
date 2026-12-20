@@ -60,22 +60,34 @@
     <div id="prodLista" class="cp-lista" style="display:none;"></div>
     {% if variante %}
     <div id="cpVariante" class="cp-variante">
-      <b>¿Comprás «{{ variante.nombre }}» así, o como otro producto?</b>
-      <div class="d-flex gap-2 flex-wrap mt-2">
-        <button type="button" class="btn btn-sm btn-success" id="varAsi">Así mismo</button>
-        <button type="button" class="btn btn-sm btn-outline-success" id="varOtro">Lo compro como otro producto</button>
+      <div class="cp-var-paso">Antes de seguir, una pregunta</div>
+      <b id="varPregunta"></b>
+      <div id="varCuanto" class="cp-var-cuanto d-none">
+        <span id="varCuantoTxt"></span>
+        <input id="varFactor" inputmode="decimal" class="form-control" autocomplete="off">
+        <span id="varCuantoUni"></span>
       </div>
-      <div id="varForm" class="d-none mt-2">
-        <label class="small">Producto que le compro al proveedor</label>
-        <input id="varBase" list="varLista" class="form-control" placeholder="Ej: Cartón de Huevos">
+      <div id="varBuscar" class="d-none mt-2">
+        <label class="small">¿Qué producto le comprás al proveedor?</label>
+        <input id="varBase" list="varLista" class="form-control" placeholder="Escribí y elegí de la lista">
         <datalist id="varLista"></datalist>
-        <label class="small mt-2" id="varFactorTxt">1 {{ variante.nombre }} equivale a</label>
-        <input id="varFactor" inputmode="decimal" class="form-control" placeholder="Ej: 0.5">
-        <small class="text-muted d-block mt-1" id="varAyuda">Medio cartón = 0.5 cartón. Si el producto de compra va por kg, escribí los kg (1 brócoli = 0.4).</small>
-        <button type="button" class="btn btn-success btn-sm mt-2" id="varListo">Listo</button>
+      </div>
+      <div id="varResumen" class="cp-var-resumen d-none"></div>
+      <div class="d-flex gap-2 flex-wrap mt-2">
+        <button type="button" class="btn btn-success fw-bold" id="varSi"></button>
+        <button type="button" class="btn btn-outline-secondary" id="varAsi">No, se lo compro así: «{{ variante.nombre }}»</button>
+        <button type="button" class="btn btn-link btn-sm" id="varOtro">Sale de otro producto…</button>
       </div>
     </div>
-    <style>.cp-variante { background:#fff8e1; border:1.5px solid #f0c24b; border-radius:12px; padding:12px; margin-top:12px; }</style>
+    <style>
+      .cp-variante { background:#fff8e1; border:2px solid #f0c24b; border-radius:14px; padding:14px; margin-top:12px; }
+      .cp-var-paso { font-size:.72rem; text-transform:uppercase; letter-spacing:.06em; color:#9a6b00; font-weight:700; margin-bottom:4px; }
+      .cp-var-cuanto { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; font-weight:600; }
+      .cp-var-cuanto.d-none, .cp-var-resumen.d-none { display:none; }
+      .cp-var-cuanto input { width:110px; font-size:1.15rem; font-weight:700; text-align:center; }
+      .cp-var-resumen { margin-top:8px; font-size:.85rem; color:#5b4a00; }
+      .cp-var-ok { background:#e8f5e9; border-color:#7cb342; }
+    </style>
     {% endif %}
     <div id="items" class="mt-3"></div>
     <div id="itemsVacio" class="cp-vacio"><i class="bi bi-box-seam"></i><span>Todavía no hay productos.<br>Búsquelos arriba para agregarlos.</span></div>
@@ -323,6 +335,8 @@
     const conFactura = $("cpFactura").checked;
     if (conFactura && !$("factura").value.trim())
       return avisar("Falta la factura", "Escriba el número de la factura electrónica, o marque «Sin factura (menudeo)».");
+    if (typeof varPendiente !== "undefined" && varPendiente)
+      return avisar("Falta una respuesta", "Primero respondé la pregunta del cuadro amarillo.");
     if (!items.length) return avisar("Faltan productos", "Agregue al menos un producto comprado.");
     if (items.some(it => num(it.cant) <= 0)) return avisar("Revise las cantidades", "Hay un producto con cantidad en cero.");
     if (items.some(it => String(it.costo).trim() === "")) return avisar("Falta el costo", "Escriba el costo unitario (sin IVA) de cada producto.");
@@ -363,27 +377,72 @@
   if (AGREGAR) agregar(AGREGAR);
   // ── «Lo compro como otro producto»: cambia la línea y guarda la equivalencia con la compra ──
   const VARIANTE = {{ (variante or None)|tojson }};
-  let equivalencia = null;
+  let equivalencia = null, varPendiente = !!VARIANTE, varBase = null;
   if (VARIANTE) {
-    $("varAsi").onclick = () => $("cpVariante").remove();
-    $("varOtro").onclick = () => {
-      $("varForm").classList.remove("d-none");
+    const esKg = b => /^gramos?$/i.test((b.unidad || "").trim());
+    // Muestra la pregunta para un producto base (sugerido o elegido a mano)
+    function preguntar(b, factor) {
+      varBase = b;
+      const kg = esKg(b);
+      $("varPregunta").textContent = "¿«" + VARIANTE.nombre + "» sale de «" + b.nombre + "»?";
+      $("varCuantoTxt").textContent = kg ? "1 «" + VARIANTE.nombre + "» pesa más o menos" : "1 «" + VARIANTE.nombre + "» es";
+      $("varCuantoUni").textContent = kg ? "kg de " + b.nombre : "de «" + b.nombre + "»";
+      $("varFactor").placeholder = kg ? "ej: 0.4" : "ej: 0.5";
+      $("varFactor").value = factor != null ? factor : "";
+      $("varCuanto").classList.remove("d-none");
+      $("varSi").textContent = "Sí, le compro «" + b.nombre + "»";
+      $("varSi").classList.remove("d-none");
+      resumen();
+      if (factor == null) $("varFactor").focus();
+    }
+    function resumen() {
+      const f = num($("varFactor").value), kg = varBase && esKg(varBase);
+      $("varResumen").classList.toggle("d-none", !(f > 0));
+      if (f > 0) $("varResumen").textContent = "O sea: cada vez que se venda 1 «" + VARIANTE.nombre + "», se gasta " +
+        f + (kg ? " kg" : "") + " de «" + varBase.nombre + "».";
+    }
+    $("varFactor").addEventListener("input", resumen);
+    function buscarAMano() {
+      $("varCuanto").classList.add("d-none"); $("varResumen").classList.add("d-none"); $("varSi").classList.add("d-none");
+      $("varPregunta").textContent = "¿«" + VARIANTE.nombre + "» sale de otro producto que le comprás al proveedor?";
+      $("varBuscar").classList.remove("d-none");
       $("varLista").innerHTML = productos.filter(p => p.id !== VARIANTE.id)
         .map(p => `<option value="${p.nombre.replace(/"/g, "&quot;")}">`).join("");
       $("varBase").focus();
-    };
-    $("varListo").onclick = () => {
+    }
+    $("varBase").addEventListener("change", () => {
       const b = productos.find(p => p.nombre.toLowerCase() === $("varBase").value.trim().toLowerCase());
-      if (!b || b.id === VARIANTE.id) return avisar("Elegí el producto", "Elegí de la lista el producto que le comprás al proveedor.");
-      const kg = /^gramos?$/i.test((b.unidad || "").trim());
-      const fac = num($("varFactor").value) * (kg ? 1000 : 1);
-      if (fac <= 0) return avisar("Falta la equivalencia", "Escribí cuánto equivale 1 " + VARIANTE.nombre + ".");
-      equivalencia = { producto_id: VARIANTE.id, base_id: b.id, factor: fac };
+      if (b && b.id !== VARIANTE.id) { $("varBuscar").classList.add("d-none"); preguntar(b, null); }
+    });
+    $("varOtro").onclick = buscarAMano;
+    $("varAsi").onclick = () => { varPendiente = false; $("cpVariante").remove(); };
+    $("varSi").onclick = () => {
+      const kg = esKg(varBase), f = num($("varFactor").value);
+      if (!(f > 0)) return avisar("Falta un dato", kg ? "Escribí cuánto pesa más o menos 1 «" + VARIANTE.nombre + "», en kg."
+                                                    : "Escribí cuánto es 1 «" + VARIANTE.nombre + "» del otro producto (ej: medio = 0.5).");
+      if (kg && f > 50) return avisar("Revisá el peso", "Va en kilos: 400 gramos se escribe 0.4.");
+      if (!kg && f > 1000) return avisar("Revisá el número", "Ese número parece muy grande.");
+      equivalencia = { producto_id: VARIANTE.id, base_id: varBase.id, factor: kg ? f * 1000 : f };
+      varPendiente = false;
       items.filter(it => it.id === VARIANTE.id).forEach(it => it.el.querySelector(".cp-quitar").click());
-      agregar(b);
-      $("cpVariante").innerHTML = "✔ Guardado: 1 <b>" + VARIANTE.nombre + "</b> = " + $("varFactor").value + (kg ? " kg" : "") +
-        " de <b>" + b.nombre + "</b>. Ahora poné la cantidad y el costo de lo que compraste.";
+      if (!items.some(it => it.id === varBase.id)) agregar(varBase);
+      const caja = $("cpVariante"); caja.classList.add("cp-var-ok");
+      caja.innerHTML = "✔ Listo. Desde ahora «" + VARIANTE.nombre + "» cuenta como «" + varBase.nombre +
+        "». Abajo poné <b>cuánto " + (kg ? "(kg)" : "") + " de " + varBase.nombre + " compraste</b> y el costo.";
     };
+    // Arranque: con sugerencia pregunta directo; sin sugerencia ofrece buscar
+    $("varSi").classList.add("d-none");
+    if (VARIANTE.sugerencia) {
+      const s = VARIANTE.sugerencia;
+      preguntar({ id: s.id, nombre: s.nombre, unidad: s.unidad }, s.factor);
+      // el producto completo (con último costo) llega con la lista; se cambia cuando cargue
+      const t = setInterval(() => { const p = productos.find(x => x.id === s.id); if (p) { varBase = p; clearInterval(t); } }, 200);
+    } else {
+      $("varPregunta").textContent = "¿Al proveedor le comprás «" + VARIANTE.nombre + "» así mismo?";
+      $("varAsi").textContent = "Sí, así mismo";
+      $("varOtro").textContent = "No, sale de otro producto (ej: el cartón completo)";
+      $("varOtro").className = "btn btn-outline-success";
+    }
   }
 
   // ── Modo edición: se llena el formulario con la compra existente ──

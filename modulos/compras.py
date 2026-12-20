@@ -116,6 +116,47 @@ def _num(v, defecto=0.0):
 # ─────────────────────────────────────────────
 #  Lista de compras
 # ─────────────────────────────────────────────
+def _normal(t):
+    import unicodedata
+    t = unicodedata.normalize("NFD", (t or "").lower())
+    return " ".join("".join(c for c in t if unicodedata.category(c) != "Mn").replace("(", " ").replace(")", " ").split())
+
+
+def sugerir_equivalencia(nombre, productos):
+    """Adivina de qué producto sale una presentación, por el nombre.
+    «1/2 Cartón de Huevos» → Cartón de Huevos × 0.5 · «Brócoli Unidad» → Brócoli (por kg, pide el peso)."""
+    import re
+    n = _normal(nombre)
+    mejor = None
+    for pid, nom, uni in productos:
+        b = _normal(nom)
+        if len(b) >= 3 and b != n and re.search(r"(^|\s)" + re.escape(b) + r"(\s|$)", n):
+            if not mejor or len(b) > len(_normal(mejor[1])):
+                mejor = (pid, nom, uni)
+    if not mejor:
+        return None
+    kg = bool(re.match(r"^gramos?$", (mejor[2] or "").strip(), re.I))
+    factor = None
+    m_g = re.search(r"(\d+(?:[.,]\d+)?)\s*(g|gr|gramos?)\b", n)
+    m_kg = re.search(r"(\d+(?:[.,]\d+)?)\s*(kg|kilos?)\b", n)
+    m_fr = re.search(r"(\d+)\s*/\s*(\d+)", n)
+    if kg and m_g:
+        factor = float(m_g.group(1).replace(",", ".")) / 1000
+    elif kg and m_kg:
+        factor = float(m_kg.group(1).replace(",", "."))
+    elif m_fr and int(m_fr.group(2)):
+        factor = int(m_fr.group(1)) / int(m_fr.group(2))
+    elif re.search(r"\bmedi[oa]\s+docena\b", n):
+        factor = 6
+    elif re.search(r"\bdocena\b", n):
+        factor = 12
+    elif re.search(r"\bmedi[oa]\b", n):
+        factor = 0.5
+    elif re.search(r"\bcuarto\b", n):
+        factor = 0.25
+    return {"id": mejor[0], "nombre": mejor[1], "unidad": mejor[2], "kg": kg, "factor": factor}
+
+
 def inconsistencias(cur):
     """Lo que no cuadra entre compras y ventas:
     · compras con cantidad o costo muy fuera de lo normal (últimos 45 días), o costo en cero;
@@ -277,9 +318,11 @@ def compra_nueva():
             if r:
                 pid = r[0]
             else:
-                cur.execute("SELECT id, nombre FROM productos WHERE id = %s", (pid,))
+                cur.execute("SELECT id, nombre, COALESCE(unidad, '') FROM productos WHERE id = %s", (pid,))
                 v = cur.fetchone()
-                variante = {"id": v[0], "nombre": v[1]} if v else None
+                if v:
+                    cur.execute("SELECT id, nombre, COALESCE(unidad, '') FROM productos WHERE id <> %s", (pid,))
+                    variante = {"id": v[0], "nombre": v[1], "sugerencia": sugerir_equivalencia(v[1], cur.fetchall())}
             cur.execute("SELECT id, nombre, COALESCE(unidad, ''), COALESCE(iva_pct, 13) FROM productos WHERE id = %s", (pid,))
             p = cur.fetchone()
             if p:
