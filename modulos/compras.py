@@ -145,7 +145,7 @@ def compra_detalle(cid):
         if not c:
             abort(404)
         cur.execute("""SELECT p.nombre, p.unidad, d.cantidad, d.costo_unitario, d.descuento,
-                              d.iva_pct, d.subtotal, d.iva, d.total
+                              d.iva_pct, d.subtotal, d.iva, d.total, d.id
                        FROM compras_detalle d JOIN productos p ON p.id = d.producto_id
                        WHERE d.compra_id = %s ORDER BY d.id""", (cid,))
         lineas = cur.fetchall()
@@ -323,6 +323,52 @@ def compra_guardar():
                            VALUES (%s, %s, %s)""", (pid, fecha, int(round(cant))))
         conn.commit()
     return jsonify(ok=True, id=compra_id)
+
+
+@compras_bp.route("/inventario/compras/<int:cid>/linea/<int:lid>/corregir", methods=["POST"])
+def compra_corregir_linea(cid, lid):
+    """Corrige cantidad y costo de UNA línea (error de digitación) sin anular la compra.
+    Recalcula la línea y los totales de la compra, y ajusta el stock solo con la diferencia."""
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT estado FROM compras WHERE id = %s FOR UPDATE", (cid,))
+        fila = cur.fetchone()
+        if not fila:
+            abort(404)
+        if fila[0] == "Anulada":
+            flash("Esta compra está anulada; no se puede corregir.", "warning")
+            return redirect(url_for("compras_bp.compra_detalle", cid=cid))
+        cur.execute("""SELECT d.producto_id, d.cantidad, d.costo_unitario, d.descuento, d.iva_pct, p.unidad, p.nombre
+                       FROM compras_detalle d JOIN productos p ON p.id = d.producto_id
+                       WHERE d.id = %s AND d.compra_id = %s""", (lid, cid))
+        lin = cur.fetchone()
+        if not lin:
+            abort(404)
+        pid, cant_vieja, _, desc, iva_pct, unidad, nombre = lin
+        cant, costo = _num(request.form.get("cantidad"), -1), _num(request.form.get("costo"), -1)
+        if cant <= 0 or costo < 0:
+            flash("Revisá la cantidad y el costo: tienen que ser números mayores que cero.", "danger")
+            return redirect(url_for("compras_bp.compra_detalle", cid=cid))
+        if (unidad or "").strip().lower() in ("gramo", "gramos"):   # en pantalla va en kg y ₡/kg
+            cant, costo = cant * 1000, costo / 1000
+        base_l = round(cant * costo - float(desc or 0), 2)
+        iva_l = round(base_l * float(iva_pct or 0) / 100, 2)
+        cur.execute("""UPDATE compras_detalle SET cantidad = %s, costo_unitario = %s, subtotal = %s, iva = %s, total = %s
+                       WHERE id = %s""", (cant, costo, base_l, iva_l, round(base_l + iva_l, 2), lid))
+        # Totales de la compra, a partir de sus líneas
+        cur.execute("""UPDATE compras SET subtotal = t.bruto, descuento = t.desc, iva = t.iva, total = t.total
+                       FROM (SELECT COALESCE(SUM(cantidad * costo_unitario), 0) bruto, COALESCE(SUM(descuento), 0) desc,
+                                    COALESCE(SUM(iva), 0) iva, COALESCE(SUM(total), 0) total
+                             FROM compras_detalle WHERE compra_id = %s) t
+                       WHERE compras.id = %s""", (cid, cid))
+        dif = cant - float(cant_vieja)
+        if abs(dif) > 1e-9:            # el stock se corrige solo con la diferencia
+            cur.execute("""INSERT INTO inventario_movimientos (producto_id, fecha, tipo, cantidad, referencia, compra_id)
+                           VALUES (%s, %s, 'C', %s, %s, %s)""",
+                        (pid, _ahora_cr(), dif, f"Corrige compra #{cid}", cid))
+        conn.commit()
+    flash(f"{nombre}: línea corregida. Se actualizaron el total de la compra y el inventario.", "success")
+    return redirect(url_for("compras_bp.compra_detalle", cid=cid))
 
 
 @compras_bp.route("/inventario/compras/<int:cid>/anular", methods=["POST"])

@@ -51,6 +51,22 @@
         {% if l[4]|float %} · desc. {{ col(l[4]) }}{% endif %}
         · subtotal {{ col(l[6]) }} · IVA {{ "{:g}".format(l[5]|float) }} % {{ col(l[7]) }}
       </div>
+      {% if c[11] != 'Anulada' %}
+      {% set en_kg = (l[1] or '')|trim|lower in ('gramo', 'gramos') %}
+      <details class="mt-1">
+        <summary class="small text-success fw-bold" style="cursor:pointer">Corregir</summary>
+        <form method="post" action="{{ url_for('compras_bp.compra_corregir_linea', cid=c[0], lid=l[9]) }}"
+              hx-boost="false" class="d-flex flex-wrap gap-2 align-items-end mt-2">
+          <label class="small">Cantidad ({{ 'kg' if en_kg else l[1] }})
+            <input name="cantidad" type="number" step="any" min="0" required class="form-control form-control-sm"
+                   value="{{ '{:g}'.format(l[2]|float / 1000) if en_kg else '{:g}'.format(l[2]|float) }}"></label>
+          <label class="small">Costo (₡{{ '/kg' if en_kg else ' c/u' }})
+            <input name="costo" type="number" step="any" min="0" required class="form-control form-control-sm"
+                   value="{{ '{:g}'.format(l[3]|float * 1000) if en_kg else '{:g}'.format(l[3]|float) }}"></label>
+          <button class="btn btn-success btn-sm fw-bold">Guardar</button>
+        </form>
+      </details>
+      {% endif %}
     </div>
     {% endfor %}
   </div>
