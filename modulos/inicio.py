@@ -150,11 +150,16 @@ def _por_hacer(cur):
     ]
     try:
         from modulos.compras import inconsistencias
-        n_rev = inconsistencias(cur)["n"]
+        rv = inconsistencias(cur)
+        n_rev = rv["n"]
+        partes = [(len(rv["compras"]), "compra rara", "compras raras"),
+                  (len(rv["sin_config"]), "producto sin configurar", "productos sin configurar"),
+                  (len(rv["sin_compra"]), "vendido sin compra", "vendidos sin compra")]
+        detalle_rev = " · ".join(f"{n} {uno if n == 1 else varios}" for n, uno, varios in partes if n)
     except Exception:
-        cur.connection.rollback(); n_rev = 0
-    tareas.insert(0, {"n": n_rev, "titulo": "Compras y ventas que no cuadran",
-                      "detalle": "Datos raros o productos vendidos sin compra", "boton": "Revisar",
+        cur.connection.rollback(); n_rev = 0; detalle_rev = ""
+    tareas.insert(0, {"n": n_rev, "titulo": "Compras y productos por revisar",
+                      "detalle": detalle_rev, "boton": "Revisar",
                       "href": "/inventario/compras#revisar", "urgente": True, "rojo": True})
     return [t for t in tareas if t["n"]]
 
