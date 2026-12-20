@@ -236,13 +236,14 @@ def inconsistencias(cur):
     finca = [{"pid": r[0], "producto": r[1], "ventas": r[2], "desde": r[3].strftime("%d/%m")} for r in cur.fetchall()]
     # ── Cuadre por semana: lo vendido contra lo comprado (con equivalencias) ──
     # Reemplaza «vendido sin compra» y «finca por confirmar»: así también se ve cuando se compró solo una parte.
+    # Se traen 3 semanas: la anterior a la pasada solo sirve para saber si sobró algo
     cur.execute("""
         WITH v AS (
             SELECT COALESCE(e.base_id, p.id) g, date_trunc('week', v.fecha_venta)::date s,
                    SUM(vd.cantidad * COALESCE(e.factor, 1)) q
             FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
             LEFT JOIN producto_equivalencias e ON e.producto_id = p.id
-            WHERE v.estado <> 'Anulado' AND v.fecha_venta >= date_trunc('week', NOW()) - INTERVAL '7 days'
+            WHERE v.estado <> 'Anulado' AND v.fecha_venta >= date_trunc('week', NOW()) - INTERVAL '14 days'
               AND p.id NOT IN (118, 104) AND NOT p.es_preparado
             GROUP BY 1, 2),
         c AS (
@@ -250,27 +251,50 @@ def inconsistencias(cur):
                    SUM(d.cantidad * COALESCE(e.factor, 1)) q
             FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
             LEFT JOIN producto_equivalencias e ON e.producto_id = d.producto_id
-            WHERE c.estado <> 'Anulada' AND c.fecha >= date_trunc('week', NOW()) - INTERVAL '7 days'
-            GROUP BY 1, 2)
-        SELECT v.g, b.nombre, COALESCE(b.unidad, ''), b.produccion_propia, v.s, v.q, COALESCE(c.q, 0), COALESCE(k.finca, 0)
-        FROM v JOIN productos b ON b.id = v.g
-        LEFT JOIN c ON c.g = v.g AND c.s = v.s
-        LEFT JOIN cuadre_semanal k ON k.grupo_id = v.g AND k.semana = v.s
-        WHERE NOT b.es_preparado AND NOT COALESCE(k.ok, FALSE)
+            WHERE c.estado <> 'Anulada' AND c.fecha >= date_trunc('week', NOW()) - INTERVAL '14 days'
+            GROUP BY 1, 2),
+        gs AS (SELECT g, s FROM v UNION SELECT g, s FROM c)
+        SELECT gs.g, b.nombre, COALESCE(b.unidad, ''), b.produccion_propia, gs.s,
+               COALESCE(v.q, 0), COALESCE(c.q, 0), COALESCE(k.finca, 0)
+        FROM gs JOIN productos b ON b.id = gs.g
+        LEFT JOIN v ON v.g = gs.g AND v.s = gs.s
+        LEFT JOIN c ON c.g = gs.g AND c.s = gs.s
+        LEFT JOIN cuadre_semanal k ON k.grupo_id = gs.g AND k.semana = gs.s
+        WHERE NOT b.es_preparado
           AND (b.se_compra_directo OR b.produccion_propia OR EXISTS (SELECT 1 FROM compras_detalle d0 WHERE d0.producto_id = b.id))
-          AND v.q - COALESCE(c.q, 0) - COALESCE(k.finca, 0) > GREATEST(v.q * 0.05, 0.001)
-        ORDER BY v.s DESC, b.nombre""")
+        ORDER BY gs.g, gs.s""")
     import re as _re
-    cuadre = []
+    from datetime import date as _date, timedelta as _td
+    filas = {}
+    info = {}
     for g, nom, uni, finca_p, sem, vq, cq, fq in cur.fetchall():
-        kg = bool(_re.match(r"^gramos?$", uni.strip(), _re.I))
-        def fmt(x):
-            x = float(x) / (1000 if kg else 1)
-            return f"{x:,.2f}".rstrip("0").rstrip(".").replace(",", " ") + (" kg" if kg else "")
-        falta = float(vq) - float(cq) - float(fq)
-        cuadre.append({"g": g, "producto": nom, "semana": sem.isoformat(), "semana_txt": sem.strftime("%d/%m"),
-                       "vendido": fmt(vq), "comprado": fmt(cq), "finca_ya": fmt(fq) if float(fq) else "",
-                       "falta": fmt(falta), "falta_num": round(falta, 3), "es_finca": bool(finca_p)})
+        filas[(g, sem)] = (float(vq), float(cq), float(fq))
+        info[g] = (nom, uni, finca_p)
+    hoy = _ahora_cr().date()
+    esta = hoy - _td(days=hoy.weekday())
+    semanas = [esta - _td(days=7), esta]          # se revisan la pasada y esta
+    cuadre = []
+    for g, (nom, uni, finca_p) in info.items():
+        sobra = 0.0
+        prev = filas.get((g, esta - _td(days=14)))
+        if prev:
+            sobra = max(0.0, prev[1] + prev[2] - prev[0])
+        for sem in semanas:
+            vq, cq, fq = filas.get((g, sem), (0.0, 0.0, 0.0))
+            disponible = cq + fq + sobra
+            falta = vq - disponible
+            if vq > 0 and falta > max(vq * 0.05, 0.001):
+                kg = bool(_re.match(r"^gramos?$", uni.strip(), _re.I))
+                def fmt(x):
+                    x = x / (1000 if kg else 1)
+                    return f"{x:,.2f}".rstrip("0").rstrip(".").replace(",", " ") + (" kg" if kg else "")
+                cuadre.append({"g": g, "producto": nom, "semana": sem.isoformat(), "semana_txt": sem.strftime("%d/%m"),
+                               "vendido": fmt(vq), "comprado": fmt(cq), "finca_ya": fmt(fq) if fq else "",
+                               "sobra": fmt(sobra) if sobra else "",
+                               "falta": fmt(falta), "falta_num": round(falta, 3), "es_finca": bool(finca_p),
+                               "orden": (sem, nom)})
+            sobra = max(0.0, disponible - vq)
+    cuadre.sort(key=lambda x: (-x["orden"][0].toordinal(), x["orden"][1]))
     sin_compra, finca = [], []          # ahora todo va en «cuadre»
     # Productos sin configurar: nunca comprados, ni de la finca, ni con equivalencia, ni marcados «se compra así»
     cur.execute("""
