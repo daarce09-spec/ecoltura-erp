@@ -69,6 +69,8 @@ def asegurar_tablas():
             cur.execute("CREATE INDEX IF NOT EXISTS ix_compras_detalle_prod ON compras_detalle (producto_id)")
             cur.execute("ALTER TABLE inventario_movimientos ADD COLUMN IF NOT EXISTS compra_id INTEGER")
             cur.execute("ALTER TABLE compras_detalle ALTER COLUMN costo_unitario TYPE NUMERIC(14,4)")
+            cur.execute("ALTER TABLE compras_detalle ADD COLUMN IF NOT EXISTS revisada BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS produccion_propia BOOLEAN NOT NULL DEFAULT FALSE")
             conn.commit()
     except Exception as ex:
         print("No se pudieron asegurar las tablas de compras:", ex)
@@ -111,6 +113,73 @@ def _num(v, defecto=0.0):
 # ─────────────────────────────────────────────
 #  Lista de compras
 # ─────────────────────────────────────────────
+def inconsistencias(cur):
+    """Lo que no cuadra entre compras y ventas:
+    · compras con cantidad o costo muy fuera de lo normal (últimos 45 días), o costo en cero;
+    · productos vendidos en 14 días sin ninguna compra en 30 días (y que no son de la finca)."""
+    cur.execute("""
+        WITH h AS (
+            SELECT d.producto_id, COUNT(*) n,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY d.cantidad) mc,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY d.costo_unitario) mk
+            FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+            WHERE c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '180 days'
+            GROUP BY d.producto_id)
+        SELECT c.id, c.fecha, c.proveedor_nombre, p.nombre, COALESCE(p.unidad, ''), d.cantidad, d.costo_unitario,
+               h.mc, h.mk, COALESCE(h.n, 0), d.id
+        FROM compras_detalle d JOIN compras c ON c.id = d.compra_id JOIN productos p ON p.id = d.producto_id
+        LEFT JOIN h ON h.producto_id = d.producto_id
+        WHERE c.estado <> 'Anulada' AND NOT d.revisada AND c.fecha >= NOW() - INTERVAL '45 days'
+          AND (d.costo_unitario <= 0
+               OR (p.unidad ~* '^gramos?$' AND d.cantidad >= 50000)
+               OR (h.n >= 3 AND (d.cantidad > 10 * h.mc OR d.costo_unitario > 4 * h.mk OR d.costo_unitario < 0.25 * h.mk)))
+        ORDER BY c.fecha DESC LIMIT 30""")
+    compras = []
+    for cid, fecha, prov, nom, uni, cant, costo, mc, mk, n, lid in cur.fetchall():
+        cant, costo = float(cant), float(costo)
+        kg = bool(__import__("re").match(r"^gramos?$", uni.strip(), __import__("re").I))
+        f = 1000 if kg else 1
+        def cn(x): return f"{x / f:,.2f}".rstrip("0").rstrip(".").replace(",", " ") + (" kg" if kg else "")
+        def cc(x): return "₡" + f"{x * f:,.0f}".replace(",", ".") + ("/kg" if kg else "")
+        if costo <= 0:
+            motivo = "Costo en cero"
+        elif n >= 3 and mc and cant > 10 * float(mc):
+            motivo = f"Cantidad {cn(cant)}; lo normal es {cn(float(mc))}"
+        elif n >= 3 and mk and (costo > 4 * float(mk) or costo < 0.25 * float(mk)):
+            motivo = f"Costo {cc(costo)}; lo normal es {cc(float(mk))}"
+        else:
+            motivo = f"Cantidad muy alta: {cn(cant)}"
+        compras.append({"cid": cid, "lid": lid, "fecha": fecha.strftime("%d/%m"), "proveedor": prov,
+                        "producto": nom, "motivo": motivo})
+    cur.execute("""
+        SELECT p.id, p.nombre, COUNT(DISTINCT v.id)
+        FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
+        WHERE v.estado <> 'Anulado' AND v.fecha_venta >= NOW() - INTERVAL '14 days' AND NOT p.produccion_propia AND p.id <> 118      -- 118 = envío a domicilio
+          AND NOT EXISTS (SELECT 1 FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+                          WHERE d.producto_id = p.id AND c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '30 days')
+        GROUP BY p.id, p.nombre ORDER BY p.nombre LIMIT 40""")
+    sin_compra = [{"pid": r[0], "producto": r[1], "ventas": r[2]} for r in cur.fetchall()]
+    return {"compras": compras, "sin_compra": sin_compra, "n": len(compras) + len(sin_compra)}
+
+
+@compras_bp.route("/inventario/compras/revisada/<int:lid>", methods=["POST"])
+def linea_revisada(lid):
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("UPDATE compras_detalle SET revisada = TRUE WHERE id = %s", (lid,))
+        conn.commit()
+    return redirect(url_for("compras_bp.compras_lista") + "#revisar")
+
+
+@compras_bp.route("/inventario/compras/de-la-finca/<int:pid>", methods=["POST"])
+def producto_finca(pid):
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("UPDATE productos SET produccion_propia = TRUE WHERE id = %s", (pid,))
+        conn.commit()
+    return redirect(url_for("compras_bp.compras_lista") + "#revisar")
+
+
 @compras_bp.route("/inventario/compras")
 def compras_lista():
     # Filtros: q = producto o proveedor; desde / hasta = fechas (AAAA-MM-DD)
@@ -143,7 +212,11 @@ def compras_lista():
         cur.execute("""SELECT COALESCE(SUM(total), 0), COUNT(*) FROM compras
                        WHERE estado <> 'Anulada' AND fecha >= %s""", (inicio_mes,))
         total_mes, n_mes = cur.fetchone()
-    return render_template("compras.html", compras=compras, total_mes=float(total_mes), n_mes=n_mes)
+        try:
+            revisar = inconsistencias(cur)
+        except Exception as e:
+            conn.rollback(); print("Inconsistencias compras:", e, flush=True); revisar = None
+    return render_template("compras.html", compras=compras, total_mes=float(total_mes), n_mes=n_mes, revisar=revisar)
 
 
 @compras_bp.route("/inventario/compras/nueva")

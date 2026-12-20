@@ -16,7 +16,7 @@
     <div>
       <div class="in-h"><h2 class="in-serif">Por hacer</h2></div>
       {% for t in tareas %}
-      <a class="in-tarea" href="{{ t.href }}">
+      <a class="in-tarea {{ 'rojo' if t.rojo }}" href="{{ t.href }}">
         <span class="n {{ 'urg' if t.urgente }}">{{ t.n }}</span>
         <span><b>{{ t.titulo }}</b><small>{{ t.detalle }}</small></span>
         <span class="acc {{ 'urg' if t.urgente }}">{{ t.boton }}</span>

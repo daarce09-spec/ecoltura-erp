@@ -148,6 +148,14 @@ def _por_hacer(cur):
         {"n": visitas, "titulo": "Visitas a la finca por confirmar", "detalle": "Reservas pendientes",
          "boton": "Confirmar", "href": "/admin/visitas", "urgente": False},
     ]
+    try:
+        from modulos.compras import inconsistencias
+        n_rev = inconsistencias(cur)["n"]
+    except Exception:
+        cur.connection.rollback(); n_rev = 0
+    tareas.insert(0, {"n": n_rev, "titulo": "Compras y ventas que no cuadran",
+                      "detalle": "Datos raros o productos vendidos sin compra", "boton": "Revisar",
+                      "href": "/inventario/compras#revisar", "urgente": True, "rojo": True})
     return [t for t in tareas if t["n"]]
 
 
