@@ -164,7 +164,8 @@ def _por_hacer(cur):
     except Exception:
         cur.connection.rollback(); n_precios = 0
     tareas.insert(0, {"n": n_precios, "titulo": "Precios sugeridos sin aplicar",
-                      "detalle": "El costo cambió: revisá si conviene actualizar el precio", "boton": "Revisar",
+                      "detalle": (f"Cambió el costo de {n_precios} producto{'' if n_precios == 1 else 's'}: "
+                                  "revisá si conviene actualizar el precio"), "boton": "Revisar",
                       "href": "/productos/precios", "urgente": True, "rojo": True})
     tareas.insert(0, {"n": n_rev, "titulo": "Compras y productos por revisar",
                       "detalle": detalle_rev, "boton": "Revisar",
