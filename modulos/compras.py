@@ -230,7 +230,7 @@ def inconsistencias(cur):
     for pid, nom in pend:
         sin_config.append({"pid": pid, "producto": nom, "sug": None})   # sin sugerencias: el dueño decide
     nombres = sorted(t[1] for t in todos)
-    cur.execute("""SELECT id, nombre, CASE WHEN produccion_propia THEN 'Es de la finca' ELSE 'Se compra así' END
+    cur.execute("""SELECT id, nombre, CASE WHEN produccion_propia THEN 'Lo producimos nosotros' ELSE 'Se compra así' END
                    FROM productos WHERE produccion_propia OR se_compra_directo ORDER BY nombre""")
     configurados = [{"pid": r[0], "producto": r[1], "como": r[2]} for r in cur.fetchall()]
     hecho = None
@@ -239,7 +239,7 @@ def inconsistencias(cur):
         if hid:
             cur.execute("SELECT nombre FROM productos WHERE id = %s", (hid,))
             r = cur.fetchone()
-            como = {"directo": "se compra así", "finca": "es de la finca", "otro": "sale de otro producto"}.get(request.args.get("como"), "")
+            como = {"directo": "se compra así", "finca": "lo producimos nosotros", "otro": "sale de otro producto"}.get(request.args.get("como"), "")
             hecho = {"pid": hid, "producto": r[0], "como": como} if r else None
     except (RuntimeError, ValueError):
         hecho = None

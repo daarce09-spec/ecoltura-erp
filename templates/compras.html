@@ -77,7 +77,7 @@
           <button type="button" class="btn btn-sm btn-outline-secondary"
                   onclick="this.closest('.cp-rv-item').querySelector('.cp-eq').classList.toggle('d-none')">Sale de otro producto</button>
           <form method="post" action="{{ url_for('compras_bp.producto_finca', pid=s.pid) }}" hx-boost="false">
-            <button class="btn btn-sm btn-outline-secondary">Es de la finca</button></form>
+            <button class="btn btn-sm btn-outline-secondary">Lo producimos nosotros</button></form>
         </span>
       </div>
       <form method="post" action="{{ url_for('compras_bp.equivalencia_guardar', pid=s.pid) }}" hx-boost="false"
@@ -93,7 +93,7 @@
     </div>
     {% endfor %}{% endif %}
     {% if revisar.sin_compra %}
-    <div class="cp-rv-sub">Se vendieron sin ninguna compra en 30 días: ¿falta registrar la compra o es de la finca?</div>
+    <div class="cp-rv-sub">Se vendieron sin ninguna compra en 30 días: ¿falta registrar la compra o lo producimos nosotros?</div>
     {% for s in revisar.sin_compra %}
     <div class="cp-rv-item">
     <div class="cp-rv-fila">
@@ -101,7 +101,7 @@
       <span class="d-flex gap-1">
         <a href="{{ url_for('compras_bp.compra_nueva', producto=s.pid) }}" class="btn btn-sm btn-outline-danger">Falta la compra</a>
         <form method="post" action="{{ url_for('compras_bp.producto_finca', pid=s.pid) }}" hx-boost="false">
-          <button class="btn btn-sm btn-outline-secondary">Es de la finca</button></form>
+          <button class="btn btn-sm btn-outline-secondary">Lo producimos nosotros</button></form>
       </span>
     </div>
     </div>
