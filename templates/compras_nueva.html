@@ -105,6 +105,20 @@
   </div>
 </form>
 
+<div class="modal fade" id="modalRaro" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:420px">
+    <div class="modal-content aviso-caja">
+      <div class="aviso-icono"><i class="bi bi-exclamation-lg"></i></div>
+      <h5 class="fw-bold mb-2">Ojo, esto se ve raro</h5>
+      <ul id="raroLista" class="text-start mb-3 ps-3" style="color:#5f2b27"></ul>
+      <p class="fw-bold mb-3">¿Está bien así?</p>
+      <div class="d-flex flex-column gap-2">
+        <button type="button" class="btn btn-success fw-bold py-2" id="raroCorregir">No, voy a corregir</button>
+        <button type="button" class="btn btn-outline-secondary py-2" id="raroGuardar">Sí, está bien, guardar así</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="modal fade" id="modalAviso" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered" style="max-width:360px">
     <div class="modal-content aviso-caja">
@@ -375,9 +389,13 @@
     fetch("{{ url_for('compras_bp.api_revisar') }}", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos)
     }).then(r => r.json()).then(avisos => {
-      if (avisos.length && !confirm("⚠ OJO, esto se ve raro:\n\n• " + avisos.join("\n• ") +
-          "\n\n¿Está bien así?\n\nAceptar = sí, guardar así\nCancelar = no, voy a corregir")) { restaurar(); return; }
-      enviar();
+      if (!avisos.length) return enviar();
+      $("raroLista").innerHTML = "";
+      avisos.forEach(a => { const li = document.createElement("li"); li.textContent = a; $("raroLista").appendChild(li); });
+      const m = bootstrap.Modal.getOrCreateInstance($("modalRaro"));
+      $("raroCorregir").onclick = () => { m.hide(); restaurar(); };
+      $("raroGuardar").onclick = () => { m.hide(); enviar(); };
+      m.show();
     }).catch(() => enviar());
   });
 
