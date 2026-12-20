@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Reseñas{% endblock %}
+{% block content %}
+<style>
+  .rs-wrap { max-width: 820px; margin: 0 auto; }
+  .rs-res { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .rs-res > div { flex: 1 1 160px; background: #fff; border: 1px solid #E6EAE2; border-radius: 14px; padding: 12px 14px; }
+  .rs-res span { display: block; font-size: .78rem; color: #6b6b6b; }
+  .rs-res b { font-size: 1.5rem; color: var(--brand-green); }
+  .rs-res .mal b { color: #b3261e; }
+  .rs-fila { background: #fff; border: 1px solid #E6EAE2; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; display: flex; gap: 12px; }
+  .rs-fila.mala { border-color: #d93025; background: #fff5f4; }
+  .rs-carita { font-size: 2rem; line-height: 1; }
+  .rs-fila b { display: block; }
+  .rs-fila small { color: #777; }
+  .rs-tags { margin: 4px 0; }
+  .rs-tags span { display: inline-block; font-size: .75rem; padding: 2px 8px; border-radius: 10px; background: #EEF3E6; color: #27500A; margin: 2px 4px 0 0; }
+  .rs-fila.mala .rs-tags span { background: #FCE3E1; color: #8a1f17; }
+  .rs-coment { font-style: italic; color: #333; margin-top: 4px; }
+  .rs-acc { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+</style>
+<div class="rs-wrap">
+  <h2 class="fw-bold text-success mb-3"><i class="bi bi-emoji-smile me-2"></i>Reseñas de pedidos</h2>
+
+  <div class="rs-res">
+    <div><span>Promedio</span><b>{{ promedio if promedio else '—' }}</b> <small class="text-muted">de 5</small></div>
+    <div><span>Reseñas</span><b>{{ n }}</b></div>
+    <div class="{{ 'mal' if por_atender }}"><span>No quedaron contentos, sin atender</span><b>{{ por_atender }}</b></div>
+  </div>
+
+  <div class="btn-group mb-3">
+    <a href="{{ url_for('resenas_bp.resenas_lista', ver='todas') }}" class="btn btn-sm {{ 'btn-success' if filtro != 'atender' else 'btn-outline-success' }}">Todas</a>
+    <a href="{{ url_for('resenas_bp.resenas_lista', ver='atender') }}" class="btn btn-sm {{ 'btn-danger' if filtro == 'atender' else 'btn-outline-danger' }}">Por atender ({{ por_atender }})</a>
+  </div>
+
+  {% for r in filas %}
+  <div class="rs-fila {{ 'mala' if r.mala and not r.atendida }}">
+    <div class="rs-carita" style="color:#F5B301;font-size:1.1rem;min-width:84px">{{ r.carita }}</div>
+    <div style="min-width:0;flex:1">
+      <b>{{ r.cliente or 'Cliente' }}</b>
+      <small>Pedido #{{ r.pedido }} · {{ r.fecha }}{% if r.entrega %} · {{ r.entrega }}{% endif %}{% if r.atendida %} · ✔ atendida{% endif %}</small>
+      {% if r.etiquetas %}<div class="rs-tags">{% for e in r.etiquetas.split(', ') %}<span>{{ e }}</span>{% endfor %}</div>{% endif %}
+      {% if r.comentario %}<div class="rs-coment">“{{ r.comentario }}”</div>{% endif %}
+      {% if r.mala and not r.atendida %}
+      <div class="rs-acc">
+        {% if r.wa %}<a class="btn btn-sm btn-success" href="https://wa.me/{{ r.wa }}" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1"></i>Escribirle</a>{% endif %}
+        <form method="post" action="{{ url_for('resenas_bp.resena_atendida', rid=r.id, ver=filtro) }}" hx-boost="false">
+          <button class="btn btn-sm btn-outline-secondary">Ya lo atendí</button></form>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <p class="text-muted">Todavía no hay reseñas{{ ' por atender' if filtro == 'atender' }}.</p>
+  {% endfor %}
+</div>
+{% endblock %}

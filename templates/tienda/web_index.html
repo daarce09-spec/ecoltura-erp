@@ -3072,6 +3072,7 @@ async function enviarPedido() {
       } catch(e) {}
       // Guardar el enlace privado del pedido para mostrarlo mientras siga en preparación
       try { localStorage.setItem("ecoltura_pedido", JSON.stringify({ token: data.token, numero: data.pedido_id })); } catch(e) {}
+      try { localStorage.setItem("eco_ultimo_token", data.token); } catch(e) {}
       medirVisita("pedido", data.total);
       mostrarBotonVerPedido(data.token);
       // textContent: el nombre lo escribe el cliente, no se inserta como HTML
@@ -4079,5 +4080,184 @@ activarFormatoCelular(document.getElementById("crCelular"));
 })();
 </script>
 {% if turnstile_site_key %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>{% endif %}
+<!-- ══ Reseña del último pedido (estilo Uber Eats, sutil): franja abajo → pantalla al tocarla ══ -->
+<div id="rsFranja" role="button" tabindex="0" style="display:none">
+  <span class="rs-fr-ic">⭐</span>
+  <span class="rs-fr-tx"><b>¿Qué tal tu pedido?</b><small id="rsFrSub">Calificalo en 10 segundos</small></span>
+  <span class="rs-fr-ir">Calificar ›</span>
+  <button type="button" id="rsFrCerrar" aria-label="Cerrar">✕</button>
+</div>
+<div id="rsPantalla" role="dialog" aria-labelledby="rsTit" style="display:none">
+  <div class="rs-top"><button type="button" id="rsX" aria-label="Cerrar">✕</button><button type="button" id="rsAhoraNo">Ahora no</button></div>
+  <div id="rsForm">
+    <div class="rs-cab">
+      <div style="min-width:0"><h2 id="rsTit">Calificá tu pedido</h2><div id="rsCuando"></div></div>
+      <div id="rsFotos"></div>
+    </div>
+    <div id="rsDetalle"></div>
+    <section id="rsSecEntrega">
+      <h3>¿Cómo te fue con la entrega?</h3><p>Puntualidad y trato</p>
+      <div class="rs-pulgares">
+        <button type="button" data-e="-1" aria-label="Mal">👎</button>
+        <button type="button" data-e="1" aria-label="Bien">👍</button>
+      </div>
+    </section>
+    <section>
+      <h3>¿Qué te parecieron los productos?</h3><p>Frescura y calidad</p>
+      <div class="rs-estrellas" id="rsEstrellas">
+        <button type="button" data-p="1" aria-label="1 estrella">★</button><button type="button" data-p="2" aria-label="2 estrellas">★</button><button type="button" data-p="3" aria-label="3 estrellas">★</button><button type="button" data-p="4" aria-label="4 estrellas">★</button><button type="button" data-p="5" aria-label="5 estrellas">★</button>
+      </div>
+      <div id="rsAviso"></div>
+      <div id="rsChips"></div>
+      <textarea id="rsComentario" rows="2" maxlength="1000" placeholder="Contanos algo (opcional)"></textarea>
+    </section>
+    <button type="button" id="rsEnviar">Enviar</button>
+  </div>
+  <div id="rsGracias" style="display:none">🌱<b>¡Gracias por contarnos!</b><small>Nos ayuda a mejorar cada semana.</small></div>
+</div>
+<style>
+  #rsFranja { position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 9990; max-width: 520px; margin: 0 auto;
+              background: #fff; border: 1px solid #E3E8DA; border-radius: 16px; box-shadow: 0 6px 22px rgba(0,0,0,.12);
+              display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-family: 'Inter', sans-serif; cursor: pointer;
+              animation: rsEntra .45s ease-out; }
+  @keyframes rsEntra { from { transform: translateY(140%); opacity: 0; } to { transform: none; opacity: 1; } }
+  .rs-fr-ic { font-size: 1.3rem; }
+  .rs-fr-tx { flex: 1; min-width: 0; line-height: 1.2; }
+  .rs-fr-tx b { display: block; font-size: .9rem; color: #1E3A0E; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rs-fr-tx small { color: #777; font-size: .76rem; }
+  .rs-fr-ir { color: var(--verde, #3E6B22); font-weight: 700; font-size: .85rem; white-space: nowrap; }
+  #rsFrCerrar { border: 0; background: none; color: #999; font-size: .9rem; padding: 4px; }
+  #rsPantalla { position: fixed; inset: 0; z-index: 9999; background: #fff; overflow-y: auto; font-family: 'Inter', sans-serif;
+                padding: calc(12px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom)); animation: rsSube .3s ease-out; }
+  @keyframes rsSube { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+  #rsPantalla > * { max-width: 520px; margin-left: auto; margin-right: auto; }
+  .rs-top { display: flex; justify-content: space-between; align-items: center; }
+  #rsX { border: 0; background: none; font-size: 1.4rem; color: #111; padding: 4px; }
+  #rsAhoraNo { border: 0; background: #F1F1EE; border-radius: 18px; padding: 7px 14px; font-weight: 600; font-size: .85rem; color: #333; }
+  .rs-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; }
+  #rsTit { font-size: 1.6rem; font-weight: 800; margin: 0; color: #111; letter-spacing: -.01em; line-height: 1.15 !important; }
+  #rsCuando { color: #666; font-size: .88rem; margin-top: 2px; }
+  #rsFotos { display: flex; flex: 0 0 auto; }
+  #rsFotos span { width: 50px; height: 50px; border-radius: 50%; border: 2px solid #fff; background: #F1F1EE center/cover no-repeat; margin-left: -14px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  #rsFotos span:first-child { margin-left: 0; }
+  #rsDetalle { color: #666; font-size: .85rem; margin-top: 8px; line-height: 1.35; }
+  #rsPantalla section { border-top: 1px solid #EEE; margin: 18px auto 0 !important; padding: 16px 0 0 !important; min-height: 0 !important; background: none !important; }
+  #rsPantalla h2, #rsPantalla h3 { font-family: 'Inter', sans-serif !important; padding: 0 !important; text-align: left !important; }
+  #rsPantalla h3 { font-size: 1.12rem; font-weight: 700; margin: 0; color: #111; }
+  #rsPantalla section > p { color: #777; font-size: .85rem; margin: 2px 0 12px; }
+  .rs-pulgares { display: flex; gap: 14px; }
+  .rs-pulgares button { width: 58px; height: 58px; border-radius: 50%; border: 0; background: #F1F1EE; font-size: 1.6rem; filter: grayscale(1); opacity: .75; transition: all .15s; }
+  .rs-pulgares button.on { filter: none; opacity: 1; background: #E8F2DC; transform: scale(1.06); }
+  .rs-pulgares button.on[data-e="-1"] { background: #FCE3E1; }
+  .rs-estrellas { display: flex; gap: 6px; }
+  .rs-estrellas button { border: 0; background: none; font-size: 2.4rem; line-height: 1; color: #DCDCD6; padding: 0 2px; transition: transform .1s; }
+  .rs-estrellas button.on { color: #F5B301; }
+  .rs-estrellas button:active { transform: scale(.9); }
+  .rs-estrellas.sacude { animation: rsSacude .35s; }
+  @keyframes rsSacude { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+  #rsAviso { color: #b3261e; font-size: .82rem; min-height: 1em; margin-top: 4px; }
+  #rsChips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+  #rsChips button { border: 1.5px solid #DADAD4; background: #fff; color: #333; border-radius: 18px; padding: 7px 12px; font-size: .85rem; font-weight: 600; }
+  #rsChips button.on { background: #111; border-color: #111; color: #fff; }
+  #rsComentario { width: 100%; border: 1px solid #DADAD4; border-radius: 12px; padding: 12px; font: .95rem 'Inter', sans-serif; resize: none; background: #FAFAF8; }
+  #rsEnviar { display: block; width: 100%; margin-top: 22px; border: 0; border-radius: 14px; padding: 15px; background: var(--verde, #3E6B22); color: #fff; font-weight: 700; font-size: 1.05rem; }
+  #rsGracias { text-align: center; padding-top: 30vh; font-size: 3rem; }
+  #rsGracias b { display: block; font-size: 1.3rem; color: #1E3A0E; margin-top: 10px; }
+  #rsGracias small { display: block; font-size: .9rem; color: #777; margin-top: 4px; }
+</style>
+<script>
+(function () {
+  var RS = null, puntos = 0, entrega = null, elegidas = [];
+  var $ = function (id) { return document.getElementById(id); };
+  function crc(n) { return "₡" + Math.round(n).toLocaleString("es-CR"); }
+  function token() {
+    try {
+      var t = localStorage.getItem("eco_ultimo_token");
+      if (t) return t;
+      var g = JSON.parse(localStorage.getItem("ecoltura_pedido") || "null");
+      return g && g.token ? g.token : "";
+    } catch (e) { return ""; }
+  }
+  function endpoint() {
+    try {
+      if (!("serviceWorker" in navigator)) return Promise.resolve("");
+      return navigator.serviceWorker.getRegistration().then(function (r) {
+        if (!r || !r.pushManager) return "";
+        return r.pushManager.getSubscription().then(function (s) { return s ? s.endpoint : ""; });
+      }).catch(function () { return ""; });
+    } catch (e) { return Promise.resolve(""); }
+  }
+  function enviar(extra) {
+    return endpoint().then(function (ep) {
+      return fetch("/api/pedido/resena/guardar", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ token: token(), endpoint: ep, pedido_id: RS.pedido_id }, extra)) }).catch(function () {});
+    });
+  }
+  function cerrarTodo() { $("rsPantalla").style.display = "none"; $("rsFranja").style.display = "none"; document.body.style.overflow = ""; }
+  function abrirPantalla() {
+    $("rsFranja").style.display = "none";
+    $("rsForm").style.display = ""; $("rsGracias").style.display = "none";
+    $("rsPantalla").style.display = "block"; document.body.style.overflow = "hidden";
+  }
+  function pintar(d) {
+    RS = d;
+    $("rsFrSub").textContent = "Del " + d.dia_corto + " · calificalo en 10 segundos";
+    $("rsCuando").textContent = d.negocio + " · " + d.cuando;
+    var f = $("rsFotos"); f.innerHTML = "";
+    d.items.slice(0, 3).forEach(function (it) { var s = document.createElement("span"); s.style.backgroundImage = "url('" + it.foto + "')"; f.appendChild(s); });
+    var n = d.items.length;
+    $("rsDetalle").textContent = d.items.slice(0, 5).map(function (it) { return it.cantidad + " " + it.nombre; }).join(" · ") +
+      (n > 5 ? " y " + (n - 5) + " más" : "") + " · " + crc(d.total);
+    $("rsSecEntrega").style.display = d.entrega === "domicilio" ? "" : "none";
+    $("rsFranja").style.display = "flex";
+  }
+  function chips() {
+    var c = $("rsChips"); c.innerHTML = ""; elegidas = [];
+    if (!puntos) return;
+    (puntos >= 4 ? RS.bien : RS.mal).forEach(function (t) {
+      var x = document.createElement("button"); x.type = "button"; x.textContent = t;
+      x.onclick = function () { x.classList.toggle("on"); elegidas = Array.prototype.map.call(c.querySelectorAll(".on"), function (o) { return o.textContent; }); };
+      c.appendChild(x);
+    });
+  }
+  document.querySelectorAll("#rsEstrellas button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      puntos = parseInt(b.dataset.p, 10); $("rsAviso").textContent = "";
+      document.querySelectorAll("#rsEstrellas button").forEach(function (o) { o.classList.toggle("on", parseInt(o.dataset.p, 10) <= puntos); });
+      chips();
+    });
+  });
+  document.querySelectorAll(".rs-pulgares button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      entrega = parseInt(b.dataset.e, 10);
+      document.querySelectorAll(".rs-pulgares button").forEach(function (o) { o.classList.toggle("on", o === b); });
+    });
+  });
+  $("rsEnviar").addEventListener("click", function () {
+    if (!puntos) {
+      $("rsAviso").textContent = "Tocá las estrellas para calificar los productos";
+      var e = $("rsEstrellas"); e.classList.remove("sacude"); void e.offsetWidth; e.classList.add("sacude"); return;
+    }
+    enviar({ puntos: puntos, entrega: entrega, etiquetas: elegidas, comentario: $("rsComentario").value });
+    $("rsForm").style.display = "none"; $("rsGracias").style.display = "block";
+    setTimeout(cerrarTodo, 1800);
+  });
+  // «Ahora no» / ✕ en la pantalla: no se le vuelve a pedir ese pedido
+  function noMas() { if (RS) enviar({ puntos: 0 }); cerrarTodo(); }
+  $("rsAhoraNo").addEventListener("click", noMas);
+  $("rsX").addEventListener("click", noMas);
+  // La franja: tocarla abre la pantalla; su ✕ solo la esconde en esta visita
+  $("rsFranja").addEventListener("click", function (ev) { if (ev.target.id !== "rsFrCerrar") abrirPantalla(); });
+  $("rsFranja").addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") abrirPantalla(); });
+  $("rsFrCerrar").addEventListener("click", function (ev) { ev.stopPropagation(); $("rsFranja").style.display = "none"; });
+  try { if (sessionStorage.getItem("eco_resena_revisada")) return; sessionStorage.setItem("eco_resena_revisada", "1"); } catch (e) {}
+  setTimeout(function () {
+    endpoint().then(function (ep) {
+      return fetch("/api/pedido/resena/pendiente", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                     body: JSON.stringify({ token: token(), endpoint: ep }) });
+    }).then(function (r) { return r && r.json(); }).then(function (d) { if (d && d.ok) pintar(d); }).catch(function () {});
+  }, 3000);
+})();
+</script>
 </body>
 </html>

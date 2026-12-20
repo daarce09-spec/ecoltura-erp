@@ -47,6 +47,7 @@ from modulos.tienda.cuentas import cuentas_bp
 # ── Listas de precios por cliente ──
 from modulos.listas_precios import listas_bp
 from modulos.trafico import trafico_bp
+from modulos.resenas import resenas_bp
 
 app = Flask(__name__, template_folder="templates")
 # La llave que firma las sesiones se toma de la variable SECRET_KEY de Railway.
@@ -94,6 +95,7 @@ app.register_blueprint(passkeys_bp)
 app.register_blueprint(cuentas_bp)
 app.register_blueprint(listas_bp)
 app.register_blueprint(trafico_bp)
+app.register_blueprint(resenas_bp)
 
 # ── Un solo link público ───────────────────────────────────────────
 # Dos servicios de Railway corren este mismo código. Se separan por variables:
@@ -335,6 +337,7 @@ MENU_GRUPOS = {
     "clientes": ("Clientes", [
         {"href": "/clientes",      "icono": "bi-people", "nombre": "Clientes",      "tag": "Gestión"},
         {"href": "/recordatorios", "icono": "bi-bell",   "nombre": "Recordatorios", "tag": "Avisos a clientes"},
+        {"href": "/admin/resenas", "icono": "bi-emoji-smile", "nombre": "Reseñas", "tag": "Cómo les fue a los clientes"},
     ]),
     "inventario": ("Inventario", [
         {"href": "/productos",              "icono": "bi-basket3",        "nombre": "Productos",         "tag": "Catálogo"},

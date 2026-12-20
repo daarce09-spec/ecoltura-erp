@@ -167,14 +167,23 @@ def _por_hacer(cur):
         n_precios = precios_pendientes(cur)
     except Exception:
         cur.connection.rollback(); n_precios = 0
-    # Orden arriba: 1) compras (rojo) 2) precios (rojo) 3) por cobrar (amarillo)
+    # Clientes que no quedaron contentos (reseña 😞 o 😕 sin atender): va arriba de todo, en rojo
+    try:
+        from modulos.resenas import resenas_por_atender
+        n_resenas = resenas_por_atender(cur)
+    except Exception:
+        cur.connection.rollback(); n_resenas = 0
+    # Orden arriba: 1) clientes no contentos 2) compras (rojo) 3) precios (rojo) 4) por cobrar (amarillo)
     cobrar = [t for t in tareas if t.get("amarillo")]
     tareas = cobrar + [t for t in tareas if not t.get("amarillo")]
     tareas.insert(0, {"n": n_precios, "titulo": "Precios sugeridos sin aplicar",
                       "detalle": (f"Cambió el costo de {n_precios} producto{'' if n_precios == 1 else 's'}: "
                                   "revisá si conviene actualizar el precio"), "boton": "Revisar",
                       "href": "/productos/precios", "urgente": True, "rojo": True})
-    tareas.insert(0, {"n": n_rev, "titulo": "Compras y productos por revisar",
+    tareas.insert(0, {"n": n_resenas, "titulo": "Cliente que no quedó contento" if n_resenas == 1 else "Clientes que no quedaron contentos",
+                      "detalle": "Calificaron mal su último pedido o la entrega: escribiles hoy", "boton": "Ver",
+                      "href": "/admin/resenas?ver=atender", "urgente": True, "rojo": True})
+    tareas.insert(1, {"n": n_rev, "titulo": "Compras y productos por revisar",
                       "detalle": detalle_rev, "boton": "Revisar",
                       "href": "/inventario/compras#revisar", "urgente": True, "rojo": True})
     return [t for t in tareas if t["n"]]
