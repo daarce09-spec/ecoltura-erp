@@ -231,9 +231,22 @@ def inconsistencias(cur):
         s = sugerir_equivalencia(nom, [t for t in todos if t[0] != pid])
         sin_config.append({"pid": pid, "producto": nom, "sug": s})
     nombres = sorted(t[1] for t in todos)
+    cur.execute("""SELECT id, nombre, CASE WHEN produccion_propia THEN 'Es de la finca' ELSE 'Se compra así' END
+                   FROM productos WHERE produccion_propia OR se_compra_directo ORDER BY nombre""")
+    configurados = [{"pid": r[0], "producto": r[1], "como": r[2]} for r in cur.fetchall()]
+    hecho = None
+    try:
+        hid = int(request.args.get("hecho") or 0)
+        if hid:
+            cur.execute("SELECT nombre FROM productos WHERE id = %s", (hid,))
+            r = cur.fetchone()
+            como = {"directo": "se compra así", "finca": "es de la finca", "otro": "sale de otro producto"}.get(request.args.get("como"), "")
+            hecho = {"pid": hid, "producto": r[0], "como": como} if r else None
+    except (RuntimeError, ValueError):
+        hecho = None
     return {"compras": compras, "sin_compra": sin_compra, "sin_config": sin_config,
             "n": len(compras) + len(sin_compra) + len(sin_config),
-            "equivalencias": equivalencias, "nombres": nombres}
+            "equivalencias": equivalencias, "nombres": nombres, "configurados": configurados, "hecho": hecho}
 
 
 @compras_bp.route("/inventario/compras/equivalencia/<int:pid>", methods=["POST"])
@@ -257,6 +270,7 @@ def equivalencia_guardar(pid):
                            ON CONFLICT (producto_id) DO UPDATE SET base_id = EXCLUDED.base_id, factor = EXCLUDED.factor""",
                         (pid, base_id, f))
             conn.commit()
+            return redirect(url_for("compras_bp.compras_lista", hecho=pid, como="otro") + "#revisar")
     return redirect(url_for("compras_bp.compras_lista") + "#revisar")
 
 
@@ -278,13 +292,24 @@ def linea_revisada(lid):
     return redirect(url_for("compras_bp.compras_lista") + "#revisar")
 
 
+@compras_bp.route("/inventario/compras/deshacer/<int:pid>", methods=["POST"])
+def producto_deshacer(pid):
+    """Vuelve el producto a «sin configurar» (por si se tocó el botón equivocado)."""
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("UPDATE productos SET se_compra_directo = FALSE, produccion_propia = FALSE WHERE id = %s", (pid,))
+        cur.execute("DELETE FROM producto_equivalencias WHERE producto_id = %s", (pid,))
+        conn.commit()
+    return redirect(url_for("compras_bp.compras_lista") + "#revisar")
+
+
 @compras_bp.route("/inventario/compras/directo/<int:pid>", methods=["POST"])
 def producto_directo(pid):
     with obtener_conexion() as conn:
         cur = conn.cursor()
         cur.execute("UPDATE productos SET se_compra_directo = TRUE WHERE id = %s", (pid,))
         conn.commit()
-    return redirect(url_for("compras_bp.compras_lista") + "#revisar")
+    return redirect(url_for("compras_bp.compras_lista", hecho=pid, como="directo") + "#revisar")
 
 
 @compras_bp.route("/inventario/compras/de-la-finca/<int:pid>", methods=["POST"])
@@ -293,7 +318,7 @@ def producto_finca(pid):
         cur = conn.cursor()
         cur.execute("UPDATE productos SET produccion_propia = TRUE WHERE id = %s", (pid,))
         conn.commit()
-    return redirect(url_for("compras_bp.compras_lista") + "#revisar")
+    return redirect(url_for("compras_bp.compras_lista", hecho=pid, como="finca") + "#revisar")
 
 
 @compras_bp.route("/inventario/compras")

@@ -40,6 +40,15 @@
     <div class="text-muted small">{{ n_mes }} compra{{ '' if n_mes == 1 else 's' }}</div>
   </div>
 
+  {% if revisar and revisar.hecho %}
+  <div class="cp-hecho">
+    <span>✔ Guardado: <b>{{ revisar.hecho.producto }}</b> {{ revisar.hecho.como }}.</span>
+    <form method="post" action="{{ url_for('compras_bp.producto_deshacer', pid=revisar.hecho.pid) }}" hx-boost="false">
+      <button class="btn btn-sm btn-light fw-bold">↩ Deshacer</button></form>
+  </div>
+  <style>.cp-hecho { display:flex; justify-content:space-between; align-items:center; gap:8px; background:#2e7d32; color:#fff;
+    border-radius:12px; padding:10px 14px; margin-bottom:12px; position:sticky; top:70px; z-index:5; }</style>
+  {% endif %}
   {% if revisar and revisar.n %}
   <div id="revisar" class="cp-revisar">
     <div class="cp-rv-tit"><i class="bi bi-exclamation-triangle-fill me-1"></i>Para revisar ({{ revisar.n }})</div>
@@ -112,6 +121,18 @@
   {% endif %}
   {% if revisar %}
   <datalist id="cpNombres">{% for n in revisar.nombres %}<option value="{{ n }}">{% endfor %}</datalist>
+  {% if revisar.configurados %}
+  <details class="mb-2 small">
+    <summary class="text-muted">Productos ya configurados ({{ revisar.configurados|length }})</summary>
+    {% for e in revisar.configurados %}
+    <div class="d-flex justify-content-between align-items-center border-bottom py-1">
+      <span><b>{{ e.producto }}</b> · {{ e.como }}</span>
+      <form method="post" action="{{ url_for('compras_bp.producto_deshacer', pid=e.pid) }}" hx-boost="false">
+        <button class="btn btn-sm btn-link text-danger">Cambiar</button></form>
+    </div>
+    {% endfor %}
+  </details>
+  {% endif %}
   {% if revisar.equivalencias %}
   <details id="equivalencias" class="mb-3 small">
     <summary class="text-muted">Equivalencias guardadas ({{ revisar.equivalencias|length }})</summary>
