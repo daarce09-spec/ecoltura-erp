@@ -151,6 +151,18 @@
       content-visibility: auto;
     }
 
+    /* Celular: encabezado completo en el color de la marca (como las apps de banco), logo y textos en blanco */
+    .navbar-logo.logo-blanco { display: none; }
+    @media (max-width: 991.98px) {
+      .navbar { background: var(--brand-green); }
+      .navbar-logo.logo-color { display: none; }
+      .navbar-logo.logo-blanco { display: block; }
+      .navbar .brand-name { color: #fff; }
+      .navbar .brand-sub { color: #C9E39A; }
+      .navbar .btn-volver-menu { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.35); color: #fff; }
+      .navbar .topbar-hora { color: #fff; }
+    }
+
     .navbar .container-fluid {
       display: flex;
       align-items: center;
@@ -299,7 +311,8 @@
   <nav class="navbar">
     <div class="container-fluid px-3 px-md-4">
       <a class="navbar-brand" href="{{ '/reparto' if ES_REPARTO else url_for('menu') }}">
-        <img src="{{ url_for('static', filename='img/icon-512.png') }}" class="navbar-logo" alt="ECOLTURA">
+        <img src="{{ url_for('static', filename='img/icon-512.png') }}" class="navbar-logo logo-color" alt="ECOLTURA">
+        <img src="{{ url_for('static', filename='img/ecoltura-logo-blanco.png') }}" class="navbar-logo logo-blanco" alt="ECOLTURA">
         <div class="brand-text">
           <span class="brand-name">ECOLTURA</span>
           <span class="brand-sub">Agricultura Regenerativa</span>
