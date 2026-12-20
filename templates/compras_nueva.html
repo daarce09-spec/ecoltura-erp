@@ -58,6 +58,25 @@
       <input type="text" id="prodBuscar" class="form-control form-control-lg" placeholder="Buscar producto para agregar…">
     </div>
     <div id="prodLista" class="cp-lista" style="display:none;"></div>
+    {% if variante %}
+    <div id="cpVariante" class="cp-variante">
+      <b>¿Comprás «{{ variante.nombre }}» así, o como otro producto?</b>
+      <div class="d-flex gap-2 flex-wrap mt-2">
+        <button type="button" class="btn btn-sm btn-success" id="varAsi">Así mismo</button>
+        <button type="button" class="btn btn-sm btn-outline-success" id="varOtro">Lo compro como otro producto</button>
+      </div>
+      <div id="varForm" class="d-none mt-2">
+        <label class="small">Producto que le compro al proveedor</label>
+        <input id="varBase" list="varLista" class="form-control" placeholder="Ej: Cartón de Huevos">
+        <datalist id="varLista"></datalist>
+        <label class="small mt-2" id="varFactorTxt">1 {{ variante.nombre }} equivale a</label>
+        <input id="varFactor" inputmode="decimal" class="form-control" placeholder="Ej: 0.5">
+        <small class="text-muted d-block mt-1" id="varAyuda">Medio cartón = 0.5 cartón. Si el producto de compra va por kg, escribí los kg (1 brócoli = 0.4).</small>
+        <button type="button" class="btn btn-success btn-sm mt-2" id="varListo">Listo</button>
+      </div>
+    </div>
+    <style>.cp-variante { background:#fff8e1; border:1.5px solid #f0c24b; border-radius:12px; padding:12px; margin-top:12px; }</style>
+    {% endif %}
     <div id="items" class="mt-3"></div>
     <div id="itemsVacio" class="cp-vacio"><i class="bi bi-box-seam"></i><span>Todavía no hay productos.<br>Búsquelos arriba para agregarlos.</span></div>
     <textarea id="nota" class="form-control mt-2" rows="2" placeholder="Nota (opcional)"></textarea>
@@ -318,6 +337,7 @@
       fecha: $("fecha").value,
       nota: $("nota").value,
       compra_id: EDITAR ? EDITAR.id : null,
+      equivalencia: typeof equivalencia !== "undefined" ? equivalencia : null,
       lineas: items.map(it => ({ producto_id: it.id, cantidad: num(it.cant) * it.f, costo: num(it.costo) / it.f,
                                  descuento: it.desc, iva: it.iva }))
     };
@@ -341,6 +361,30 @@
   // ── Viene de «Falta la compra»: el producto ya agregado ──
   const AGREGAR = {{ (agregar or None)|tojson }};
   if (AGREGAR) agregar(AGREGAR);
+  // ── «Lo compro como otro producto»: cambia la línea y guarda la equivalencia con la compra ──
+  const VARIANTE = {{ (variante or None)|tojson }};
+  let equivalencia = null;
+  if (VARIANTE) {
+    $("varAsi").onclick = () => $("cpVariante").remove();
+    $("varOtro").onclick = () => {
+      $("varForm").classList.remove("d-none");
+      $("varLista").innerHTML = productos.filter(p => p.id !== VARIANTE.id)
+        .map(p => `<option value="${p.nombre.replace(/"/g, "&quot;")}">`).join("");
+      $("varBase").focus();
+    };
+    $("varListo").onclick = () => {
+      const b = productos.find(p => p.nombre.toLowerCase() === $("varBase").value.trim().toLowerCase());
+      if (!b || b.id === VARIANTE.id) return avisar("Elegí el producto", "Elegí de la lista el producto que le comprás al proveedor.");
+      const kg = /^gramos?$/i.test((b.unidad || "").trim());
+      const fac = num($("varFactor").value) * (kg ? 1000 : 1);
+      if (fac <= 0) return avisar("Falta la equivalencia", "Escribí cuánto equivale 1 " + VARIANTE.nombre + ".");
+      equivalencia = { producto_id: VARIANTE.id, base_id: b.id, factor: fac };
+      items.filter(it => it.id === VARIANTE.id).forEach(it => it.el.querySelector(".cp-quitar").click());
+      agregar(b);
+      $("cpVariante").innerHTML = "✔ Guardado: 1 <b>" + VARIANTE.nombre + "</b> = " + $("varFactor").value + (kg ? " kg" : "") +
+        " de <b>" + b.nombre + "</b>. Ahora poné la cantidad y el costo de lo que compraste.";
+    };
+  }
 
   // ── Modo edición: se llena el formulario con la compra existente ──
   if (EDITAR) {

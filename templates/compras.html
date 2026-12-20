@@ -61,17 +61,10 @@
       <span><b>{{ s.producto }}</b><small class="rojo">{{ s.ventas }} venta{{ '' if s.ventas == 1 else 's' }} en 14 días, sin compra</small></span>
       <span class="d-flex gap-1">
         <a href="{{ url_for('compras_bp.compra_nueva', producto=s.pid) }}" class="btn btn-sm btn-outline-danger">Falta la compra</a>
-        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="this.closest('.cp-rv-item').querySelector('.cp-eq').classList.toggle('d-none')">Se compra como…</button>
         <form method="post" action="{{ url_for('compras_bp.producto_finca', pid=s.pid) }}" hx-boost="false">
           <button class="btn btn-sm btn-outline-secondary">Es de la finca</button></form>
       </span>
     </div>
-    <form method="post" action="{{ url_for('compras_bp.equivalencia_guardar', pid=s.pid) }}" hx-boost="false" class="cp-eq d-none">
-      <div><label>Se compra como</label><input name="base" list="cpNombres" class="form-control form-control-sm" placeholder="Ej: Brócoli" required></div>
-      <div><label>1 {{ s.producto }} equivale a</label><input name="factor" inputmode="decimal" class="form-control form-control-sm" placeholder="Ej: 400 (gramos) o 0.5" required></div>
-      <button class="btn btn-sm btn-success">Guardar</button>
-      <small>Si el otro producto va por gramos, escribí los gramos (ej: 1 brócoli = 400). Medio cartón = 0.5 cartón.</small>
-    </form>
     </div>
     {% endfor %}{% endif %}
   </div>

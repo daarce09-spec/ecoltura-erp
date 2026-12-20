@@ -273,7 +273,13 @@ def compra_nueva():
             # Si se compra como otro producto (equivalencia), se agrega ese
             cur.execute("SELECT base_id FROM producto_equivalencias WHERE producto_id = %s", (pid,))
             r = cur.fetchone()
-            pid = r[0] if r else pid
+            variante = None
+            if r:
+                pid = r[0]
+            else:
+                cur.execute("SELECT id, nombre FROM productos WHERE id = %s", (pid,))
+                v = cur.fetchone()
+                variante = {"id": v[0], "nombre": v[1]} if v else None
             cur.execute("SELECT id, nombre, COALESCE(unidad, ''), COALESCE(iva_pct, 13) FROM productos WHERE id = %s", (pid,))
             p = cur.fetchone()
             if p:
@@ -283,7 +289,7 @@ def compra_nueva():
                 agregar = {"id": p[0], "nombre": p[1], "unidad": p[2], "iva": float(u[1]) if u else float(p[3]),
                            "ultimo_costo": float(u[0]) if u else None}
     return render_template("compras_nueva.html", hoy=_ahora_cr().strftime("%Y-%m-%d"),
-                           tarifas=TARIFAS_IVA, agregar=agregar)
+                           tarifas=TARIFAS_IVA, agregar=agregar, variante=locals().get("variante"))
 
 
 @compras_bp.route("/inventario/compras/<int:cid>/editar")
@@ -527,6 +533,16 @@ def compra_guardar():
             if not editar_id:
                 cur.execute("""INSERT INTO inventario_semanal (producto_id, fecha_semana, cantidad_disponible)
                                VALUES (%s, %s, %s)""", (pid, fecha, int(round(cant))))
+        # «Lo compro como otro producto»: se guarda la equivalencia junto con la compra
+        eq = d.get("equivalencia") or {}
+        try:
+            v_id, b_id, fac = int(eq.get("producto_id")), int(eq.get("base_id")), _num(eq.get("factor"), 0)
+        except (TypeError, ValueError):
+            v_id = None
+        if v_id and v_id != b_id and fac > 0:
+            cur.execute("""INSERT INTO producto_equivalencias (producto_id, base_id, factor) VALUES (%s, %s, %s)
+                           ON CONFLICT (producto_id) DO UPDATE SET base_id = EXCLUDED.base_id, factor = EXCLUDED.factor""",
+                        (v_id, b_id, fac))
         conn.commit()
     return jsonify(ok=True, id=compra_id, editada=bool(editar_id))
 
