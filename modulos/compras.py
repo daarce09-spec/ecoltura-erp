@@ -228,8 +228,7 @@ def inconsistencias(cur):
     todos = cur.fetchall()
     sin_config = []
     for pid, nom in pend:
-        s = sugerir_equivalencia(nom, [t for t in todos if t[0] != pid])
-        sin_config.append({"pid": pid, "producto": nom, "sug": s})
+        sin_config.append({"pid": pid, "producto": nom, "sug": None})   # sin sugerencias: el dueño decide
     nombres = sorted(t[1] for t in todos)
     cur.execute("""SELECT id, nombre, CASE WHEN produccion_propia THEN 'Es de la finca' ELSE 'Se compra así' END
                    FROM productos WHERE produccion_propia OR se_compra_directo ORDER BY nombre""")

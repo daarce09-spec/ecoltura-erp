@@ -85,7 +85,7 @@
           <input name="factor" inputmode="decimal" class="form-control form-control-sm"
                  value="{{ s.sug.factor if s.sug and s.sug.factor else '' }}" placeholder="{{ 'kg, ej: 0.4' if s.sug and s.sug.kg else 'ej: 0.5' }}" required></div>
         <button class="btn btn-sm btn-success">Guardar</button>
-        <small>{% if s.sug %}Sugerencia del sistema: revisala y tocá Guardar. {% endif %}Si el otro producto va por peso, escribí los kg (1 brócoli ≈ 0.4).</small>
+        <small>Si el otro producto va por peso, escribí los kg (1 brócoli ≈ 0.4).</small>
       </form>
     </div>
     {% endfor %}{% endif %}
