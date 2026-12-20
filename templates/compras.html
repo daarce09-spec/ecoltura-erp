@@ -24,8 +24,19 @@
     <a href="{{ url_for('compras_bp.compra_nueva') }}" class="btn btn-success fw-bold">+ Registrar compra</a>
   </div>
 
+  <form method="get" class="d-flex flex-wrap gap-2 align-items-end mb-3" hx-boost="false">
+    <input type="search" name="q" value="{{ q or '' }}" class="form-control" style="flex:2 1 220px"
+           placeholder="Buscar producto o proveedor…">
+    <label class="small text-muted" style="flex:1 1 140px">Desde
+      <input type="date" name="desde" value="{{ desde or '' }}" class="form-control"></label>
+    <label class="small text-muted" style="flex:1 1 140px">Hasta
+      <input type="date" name="hasta" value="{{ hasta or '' }}" class="form-control"></label>
+    <button class="btn btn-success fw-bold">Buscar</button>
+    {% if filtrado %}<a href="{{ url_for('compras_bp.compras_lista') }}" class="btn btn-outline-secondary">Limpiar</a>{% endif %}
+  </form>
+
   <div class="cp-resumen">
-    <div><span>Compras de este mes</span><b>₡{{ "{:,.0f}".format(total_mes).replace(",", ".") }}</b></div>
+    <div><span>{{ 'Resultado de la búsqueda' if filtrado else 'Compras de este mes' }}</span><b>₡{{ "{:,.0f}".format(total_mes).replace(",", ".") }}</b></div>
     <div class="text-muted small">{{ n_mes }} compra{{ '' if n_mes == 1 else 's' }}</div>
   </div>
 

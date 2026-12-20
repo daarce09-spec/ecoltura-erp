@@ -135,6 +135,7 @@
   const form = $("formCompra");
   const TARIFAS = {{ tarifas|list|tojson }};
   let productos = [], items = [], proveedor = null;
+  const EDITAR = {{ (editar or None)|tojson }};
 
   const colones = n => "₡" + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   const num = v => { const x = parseFloat(String(v).replace(",", ".")); return isFinite(x) ? x : 0; };
@@ -316,6 +317,7 @@
       factura: $("factura").value,
       fecha: $("fecha").value,
       nota: $("nota").value,
+      compra_id: EDITAR ? EDITAR.id : null,
       lineas: items.map(it => ({ producto_id: it.id, cantidad: num(it.cant) * it.f, costo: num(it.costo) / it.f,
                                  descuento: it.desc, iva: it.iva }))
     };
@@ -325,7 +327,7 @@
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos)
     }).then(r => r.json()).then(resp => {
       if (resp.ok) {
-        window.location.href = "/inventario/compras/" + resp.id + "?nueva=1";
+        window.location.href = "/inventario/compras/" + resp.id + (resp.editada ? "?editada=1" : "?nueva=1");
       } else {
         btn.disabled = false; btn.textContent = "Guardar compra";
         avisar("No se pudo guardar", resp.error || "Revise los datos.");
@@ -336,6 +338,28 @@
     });
   });
 
+  // ── Modo edición: se llena el formulario con la compra existente ──
+  if (EDITAR) {
+    if (EDITAR.proveedor) elegirProveedor(EDITAR.proveedor);
+    $(EDITAR.con_factura ? "cpFactura" : "cpMenudeo").checked = true;
+    $(EDITAR.con_factura ? "cpFactura" : "cpMenudeo").dispatchEvent(new Event("change", { bubbles: true }));
+    $("factura").value = EDITAR.factura || "";
+    $("fecha").value = EDITAR.fecha;
+    $("nota").value = EDITAR.nota || "";
+    EDITAR.lineas.forEach(function (l) {
+      agregar({ id: l.id, nombre: l.nombre, unidad: l.unidad, ultimo_costo: l.costo, iva: l.iva });
+      const it = items[items.length - 1];
+      it.cant = Math.round(l.cant / it.f * 1000) / 1000;
+      it.costo = Math.round(l.costo * it.f * 100) / 100;
+      it.desc = l.desc; it.iva = Math.round(l.iva);
+      it.el.querySelector(".f-cant").value = it.cant;
+      it.el.querySelector(".f-costo").value = it.costo;
+      it.el.querySelector(".f-desc").value = it.desc;
+      it.el.querySelector(".f-iva").value = it.iva;
+    });
+    $("btnGuardar").textContent = "Guardar cambios";
+    window.scrollTo(0, 0);
+  }
   recalcular();
 })();
 </script>

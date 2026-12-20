@@ -113,14 +113,32 @@ def _num(v, defecto=0.0):
 # ─────────────────────────────────────────────
 @compras_bp.route("/inventario/compras")
 def compras_lista():
+    # Filtros: q = producto o proveedor; desde / hasta = fechas (AAAA-MM-DD)
+    q = (request.args.get("q") or "").strip()
+    desde = (request.args.get("desde") or "").strip()
+    hasta = (request.args.get("hasta") or "").strip()
+    donde, params = [], []
+    if q:
+        donde.append("""(c.proveedor_nombre ILIKE %s OR EXISTS (SELECT 1 FROM compras_detalle d
+                         JOIN productos p ON p.id = d.producto_id WHERE d.compra_id = c.id AND p.nombre ILIKE %s))""")
+        params += [f"%{q}%", f"%{q}%"]
+    if desde:
+        donde.append("c.fecha::date >= %s"); params.append(desde)
+    if hasta:
+        donde.append("c.fecha::date <= %s"); params.append(hasta)
+    filtro = ("WHERE " + " AND ".join(donde)) if donde else ""
     with obtener_conexion() as conn:
         cur = conn.cursor()
-        cur.execute("""
+        cur.execute(f"""
             SELECT c.id, c.fecha, c.proveedor_nombre, c.con_factura, c.factura, c.total, c.estado,
                    (SELECT COUNT(*) FROM compras_detalle d WHERE d.compra_id = c.id)
-            FROM compras c ORDER BY c.fecha DESC, c.id DESC LIMIT 150
-        """)
+            FROM compras c {filtro} ORDER BY c.fecha DESC, c.id DESC LIMIT {500 if donde else 150}
+        """, params)
         compras = cur.fetchall()
+        if donde:
+            activas = [c for c in compras if c[6] != "Anulada"]
+            return render_template("compras.html", compras=compras, total_mes=float(sum(c[5] or 0 for c in activas)),
+                                   n_mes=len(activas), filtrado=True, q=q, desde=desde, hasta=hasta)
         inicio_mes = _ahora_cr().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         cur.execute("""SELECT COALESCE(SUM(total), 0), COUNT(*) FROM compras
                        WHERE estado <> 'Anulada' AND fecha >= %s""", (inicio_mes,))
@@ -132,6 +150,32 @@ def compras_lista():
 def compra_nueva():
     return render_template("compras_nueva.html", hoy=_ahora_cr().strftime("%Y-%m-%d"),
                            tarifas=TARIFAS_IVA)
+
+
+@compras_bp.route("/inventario/compras/<int:cid>/editar")
+def compra_editar(cid):
+    """Editar TODO de una compra (proveedor, fecha, comprobante, nota y productos) con el mismo formulario."""
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("""SELECT c.id, c.fecha, c.proveedor_id, c.proveedor_nombre, COALESCE(c.proveedor_cedula, ''),
+                              c.con_factura, COALESCE(c.factura, ''), COALESCE(c.nota, ''), c.estado
+                       FROM compras c WHERE c.id = %s""", (cid,))
+        c = cur.fetchone()
+        if not c:
+            abort(404)
+        if c[8] == "Anulada":
+            flash("Esta compra está anulada; no se puede editar.", "warning")
+            return redirect(url_for("compras_bp.compra_detalle", cid=cid))
+        cur.execute("""SELECT p.id, p.nombre, p.unidad, d.cantidad, d.costo_unitario, d.descuento, d.iva_pct
+                       FROM compras_detalle d JOIN productos p ON p.id = d.producto_id
+                       WHERE d.compra_id = %s ORDER BY d.id""", (cid,))
+        lineas = [{"id": r[0], "nombre": r[1], "unidad": r[2] or "", "cant": float(r[3]), "costo": float(r[4]),
+                   "desc": float(r[5] or 0), "iva": float(r[6] or 0), "ultimo_costo": float(r[4])}
+                  for r in cur.fetchall()]
+    editar = {"id": c[0], "fecha": c[1].strftime("%Y-%m-%d"),
+              "proveedor": {"id": c[2], "nombre": c[3], "cedula": c[4]} if c[3] else None,
+              "con_factura": bool(c[5]), "factura": c[6], "nota": c[7], "lineas": lineas}
+    return render_template("compras_nueva.html", hoy=editar["fecha"], tarifas=TARIFAS_IVA, editar=editar)
 
 
 @compras_bp.route("/inventario/compras/<int:cid>")
@@ -235,6 +279,10 @@ def compra_guardar():
     factura = str(d.get("factura") or "").strip()[:60]
     nota = str(d.get("nota") or "").strip()[:500]
     try:
+        editar_id = int(d.get("compra_id")) if d.get("compra_id") else None
+    except (TypeError, ValueError):
+        editar_id = None
+    try:
         fecha_d = datetime.strptime(str(d.get("fecha") or ""), "%Y-%m-%d")
     except ValueError:
         fecha_d = _ahora_cr()
@@ -299,17 +347,39 @@ def compra_guardar():
 
         if con_factura:
             cur.execute("""SELECT id FROM compras WHERE proveedor_id = %s AND con_factura
-                           AND LOWER(factura) = LOWER(%s) AND estado <> 'Anulada'""", (prov_id, factura))
+                           AND LOWER(factura) = LOWER(%s) AND estado <> 'Anulada' AND id <> %s""",
+                        (prov_id, factura, editar_id or 0))
             repetida = cur.fetchone()
             if repetida:
                 return jsonify(ok=False, error=f"Esa factura ya está registrada (compra #{repetida[0]})."), 400
 
-        cur.execute("""INSERT INTO compras (fecha, proveedor_id, proveedor_nombre, proveedor_cedula,
-                                            con_factura, factura, subtotal, descuento, iva, total, nota)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-                    (fecha, prov_id, nombre, cedula or None, con_factura, factura if con_factura else None,
-                     subtotal, descuento, iva_total, total, nota or None))
-        compra_id = cur.fetchone()[0]
+        if editar_id:
+            cur.execute("SELECT estado, fecha FROM compras WHERE id = %s FOR UPDATE", (editar_id,))
+            vieja = cur.fetchone()
+            if not vieja or vieja[0] == "Anulada":
+                return jsonify(ok=False, error="Esa compra no existe o está anulada."), 400
+            if vieja[1] and vieja[1].date() == fecha.date():
+                fecha = vieja[1]                      # misma fecha: se conserva la hora original
+            # Sale del stock lo que había entrado con la versión anterior, y se borran sus líneas
+            cur.execute("SELECT producto_id, cantidad FROM compras_detalle WHERE compra_id = %s", (editar_id,))
+            for pid_v, cant_v in cur.fetchall():
+                cur.execute("""INSERT INTO inventario_movimientos (producto_id, fecha, tipo, cantidad, referencia, compra_id)
+                               VALUES (%s, %s, 'C', %s, %s, %s)""",
+                            (pid_v, ahora, -float(cant_v), f"Edición de compra #{editar_id} (antes)", editar_id))
+            cur.execute("DELETE FROM compras_detalle WHERE compra_id = %s", (editar_id,))
+            cur.execute("""UPDATE compras SET fecha = %s, proveedor_id = %s, proveedor_nombre = %s, proveedor_cedula = %s,
+                                              con_factura = %s, factura = %s, subtotal = %s, descuento = %s, iva = %s,
+                                              total = %s, nota = %s WHERE id = %s""",
+                        (fecha, prov_id, nombre, cedula or None, con_factura, factura if con_factura else None,
+                         subtotal, descuento, iva_total, total, nota or None, editar_id))
+            compra_id = editar_id
+        else:
+            cur.execute("""INSERT INTO compras (fecha, proveedor_id, proveedor_nombre, proveedor_cedula,
+                                                con_factura, factura, subtotal, descuento, iva, total, nota)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                        (fecha, prov_id, nombre, cedula or None, con_factura, factura if con_factura else None,
+                         subtotal, descuento, iva_total, total, nota or None))
+            compra_id = cur.fetchone()[0]
         for pid, cant, costo, desc, iva, base, iva_monto, tot, _ in lineas:
             cur.execute("""INSERT INTO compras_detalle (compra_id, producto_id, cantidad, costo_unitario,
                                                         descuento, iva_pct, subtotal, iva, total)
@@ -318,11 +388,13 @@ def compra_guardar():
             # Entra al stock
             cur.execute("""INSERT INTO inventario_movimientos (producto_id, fecha, tipo, cantidad, referencia, compra_id)
                            VALUES (%s, %s, 'C', %s, %s, %s)""",
-                        (pid, fecha, cant, f"Compra #{compra_id}", compra_id))
-            cur.execute("""INSERT INTO inventario_semanal (producto_id, fecha_semana, cantidad_disponible)
-                           VALUES (%s, %s, %s)""", (pid, fecha, int(round(cant))))
+                        (pid, ahora if editar_id else fecha, cant,
+                         f"Edición de compra #{compra_id} (ahora)" if editar_id else f"Compra #{compra_id}", compra_id))
+            if not editar_id:
+                cur.execute("""INSERT INTO inventario_semanal (producto_id, fecha_semana, cantidad_disponible)
+                               VALUES (%s, %s, %s)""", (pid, fecha, int(round(cant))))
         conn.commit()
-    return jsonify(ok=True, id=compra_id)
+    return jsonify(ok=True, id=compra_id, editada=bool(editar_id))
 
 
 @compras_bp.route("/inventario/compras/<int:cid>/linea/<int:lid>/corregir", methods=["POST"])
