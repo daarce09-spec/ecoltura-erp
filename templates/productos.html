@@ -261,6 +261,8 @@
                       data-margen="{{ '' if p[12] is none else "{:g}".format(p[12]|float) }}"
                       data-costo="{{ c[0] if c else '' }}"
                       data-costo-origen="{{ c[1] if c else '' }}"
+                      {% set cc = compra_cfg.get(p[0], {}) if compra_cfg else {} %}
+                      data-compra="{{ cc.como or '' }}" data-compra-base="{{ cc.base or '' }}" data-compra-factor="{{ cc.factor or '' }}"
                       data-action="{{ url_for('productos_bp.editar_producto', id=p[0]) }}">
                 <i class="bi bi-pencil"></i><span class="lbl-movil">Editar</span>
               </button>
@@ -384,6 +386,22 @@
             <div><span class="js-iva-lbl">IVA (13 %)</span><b class="js-iva-monto">₡0</b></div>
             <div class="tot"><span>Precio al cliente</span><b class="js-iva-tot">₡0</b></div>
             <div class="js-ganancia ganancia d-none"></div>
+          </div>
+          <div class="mt-3 p-2 border rounded">
+            <label class="form-label fw-bold mb-1">¿Cómo se compra?</label>
+            <select name="compra_como" id="edit_compra" class="form-select">
+              <option value="">Sin definir</option>
+              <option value="directo">Se compra así, con este mismo nombre</option>
+              <option value="otro">Sale de otro producto (ej: medio cartón sale del cartón)</option>
+              <option value="finca">Es de la finca (no se compra)</option>
+            </select>
+            <div id="edit_compra_otro" class="row g-2 mt-1 d-none">
+              <div class="col-7"><label class="small">Sale de</label>
+                <input name="compra_base" id="edit_compra_base" list="listaTodos" class="form-control" placeholder="Elegí de la lista"></div>
+              <div class="col-5"><label class="small">1 de este es <span class="text-muted">(kg si va por peso)</span></label>
+                <input name="compra_factor" id="edit_compra_factor" inputmode="decimal" class="form-control" placeholder="ej: 0.5"></div>
+            </div>
+            <datalist id="listaTodos">{% for n in nombres_todos or [] %}<option value="{{ n }}">{% endfor %}</datalist>
           </div>
         </div>
         <div class="modal-footer">
@@ -857,6 +875,9 @@
     if (e.target.closest('.js-hc-cerrar') || e.target.id === 'histCompras') $('histCompras').classList.add('d-none');
   });
 
+  if ($('edit_compra')) $('edit_compra').addEventListener('change', function () {
+    $('edit_compra_otro').classList.toggle('d-none', this.value !== 'otro');
+  });
   // ===== Editar: llenar el modal único al hacer clic =====
   // Bootstrap abre el modal solo (data-bs-toggle). Aquí solo llenamos los datos.
   document.querySelectorAll('.btn-editar').forEach(function(btn) {
@@ -864,6 +885,12 @@
       $('edit_nombre').value    = this.getAttribute('data-nombre');
       llenarSelectCategoria($('edit_categoria'), this.getAttribute('data-categoria'));
       $('edit_unidad').value    = this.getAttribute('data-unidad');
+      if ($('edit_compra')) {
+        $('edit_compra').value = this.getAttribute('data-compra') || '';
+        $('edit_compra_base').value = this.getAttribute('data-compra-base') || '';
+        $('edit_compra_factor').value = this.getAttribute('data-compra-factor') || '';
+        $('edit_compra_otro').classList.toggle('d-none', $('edit_compra').value !== 'otro');
+      }
       // (la unidad va primero: define si el precio se ve por kg)
       ponerCosteo($('formEditar'), {
         precio: this.getAttribute('data-precio'), iva: this.getAttribute('data-iva'),

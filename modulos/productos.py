@@ -195,12 +195,28 @@ def productos():
     )
     lista = cur.fetchall()
     costos = costos_actuales(cur)
+    # Cómo se compra cada producto (lo define el dueño; se usa para revisar compras vs ventas)
+    compra_cfg = {}
+    try:
+        cur.execute("""SELECT p.id, p.se_compra_directo, p.produccion_propia, b.nombre, COALESCE(b.unidad, ''), e.factor
+                       FROM productos p LEFT JOIN producto_equivalencias e ON e.producto_id = p.id
+                       LEFT JOIN productos b ON b.id = e.base_id""")
+        for pid, directo, finca, bnom, buni, fac in cur.fetchall():
+            kg = buni.strip().lower() in ("gramo", "gramos")
+            como = "otro" if bnom else ("finca" if finca else ("directo" if directo else ""))
+            compra_cfg[pid] = {"como": como, "base": bnom or "",
+                               "factor": (f"{float(fac) / (1000 if kg else 1):g}" if fac is not None else "")}
+    except Exception:
+        conn.rollback()
+    cur.execute("SELECT nombre FROM productos ORDER BY nombre")
+    nombres_todos = [r[0] for r in cur.fetchall()]
     cur.execute("SELECT nombre FROM categorias ORDER BY orden, LOWER(nombre)")
     categorias = [r[0] for r in cur.fetchall()]
     cur.close()
     conn.close()
 
-    return render_template("productos.html", productos=lista, categorias=categorias, costos=costos)
+    return render_template("productos.html", productos=lista, categorias=categorias, costos=costos,
+                           compra_cfg=compra_cfg, nombres_todos=nombres_todos)
 
 
 # =====================================================
@@ -290,6 +306,32 @@ def editar_producto(id):
     fila = cur.fetchone()
     if fila and fila[0]:
         cur.execute("UPDATE productos SET categoria = %s WHERE grupo_id = %s", (categoria, fila[0]))
+    # Cómo se compra
+    como = request.form.get("compra_como")
+    if como is not None:
+        try:
+            cur.execute("SAVEPOINT cfg")
+            cur.execute("UPDATE productos SET se_compra_directo = %s, produccion_propia = %s WHERE id = %s",
+                        (como == "directo", como == "finca", id))
+            cur.execute("DELETE FROM producto_equivalencias WHERE producto_id = %s", (id,))
+            if como == "otro":
+                bnom = (request.form.get("compra_base") or "").strip()
+                try:
+                    fac = float((request.form.get("compra_factor") or "0").replace(",", "."))
+                except ValueError:
+                    fac = 0
+                cur.execute("SELECT id, COALESCE(unidad, '') FROM productos WHERE LOWER(nombre) = LOWER(%s) LIMIT 1", (bnom,))
+                b = cur.fetchone()
+                if b and b[0] != id and fac > 0:
+                    if b[1].strip().lower() in ("gramo", "gramos"):
+                        fac *= 1000
+                    cur.execute("INSERT INTO producto_equivalencias (producto_id, base_id, factor) VALUES (%s, %s, %s)",
+                                (id, b[0], fac))
+                else:
+                    flash("Para «Sale de otro producto» elegí el producto de la lista y escribí cuánto es.", "warning")
+            cur.execute("RELEASE SAVEPOINT cfg")
+        except Exception as e:
+            cur.execute("ROLLBACK TO SAVEPOINT cfg"); print("Config compra:", e, flush=True)
     conn.commit()
     cur.close()
     conn.close()
