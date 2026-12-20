@@ -74,6 +74,11 @@ def asegurar_tablas():
             cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS se_compra_directo BOOLEAN NOT NULL DEFAULT FALSE")
             # Preparados (batidos, ensaladas…): no piden confirmación. Finca: se confirma lo vendido sin compra.
             cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS es_preparado BOOLEAN NOT NULL DEFAULT FALSE")
+            # Cuadre semanal: lo que se confirmó que salió de la finca, o que está bien así
+            cur.execute("""CREATE TABLE IF NOT EXISTS cuadre_semanal (
+                               grupo_id INTEGER NOT NULL, semana DATE NOT NULL,
+                               finca NUMERIC(14,3) NOT NULL DEFAULT 0, ok BOOLEAN NOT NULL DEFAULT FALSE,
+                               PRIMARY KEY (grupo_id, semana))""")
             cur.execute("""CREATE TABLE IF NOT EXISTS finca_confirmaciones (
                                producto_id INTEGER PRIMARY KEY, hasta TIMESTAMP NOT NULL)""")
             # Equivalencias: 1 de producto_id (lo que se vende) = factor de base_id (lo que se compra)
@@ -229,6 +234,44 @@ def inconsistencias(cur):
                           WHERE d.producto_id = p.id AND c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '30 days')
         GROUP BY p.id, p.nombre ORDER BY p.nombre""")
     finca = [{"pid": r[0], "producto": r[1], "ventas": r[2], "desde": r[3].strftime("%d/%m")} for r in cur.fetchall()]
+    # ── Cuadre por semana: lo vendido contra lo comprado (con equivalencias) ──
+    # Reemplaza «vendido sin compra» y «finca por confirmar»: así también se ve cuando se compró solo una parte.
+    cur.execute("""
+        WITH v AS (
+            SELECT COALESCE(e.base_id, p.id) g, date_trunc('week', v.fecha_venta)::date s,
+                   SUM(vd.cantidad * COALESCE(e.factor, 1)) q
+            FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
+            LEFT JOIN producto_equivalencias e ON e.producto_id = p.id
+            WHERE v.estado <> 'Anulado' AND v.fecha_venta >= date_trunc('week', NOW()) - INTERVAL '7 days'
+              AND p.id NOT IN (118, 104) AND NOT p.es_preparado
+            GROUP BY 1, 2),
+        c AS (
+            SELECT COALESCE(e.base_id, d.producto_id) g, date_trunc('week', c.fecha)::date s,
+                   SUM(d.cantidad * COALESCE(e.factor, 1)) q
+            FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+            LEFT JOIN producto_equivalencias e ON e.producto_id = d.producto_id
+            WHERE c.estado <> 'Anulada' AND c.fecha >= date_trunc('week', NOW()) - INTERVAL '7 days'
+            GROUP BY 1, 2)
+        SELECT v.g, b.nombre, COALESCE(b.unidad, ''), b.produccion_propia, v.s, v.q, COALESCE(c.q, 0), COALESCE(k.finca, 0)
+        FROM v JOIN productos b ON b.id = v.g
+        LEFT JOIN c ON c.g = v.g AND c.s = v.s
+        LEFT JOIN cuadre_semanal k ON k.grupo_id = v.g AND k.semana = v.s
+        WHERE NOT b.es_preparado AND NOT COALESCE(k.ok, FALSE)
+          AND (b.se_compra_directo OR b.produccion_propia OR EXISTS (SELECT 1 FROM compras_detalle d0 WHERE d0.producto_id = b.id))
+          AND v.q - COALESCE(c.q, 0) - COALESCE(k.finca, 0) > GREATEST(v.q * 0.05, 0.001)
+        ORDER BY v.s DESC, b.nombre""")
+    import re as _re
+    cuadre = []
+    for g, nom, uni, finca_p, sem, vq, cq, fq in cur.fetchall():
+        kg = bool(_re.match(r"^gramos?$", uni.strip(), _re.I))
+        def fmt(x):
+            x = float(x) / (1000 if kg else 1)
+            return f"{x:,.2f}".rstrip("0").rstrip(".").replace(",", " ") + (" kg" if kg else "")
+        falta = float(vq) - float(cq) - float(fq)
+        cuadre.append({"g": g, "producto": nom, "semana": sem.isoformat(), "semana_txt": sem.strftime("%d/%m"),
+                       "vendido": fmt(vq), "comprado": fmt(cq), "finca_ya": fmt(fq) if float(fq) else "",
+                       "falta": fmt(falta), "falta_num": round(falta, 3), "es_finca": bool(finca_p)})
+    sin_compra, finca = [], []          # ahora todo va en «cuadre»
     # Productos sin configurar: nunca comprados, ni de la finca, ni con equivalencia, ni marcados «se compra así»
     cur.execute("""
         SELECT p.id, p.nombre FROM productos p
@@ -260,8 +303,8 @@ def inconsistencias(cur):
             hecho = {"pid": hid, "producto": r[0], "como": como} if r else None
     except (RuntimeError, ValueError):
         hecho = None
-    return {"compras": compras, "sin_compra": sin_compra, "sin_config": sin_config, "finca": finca,
-            "n": len(compras) + len(sin_compra) + len(sin_config) + len(finca),
+    return {"compras": compras, "sin_compra": sin_compra, "sin_config": sin_config, "finca": finca, "cuadre": cuadre,
+            "n": len(compras) + len(sin_config) + len(cuadre),
             "equivalencias": equivalencias, "nombres": nombres, "configurados": configurados, "hecho": hecho}
 
 
@@ -358,6 +401,28 @@ def producto_deshacer(pid):
         cur = conn.cursor()
         cur.execute("UPDATE productos SET se_compra_directo = FALSE, produccion_propia = FALSE, es_preparado = FALSE WHERE id = %s", (pid,))
         cur.execute("DELETE FROM producto_equivalencias WHERE producto_id = %s", (pid,))
+        conn.commit()
+    return redirect(url_for("compras_bp.compras_lista") + "#revisar")
+
+
+@compras_bp.route("/inventario/compras/cuadre/<int:g>/<semana>", methods=["POST"])
+def cuadre_marcar(g, semana):
+    """«Sí, salieron de la finca» (suma la cantidad que faltaba) o «Está bien así» (cierra esa semana)."""
+    try:
+        sem = datetime.strptime(semana, "%Y-%m-%d").date()
+    except ValueError:
+        abort(400)
+    accion = request.form.get("accion")
+    cant = max(0.0, _num(request.form.get("cantidad")))
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        if accion == "finca":
+            cur.execute("""INSERT INTO cuadre_semanal (grupo_id, semana, finca) VALUES (%s, %s, %s)
+                           ON CONFLICT (grupo_id, semana) DO UPDATE SET finca = cuadre_semanal.finca + EXCLUDED.finca""",
+                        (g, sem, cant))
+        else:
+            cur.execute("""INSERT INTO cuadre_semanal (grupo_id, semana, ok) VALUES (%s, %s, TRUE)
+                           ON CONFLICT (grupo_id, semana) DO UPDATE SET ok = TRUE""", (g, sem))
         conn.commit()
     return redirect(url_for("compras_bp.compras_lista") + "#revisar")
 

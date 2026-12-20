@@ -65,6 +65,29 @@
       </span>
     </div>
     {% endfor %}{% endif %}
+    {% if revisar.cuadre %}
+    <div class="cp-rv-sub"><b>Se vendió más de lo que se compró</b> (por semana)</div>
+    {% for s in revisar.cuadre %}
+    <div class="cp-rv-fila">
+      <span><b>{{ s.producto }}</b>
+        <small>Semana del {{ s.semana_txt }} · vendido {{ s.vendido }} · comprado {{ s.comprado }}{% if s.finca_ya %} · finca {{ s.finca_ya }}{% endif %}
+          · <span class="rojo">faltan {{ s.falta }}</span></small></span>
+      <span class="d-flex gap-1 flex-wrap justify-content-end">
+        {% if s.es_finca %}
+        <form method="post" action="{{ url_for('compras_bp.cuadre_marcar', g=s.g, semana=s.semana) }}" hx-boost="false">
+          <input type="hidden" name="accion" value="finca"><input type="hidden" name="cantidad" value="{{ s.falta_num }}">
+          <button class="btn btn-sm btn-success fw-bold">Sí, {{ s.falta }} de la finca</button></form>
+        {% endif %}
+        <a href="{{ url_for('compras_bp.compra_nueva', producto=s.g) }}" class="btn btn-sm btn-outline-danger">Falta la compra</a>
+        {% if not s.es_finca %}
+        <form method="post" action="{{ url_for('compras_bp.cuadre_marcar', g=s.g, semana=s.semana) }}" hx-boost="false"
+              title="Por ejemplo: había de la semana anterior">
+          <input type="hidden" name="accion" value="ok">
+          <button class="btn btn-sm btn-outline-secondary">Está bien así</button></form>
+        {% endif %}
+      </span>
+    </div>
+    {% endfor %}{% endif %}
     {% if revisar.finca %}
     <div class="cp-rv-sub"><b>Productos de la finca vendidos sin compra:</b> ¿salieron de la finca?</div>
     {% for s in revisar.finca %}
