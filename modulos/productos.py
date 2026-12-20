@@ -143,6 +143,20 @@ def precio_sugerido(costo, margen, iva, paso=50, factor=1.0):
     return total / (1 + iva / 100), round(total, 4)
 
 
+def precios_pendientes(cur, paso=50):
+    """Cuántos productos con costo y margen tienen un precio distinto al sugerido (para el Inicio)."""
+    costos = costos_actuales(cur)
+    cur.execute("SELECT id, precio, COALESCE(iva_pct, 13), margen_pct, unidad FROM productos WHERE margen_pct IS NOT NULL")
+    n = 0
+    for pid, precio, iva, margen, unidad in cur.fetchall():
+        costo = costos.get(pid, (None, None))[0]
+        f = factor_unidad(unidad)
+        _, total = precio_sugerido(costo, float(margen), float(iva), paso, f)
+        if total and abs(total * f - float(precio or 0) * f) >= 1:
+            n += 1
+    return n
+
+
 # Misma limpieza de categoría del lado de la base: sin espacios de más y sin distinguir mayúsculas
 SQL_CAT = "LOWER(REGEXP_REPLACE(TRIM(COALESCE(categoria, '')), '\\s+', ' ', 'g'))"
 

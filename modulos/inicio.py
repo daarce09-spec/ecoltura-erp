@@ -158,6 +158,14 @@ def _por_hacer(cur):
         detalle_rev = " · ".join(f"{n} {uno if n == 1 else varios}" for n, uno, varios in partes if n)
     except Exception:
         cur.connection.rollback(); n_rev = 0; detalle_rev = ""
+    try:
+        from modulos.productos import precios_pendientes
+        n_precios = precios_pendientes(cur)
+    except Exception:
+        cur.connection.rollback(); n_precios = 0
+    tareas.append({"n": n_precios, "titulo": "Precios sugeridos sin aplicar",
+                   "detalle": "El costo cambió: revisá si conviene actualizar el precio", "boton": "Revisar",
+                   "href": "/productos/precios", "urgente": False})
     tareas.insert(0, {"n": n_rev, "titulo": "Compras y productos por revisar",
                       "detalle": detalle_rev, "boton": "Revisar",
                       "href": "/inventario/compras#revisar", "urgente": True, "rojo": True})
