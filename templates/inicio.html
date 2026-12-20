@@ -49,8 +49,15 @@
   @media (hover: hover) and (pointer: fine) { .in-tarea:hover { background: var(--verde-suave); } }
   .in-tarea .n { width: 42px; height: 42px; border-radius: 50%; background: var(--verde-suave); color: var(--verde); display: grid; place-items: center; font-family: Fraunces, Georgia, serif; font-size: 1.25rem; font-weight: 500; line-height: 1; }
   .in-tarea .n.urg { background: var(--naranja); color: #fff; }
-  .in-tarea.rojo .n, .in-tarea.rojo .acc { background: #d93025; color: #fff; border-color: #d93025; }
-  .in-tarea.rojo b, .in-tarea.rojo small { color: #b3261e; }
+  .in-tarea.rojo { background: #d93025; border-radius: 14px; padding: 16px 18px; margin: 10px 0; border: 0;
+                   animation: in-latido 1.4s ease-in-out infinite; }
+  .in-tarea.rojo b { color: #fff; font-size: 1.1rem; }
+  .in-tarea.rojo b::before { content: "⚠ "; }
+  .in-tarea.rojo small, .in-tarea.rojo .fl { color: #fff; }
+  .in-tarea.rojo .n { background: #fff; color: #d93025; font-weight: 700; }
+  .in-tarea.rojo .acc { background: #fff; color: #b3261e; border-color: #fff; font-weight: 800; }
+  @keyframes in-latido { 0%, 100% { box-shadow: 0 0 0 0 rgba(217,48,37,.7); transform: scale(1); }
+                         50% { box-shadow: 0 0 0 12px rgba(217,48,37,0); transform: scale(1.015); } }
   .in-tarea b { display: block; color: var(--negro); font-weight: 600; font-size: .95rem; }
   .in-tarea small { color: var(--gris); font-size: .8rem; }
   .in-tarea .acc { font-size: .68rem; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
