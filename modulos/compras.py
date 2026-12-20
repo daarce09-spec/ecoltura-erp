@@ -71,6 +71,9 @@ def asegurar_tablas():
             cur.execute("ALTER TABLE compras_detalle ALTER COLUMN costo_unitario TYPE NUMERIC(14,4)")
             cur.execute("ALTER TABLE compras_detalle ADD COLUMN IF NOT EXISTS revisada BOOLEAN NOT NULL DEFAULT FALSE")
             cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS produccion_propia BOOLEAN NOT NULL DEFAULT FALSE")
+            # Equivalencias: 1 de producto_id (lo que se vende) = factor de base_id (lo que se compra)
+            cur.execute("""CREATE TABLE IF NOT EXISTS producto_equivalencias (
+                               producto_id INTEGER PRIMARY KEY, base_id INTEGER NOT NULL, factor NUMERIC(14,4) NOT NULL)""")
             conn.commit()
     except Exception as ex:
         print("No se pudieron asegurar las tablas de compras:", ex)
@@ -154,12 +157,53 @@ def inconsistencias(cur):
     cur.execute("""
         SELECT p.id, p.nombre, COUNT(DISTINCT v.id)
         FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
+        LEFT JOIN producto_equivalencias e ON e.producto_id = p.id
         WHERE v.estado <> 'Anulado' AND v.fecha_venta >= NOW() - INTERVAL '14 days' AND NOT p.produccion_propia AND p.id <> 118      -- 118 = envío a domicilio
           AND NOT EXISTS (SELECT 1 FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
-                          WHERE d.producto_id = p.id AND c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '30 days')
+                          LEFT JOIN producto_equivalencias e2 ON e2.producto_id = d.producto_id
+                          WHERE COALESCE(e2.base_id, d.producto_id) = COALESCE(e.base_id, p.id) AND c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '30 days')
         GROUP BY p.id, p.nombre ORDER BY p.nombre LIMIT 40""")
     sin_compra = [{"pid": r[0], "producto": r[1], "ventas": r[2]} for r in cur.fetchall()]
-    return {"compras": compras, "sin_compra": sin_compra, "n": len(compras) + len(sin_compra)}
+    cur.execute("""SELECT e.producto_id, p.nombre, b.nombre, COALESCE(b.unidad, ''), e.factor
+                   FROM producto_equivalencias e JOIN productos p ON p.id = e.producto_id
+                   JOIN productos b ON b.id = e.base_id ORDER BY p.nombre""")
+    equivalencias = [{"pid": r[0], "producto": r[1], "base": r[2], "unidad": r[3] or "unidad",
+                      "factor": f"{float(r[4]):g}"} for r in cur.fetchall()]
+    cur.execute("SELECT nombre FROM productos ORDER BY nombre")
+    nombres = [r[0] for r in cur.fetchall()]
+    return {"compras": compras, "sin_compra": sin_compra, "n": len(compras) + len(sin_compra),
+            "equivalencias": equivalencias, "nombres": nombres}
+
+
+@compras_bp.route("/inventario/compras/equivalencia/<int:pid>", methods=["POST"])
+def equivalencia_guardar(pid):
+    nombre = (request.form.get("base") or "").strip()
+    factor = _num(request.form.get("factor"), 1.0) or 1.0
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("SELECT id FROM productos WHERE LOWER(nombre) = LOWER(%s) LIMIT 1", (nombre,))
+        r = cur.fetchone()
+        if not r or r[0] == pid:
+            flash("Elegí de la lista el producto con el que se compra.", "warning")
+        else:
+            # Si la base a su vez es variante de otro, se apunta directo al de arriba
+            cur.execute("SELECT base_id, factor FROM producto_equivalencias WHERE producto_id = %s", (r[0],))
+            arriba = cur.fetchone()
+            base_id, f = (arriba[0], factor * float(arriba[1])) if arriba else (r[0], factor)
+            cur.execute("""INSERT INTO producto_equivalencias (producto_id, base_id, factor) VALUES (%s, %s, %s)
+                           ON CONFLICT (producto_id) DO UPDATE SET base_id = EXCLUDED.base_id, factor = EXCLUDED.factor""",
+                        (pid, base_id, f))
+            conn.commit()
+    return redirect(url_for("compras_bp.compras_lista") + "#revisar")
+
+
+@compras_bp.route("/inventario/compras/equivalencia/<int:pid>/quitar", methods=["POST"])
+def equivalencia_quitar(pid):
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM producto_equivalencias WHERE producto_id = %s", (pid,))
+        conn.commit()
+    return redirect(url_for("compras_bp.compras_lista") + "#equivalencias")
 
 
 @compras_bp.route("/inventario/compras/revisada/<int:lid>", methods=["POST"])
@@ -221,8 +265,25 @@ def compras_lista():
 
 @compras_bp.route("/inventario/compras/nueva")
 def compra_nueva():
+    agregar = None
+    pid = request.args.get("producto", type=int)
+    if pid:
+        with obtener_conexion() as conn:
+            cur = conn.cursor()
+            # Si se compra como otro producto (equivalencia), se agrega ese
+            cur.execute("SELECT base_id FROM producto_equivalencias WHERE producto_id = %s", (pid,))
+            r = cur.fetchone()
+            pid = r[0] if r else pid
+            cur.execute("SELECT id, nombre, COALESCE(unidad, ''), COALESCE(iva_pct, 13) FROM productos WHERE id = %s", (pid,))
+            p = cur.fetchone()
+            if p:
+                cur.execute("""SELECT d.costo_unitario, d.iva_pct FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
+                               WHERE d.producto_id = %s AND c.estado <> 'Anulada' ORDER BY c.fecha DESC, d.id DESC LIMIT 1""", (pid,))
+                u = cur.fetchone()
+                agregar = {"id": p[0], "nombre": p[1], "unidad": p[2], "iva": float(u[1]) if u else float(p[3]),
+                           "ultimo_costo": float(u[0]) if u else None}
     return render_template("compras_nueva.html", hoy=_ahora_cr().strftime("%Y-%m-%d"),
-                           tarifas=TARIFAS_IVA)
+                           tarifas=TARIFAS_IVA, agregar=agregar)
 
 
 @compras_bp.route("/inventario/compras/<int:cid>/editar")

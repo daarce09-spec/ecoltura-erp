@@ -338,6 +338,10 @@
     });
   });
 
+  // ── Viene de «Falta la compra»: el producto ya agregado ──
+  const AGREGAR = {{ (agregar or None)|tojson }};
+  if (AGREGAR) agregar(AGREGAR);
+
   // ── Modo edición: se llena el formulario con la compra existente ──
   if (EDITAR) {
     if (EDITAR.proveedor) elegirProveedor(EDITAR.proveedor);
