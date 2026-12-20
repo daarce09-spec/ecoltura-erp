@@ -71,6 +71,7 @@ def asegurar_tablas():
             cur.execute("ALTER TABLE compras_detalle ALTER COLUMN costo_unitario TYPE NUMERIC(14,4)")
             cur.execute("ALTER TABLE compras_detalle ADD COLUMN IF NOT EXISTS revisada BOOLEAN NOT NULL DEFAULT FALSE")
             cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS produccion_propia BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE productos ADD COLUMN IF NOT EXISTS se_compra_directo BOOLEAN NOT NULL DEFAULT FALSE")
             # Equivalencias: 1 de producto_id (lo que se vende) = factor de base_id (lo que se compra)
             cur.execute("""CREATE TABLE IF NOT EXISTS producto_equivalencias (
                                producto_id INTEGER PRIMARY KEY, base_id INTEGER NOT NULL, factor NUMERIC(14,4) NOT NULL)""")
@@ -199,7 +200,9 @@ def inconsistencias(cur):
         SELECT p.id, p.nombre, COUNT(DISTINCT v.id)
         FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id JOIN productos p ON p.id = vd.producto_id
         LEFT JOIN producto_equivalencias e ON e.producto_id = p.id
-        WHERE v.estado <> 'Anulado' AND v.fecha_venta >= NOW() - INTERVAL '14 days' AND NOT p.produccion_propia AND p.id <> 118      -- 118 = envío a domicilio
+        WHERE v.estado <> 'Anulado' AND v.fecha_venta >= NOW() - INTERVAL '14 days' AND NOT p.produccion_propia
+          AND (p.se_compra_directo OR e.producto_id IS NOT NULL
+               OR EXISTS (SELECT 1 FROM compras_detalle d0 WHERE d0.producto_id = p.id)) AND p.id <> 118      -- 118 = envío a domicilio
           AND NOT EXISTS (SELECT 1 FROM compras_detalle d JOIN compras c ON c.id = d.compra_id
                           LEFT JOIN producto_equivalencias e2 ON e2.producto_id = d.producto_id
                           WHERE COALESCE(e2.base_id, d.producto_id) = COALESCE(e.base_id, p.id) AND c.estado <> 'Anulada' AND c.fecha >= NOW() - INTERVAL '30 days')
@@ -210,9 +213,26 @@ def inconsistencias(cur):
                    JOIN productos b ON b.id = e.base_id ORDER BY p.nombre""")
     equivalencias = [{"pid": r[0], "producto": r[1], "base": r[2], "unidad": r[3] or "unidad",
                       "factor": f"{float(r[4]):g}"} for r in cur.fetchall()]
-    cur.execute("SELECT nombre FROM productos ORDER BY nombre")
-    nombres = [r[0] for r in cur.fetchall()]
-    return {"compras": compras, "sin_compra": sin_compra, "n": len(compras) + len(sin_compra),
+    # Productos sin configurar: nunca comprados, ni de la finca, ni con equivalencia, ni marcados «se compra así»
+    cur.execute("""
+        SELECT p.id, p.nombre FROM productos p
+        WHERE p.id <> 118 AND NOT p.produccion_propia AND NOT p.se_compra_directo
+          AND NOT EXISTS (SELECT 1 FROM producto_equivalencias e WHERE e.producto_id = p.id)
+          AND NOT EXISTS (SELECT 1 FROM compras_detalle d WHERE d.producto_id = p.id)
+          AND (COALESCE(p.visible_web, TRUE) OR EXISTS (
+               SELECT 1 FROM ventas_detalle vd JOIN ventas v ON v.id = vd.venta_id
+               WHERE vd.producto_id = p.id AND v.fecha_venta >= NOW() - INTERVAL '60 days'))
+        ORDER BY p.nombre LIMIT 60""")
+    pend = cur.fetchall()
+    cur.execute("SELECT id, nombre, COALESCE(unidad, '') FROM productos")
+    todos = cur.fetchall()
+    sin_config = []
+    for pid, nom in pend:
+        s = sugerir_equivalencia(nom, [t for t in todos if t[0] != pid])
+        sin_config.append({"pid": pid, "producto": nom, "sug": s})
+    nombres = sorted(t[1] for t in todos)
+    return {"compras": compras, "sin_compra": sin_compra, "sin_config": sin_config,
+            "n": len(compras) + len(sin_compra) + len(sin_config),
             "equivalencias": equivalencias, "nombres": nombres}
 
 
@@ -222,8 +242,10 @@ def equivalencia_guardar(pid):
     factor = _num(request.form.get("factor"), 1.0) or 1.0
     with obtener_conexion() as conn:
         cur = conn.cursor()
-        cur.execute("SELECT id FROM productos WHERE LOWER(nombre) = LOWER(%s) LIMIT 1", (nombre,))
+        cur.execute("SELECT id, COALESCE(unidad, '') FROM productos WHERE LOWER(nombre) = LOWER(%s) LIMIT 1", (nombre,))
         r = cur.fetchone()
+        if r and r[1].strip().lower() in ("gramo", "gramos"):
+            factor = factor * 1000
         if not r or r[0] == pid:
             flash("Elegí de la lista el producto con el que se compra.", "warning")
         else:
@@ -252,6 +274,15 @@ def linea_revisada(lid):
     with obtener_conexion() as conn:
         cur = conn.cursor()
         cur.execute("UPDATE compras_detalle SET revisada = TRUE WHERE id = %s", (lid,))
+        conn.commit()
+    return redirect(url_for("compras_bp.compras_lista") + "#revisar")
+
+
+@compras_bp.route("/inventario/compras/directo/<int:pid>", methods=["POST"])
+def producto_directo(pid):
+    with obtener_conexion() as conn:
+        cur = conn.cursor()
+        cur.execute("UPDATE productos SET se_compra_directo = TRUE WHERE id = %s", (pid,))
         conn.commit()
     return redirect(url_for("compras_bp.compras_lista") + "#revisar")
 
@@ -332,7 +363,7 @@ def compra_nueva():
                 agregar = {"id": p[0], "nombre": p[1], "unidad": p[2], "iva": float(u[1]) if u else float(p[3]),
                            "ultimo_costo": float(u[0]) if u else None}
     return render_template("compras_nueva.html", hoy=_ahora_cr().strftime("%Y-%m-%d"),
-                           tarifas=TARIFAS_IVA, agregar=agregar, variante=locals().get("variante"))
+                           tarifas=TARIFAS_IVA, agregar=agregar, variante=None)
 
 
 @compras_bp.route("/inventario/compras/<int:cid>/editar")

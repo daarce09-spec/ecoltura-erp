@@ -53,6 +53,33 @@
         <button class="btn btn-sm btn-outline-secondary">Está bien</button></form>
     </div>
     {% endfor %}{% endif %}
+    {% if revisar.sin_config %}
+    <div class="cp-rv-sub"><b>Productos nuevos: decí cómo se compran</b> (una sola vez por producto)</div>
+    {% for s in revisar.sin_config %}
+    <div class="cp-rv-item">
+      <div class="cp-rv-fila">
+        <span><b>{{ s.producto }}</b><small class="rojo">Sin configurar</small></span>
+        <span class="d-flex gap-1 flex-wrap justify-content-end">
+          <form method="post" action="{{ url_for('compras_bp.producto_directo', pid=s.pid) }}" hx-boost="false">
+            <button class="btn btn-sm btn-outline-success">Se compra así</button></form>
+          <button type="button" class="btn btn-sm btn-outline-secondary"
+                  onclick="this.closest('.cp-rv-item').querySelector('.cp-eq').classList.toggle('d-none')">Sale de otro producto</button>
+          <form method="post" action="{{ url_for('compras_bp.producto_finca', pid=s.pid) }}" hx-boost="false">
+            <button class="btn btn-sm btn-outline-secondary">Es de la finca</button></form>
+        </span>
+      </div>
+      <form method="post" action="{{ url_for('compras_bp.equivalencia_guardar', pid=s.pid) }}" hx-boost="false"
+            class="cp-eq {{ '' if s.sug else 'd-none' }}">
+        <div><label>Sale de</label>
+          <input name="base" list="cpNombres" class="form-control form-control-sm" value="{{ s.sug.nombre if s.sug else '' }}" required></div>
+        <div><label>1 {{ s.producto }} es{{ ' (en kg)' if s.sug and s.sug.kg }}</label>
+          <input name="factor" inputmode="decimal" class="form-control form-control-sm"
+                 value="{{ s.sug.factor if s.sug and s.sug.factor else '' }}" placeholder="{{ 'kg, ej: 0.4' if s.sug and s.sug.kg else 'ej: 0.5' }}" required></div>
+        <button class="btn btn-sm btn-success">Guardar</button>
+        <small>{% if s.sug %}Sugerencia del sistema: revisala y tocá Guardar. {% endif %}Si el otro producto va por peso, escribí los kg (1 brócoli ≈ 0.4).</small>
+      </form>
+    </div>
+    {% endfor %}{% endif %}
     {% if revisar.sin_compra %}
     <div class="cp-rv-sub">Se vendieron sin ninguna compra en 30 días: ¿falta registrar la compra o es de la finca?</div>
     {% for s in revisar.sin_compra %}
