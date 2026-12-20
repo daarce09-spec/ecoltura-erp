@@ -106,10 +106,11 @@ def _por_hacer(cur):
         SELECT COUNT(*) FILTER (WHERE COALESCE(sinpe_pendiente, FALSE)),
                COALESCE(SUM(NULLIF(total, 'NaN')) FILTER (WHERE COALESCE(sinpe_pendiente, FALSE)), 0),
                COUNT(*) FILTER (WHERE metodo_pago = 'Por cobrar' AND NOT COALESCE(sinpe_pendiente, FALSE)),
-               COALESCE(SUM(NULLIF(total, 'NaN')) FILTER (WHERE metodo_pago = 'Por cobrar' AND NOT COALESCE(sinpe_pendiente, FALSE)), 0)
+               COALESCE(SUM(NULLIF(total, 'NaN')) FILTER (WHERE metodo_pago = 'Por cobrar' AND NOT COALESCE(sinpe_pendiente, FALSE)), 0),
+               MIN(fecha_venta) FILTER (WHERE metodo_pago = 'Por cobrar' AND NOT COALESCE(sinpe_pendiente, FALSE))
         FROM ventas WHERE COALESCE(estado, '') NOT ILIKE 'anul%%'
     """)
-    n_sinpe, m_sinpe, n_cobrar, m_cobrar = cur.fetchone()
+    n_sinpe, m_sinpe, n_cobrar, m_cobrar, vieja_cobrar = cur.fetchone()
     cur.execute("SELECT COUNT(*) FROM visitas_reservas WHERE estado = 'Pendiente'")
     visitas = cur.fetchone()[0]
     cur.execute("SELECT LOCALTIMESTAMP")
@@ -141,8 +142,11 @@ def _por_hacer(cur):
          "boton": "Ver", "href": "/admin/pedidos", "urgente": True},
         {"n": n_sinpe, "titulo": "SINPE por confirmar", "detalle": f"{colones(m_sinpe)} marcados por el repartidor",
          "boton": "Confirmar", "href": "/admin/pedidos", "urgente": False},
-        {"n": n_cobrar, "titulo": "Ventas por cobrar", "detalle": f"{colones(m_cobrar)} pendientes de pago",
-         "boton": "Cobrar", "href": "/admin/pedidos", "urgente": False},
+        {"n": n_cobrar, "titulo": "Ventas por cobrar",
+         "detalle": f"{colones(m_cobrar)} pendientes de pago" + (
+             f" · la más vieja del {vieja_cobrar.strftime('%d/%m')} (hace {(ahora - vieja_cobrar).days} días)"
+             if vieja_cobrar and (ahora - vieja_cobrar).days >= 1 else ""),
+         "boton": "Cobrar", "href": "/admin/pedidos", "urgente": False, "amarillo": True},
         {"n": modificados, "titulo": "Pedidos que el cliente cambió", "detalle": "Revisá los cambios antes de alistar",
          "boton": "Revisar", "href": "/admin/pedidos", "urgente": False},
         {"n": visitas, "titulo": "Visitas a la finca por confirmar", "detalle": "Reservas pendientes",
@@ -163,6 +167,9 @@ def _por_hacer(cur):
         n_precios = precios_pendientes(cur)
     except Exception:
         cur.connection.rollback(); n_precios = 0
+    # Orden arriba: 1) compras (rojo) 2) precios (rojo) 3) por cobrar (amarillo)
+    cobrar = [t for t in tareas if t.get("amarillo")]
+    tareas = cobrar + [t for t in tareas if not t.get("amarillo")]
     tareas.insert(0, {"n": n_precios, "titulo": "Precios sugeridos sin aplicar",
                       "detalle": (f"Cambió el costo de {n_precios} producto{'' if n_precios == 1 else 's'}: "
                                   "revisá si conviene actualizar el precio"), "boton": "Revisar",
