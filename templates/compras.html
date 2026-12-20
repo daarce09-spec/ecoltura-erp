@@ -59,7 +59,7 @@
       <a href="{{ url_for('compras_bp.compra_detalle', cid=r.cid) }}"><b>#{{ r.cid }} · {{ r.producto }}</b>
         <small>{{ r.fecha }} · {{ r.proveedor }} · <span class="rojo">{{ r.motivo }}</span></small></a>
       <span class="d-flex gap-1">
-        <a href="{{ url_for('compras_bp.compra_editar', cid=r.cid) }}" class="btn btn-sm btn-danger fw-bold">Corregir</a>
+        <a href="{{ url_for('compras_bp.compra_editar', cid=r.cid) }}" class="btn btn-sm btn-danger fw-bold" style="color:#fff">Corregir</a>
         <form method="post" action="{{ url_for('compras_bp.linea_revisada', lid=r.lid) }}" hx-boost="false">
           <button class="btn btn-sm btn-outline-secondary">Está bien</button></form>
       </span>
