@@ -120,6 +120,11 @@
       padding-top: calc(10px + env(safe-area-inset-top));
       min-height: 64px;          /* reserva altura fija: el header no salta */
     }
+    /* Zona de la hora y la batería (app instalada en el celular): franja verde de la marca */
+    .navbar::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0;
+      height: env(safe-area-inset-top, 0px); background: var(--brand-green);
+    }
     /* #main-content es su propio contenedor con scroll (ver html,body
        arriba) — empieza debajo del header fijo (su altura real incluye
        el área segura de arriba) y ocupa el resto de la pantalla. */
